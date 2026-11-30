@@ -10,7 +10,10 @@ final class LofiBossaUITests: XCTestCase {
         continueAfterFailure = false
         dataDir = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-ui-\(UUID().uuidString)")
         app = XCUIApplication()
-        app.launchArguments = ["--fake-generator", "--data-dir", dataDir.path, "--window", "1300x800"]
+        // Ignore saved window state: a run that ended with the window closed would otherwise
+        // relaunch with no window at all.
+        app.launchArguments = ["--fake-generator", "--data-dir", dataDir.path, "--window", "1300x800",
+                               "-ApplePersistenceIgnoreState", "YES"]
         app.launch()
     }
 
@@ -121,6 +124,42 @@ final class LofiBossaUITests: XCTestCase {
         trackRow("Guitar").doubleClick()
         XCTAssertTrue(app.buttons["roll-done"].waitForExistence(timeout: 5), "piano roll did not open")
         try audit("piano roll")
+    }
+
+    // MARK: Radio
+
+    private func openRadioAndTuneIn() {
+        // A sidebar row drops its identifier on the Mac, so the row is found by its title.
+        let entry = app.outlines.firstMatch.staticTexts["Radio"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "no Radio in the sidebar")
+        entry.click()
+        let play = app.buttons["radio-play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 5), "the Radio did not open")
+        play.click()
+        let onAir = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Writing ahead")).firstMatch
+        XCTAssertTrue(onAir.waitForExistence(timeout: 20), "the Radio never started playing")
+    }
+
+    func testRadioPlaysSkipsAndSavesASong() {
+        openRadioAndTuneIn()
+        let skip = app.buttons["radio-skip"]
+        XCTAssertTrue(skip.isEnabled)
+        skip.click()
+        let second = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "· 2")).firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 20), "Next Song didn't start song 2")
+
+        app.buttons["radio-save"].click()
+        let open = app.buttons["radio-open-saved"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "no confirmation after Save Song")
+        open.click()
+        XCTAssertTrue(hasVersion(1), "the saved song didn't open as a project with a version")
+    }
+
+    func testAccessibilityAuditOfTheRadio() throws {
+        openRadioAndTuneIn()
+        try audit("radio")
     }
 
     func testSelectingASectionAndDeletingItMakesAVersion() {

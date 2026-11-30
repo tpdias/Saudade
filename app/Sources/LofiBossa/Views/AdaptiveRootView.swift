@@ -41,7 +41,7 @@ struct AdaptiveRootView: View {
                 .presentationSizing(.page)
                 #endif
         }
-        .onAppear { session.syncActiveModel(); DevTools.runDemoIfAsked(session) }
+        .onAppear { session.syncActiveModel(); DevTools.runDemoIfAsked(session); DevTools.runRadioIfAsked(session) }
         .announcesProgress(of: session.activeModel)
         .hapticBeat(of: session.activeModel)
         // App-wide commands that the menus (Mac) and hardware-keyboard shortcuts (iPad) post.
