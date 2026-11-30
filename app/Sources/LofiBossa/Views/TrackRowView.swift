@@ -178,8 +178,8 @@ struct TrackRowView: View {
 
 // MARK: - Small pieces
 
-/// Track icon tile: a colored rounded square with the track's glyph. Drums has no fitting
-/// system symbol, so it draws four small dots rather than shipping a custom SF Symbol.
+/// Track icon tile: a colored rounded square with the track's glyph (Saudade's own for the core
+/// four, an SF Symbol for keys, lead and vibes).
 struct TrackGlyph: View {
     let id: TrackID
     var size: CGFloat = 26
@@ -187,15 +187,8 @@ struct TrackGlyph: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 7).fill(id.color.opacity(0.2))
-            if id == .drums {
-                Grid(horizontalSpacing: 3, verticalSpacing: 3) {
-                    GridRow { Circle().frame(width: 4, height: 4); Circle().frame(width: 4, height: 4) }
-                    GridRow { Circle().frame(width: 4, height: 4); Circle().frame(width: 4, height: 4) }
-                }
-                .foregroundStyle(id.ink)
-            } else {
-                Image(systemName: id.symbol).font(.system(size: 13)).foregroundStyle(id.ink)
-            }
+            Glyph(id.glyph, line: id.ink)
+                .font(.system(size: id.glyph.isSystem ? 13 * size / 26 : 18 * size / 26))
         }
         .frame(width: size, height: size)
     }

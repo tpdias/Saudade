@@ -214,8 +214,8 @@ private struct StyleStep: View {
             if let onRadio {
                 Button(action: onRadio) {
                     HStack(spacing: LFBSpace.md) {
-                        Image(systemName: "dot.radiowaves.left.and.right")
-                            .font(.system(size: 18, weight: .semibold))
+                        Image(saudade: .radio)
+                            .font(.system(size: 20))
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Or just listen: Radio").font(.lfbHeadline)
                             Text("Endless lo-fi and bossa, written live as you listen.")
@@ -388,7 +388,7 @@ private struct SceneCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: preset.symbol).foregroundStyle(LFBTheme(preset.style).accent)
+                    Glyph(preset.glyph, accent: LFBTheme(preset.style).accent)
                         .frame(width: 20)
                     Text(LocalizedStringKey(preset.name)).font(.lfbHeadline)
                 }

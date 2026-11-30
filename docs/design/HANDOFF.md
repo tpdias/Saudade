@@ -13,7 +13,7 @@ The designs are on the same Design canvas as the Mac screens, in four new rows: 
 | `HANDOFF.md` | This document (iPad, iPhone, iPhone Duo and what they share) |
 | `HANDOFF-mac.md` | The original Mac handoff: per-screen behaviour, states, design system, SwiftUI notes |
 | `tokens.json` | Design tokens, now with touch and phone sizes |
-| `icon/` | macOS icon (as before), plus iOS any / dark / tinted, and `layers/` for Icon Composer |
+| `icon/` | Saudade icon: light / dark / tinted SVGs, and `layers/` for Icon Composer |
 | `artboards/` | All artboard sources from the canvas (`Phone.dc.html`, `Duo.dc.html` and the iPad wrappers are new) and the shared `lfb.css` |
 | `starter/LoFiBossa/` | Multiplatform SwiftUI starter: asset catalog, tokens, models, session, layout switch, Mac/iPad, iPhone and Duo views |
 
@@ -265,11 +265,10 @@ On the Mac, the model runs in a separate local background process. iOS and iPadO
 
 ## 9. Icon
 
-- `icon/AppIcon-iOS.png`: full-bleed, opaque 1024 × 1024. The system applies the rounded mask, so the artwork is scaled up from the Mac grid.
-- `icon/AppIcon-iOS-dark.png`: the sun and notes on a transparent background, for the dark Home Screen.
-- `icon/AppIcon-iOS-tinted.png`: grey sun with white notes on transparent, so the notes stay legible when the system tints the icon.
-- `starter/LoFiBossa/Assets.xcassets/AppIcon.appiconset`: one set holding both the Mac sizes and the iOS universal 1024 variants.
-- `icon/layers/`: background, sun and notes as separate SVGs, to rebuild the icon in Icon Composer for the current layered and glass icon styles on every platform.
+The icon is Saudade's record: a dark disc on the Lo-Fi band, a lavender label ring and four note bars (see `saudade/assets/AppIcon/README.md`).
+
+- `icon/AppIcon-light.svg`, `-dark.svg`, `-tinted.svg`: the masters. `app/tools/make_app_icon.swift` renders them into `app/Assets.xcassets/AppIcon.appiconset`: full-bleed opaque iOS 1024s for light and dark, the tinted one in greys on transparent, and the Mac sizes in the macOS rounded square.
+- `icon/layers/<appearance>/`: background, disc, label and bars as separate SVGs, to rebuild the icon in Icon Composer (Liquid Glass on label and bars only).
 
 Check the dark and tinted variants on a device. The tinted variant follows the common convention of grayscale artwork on transparent; confirm with Xcode's preview.
 

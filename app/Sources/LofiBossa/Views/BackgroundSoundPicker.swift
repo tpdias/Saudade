@@ -19,7 +19,7 @@ struct BackgroundSoundPicker: View {
             if background.ambience != .none {
                 EffectCard(title: LocalizedStringKey(background.ambience.title),
                            caption: LocalizedStringKey(background.ambience.caption),
-                           symbol: background.ambience.symbol,
+                           glyph: background.ambience.glyph,
                            amount: $background.level)
                     .accessibilityIdentifier("background-level")
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -35,8 +35,8 @@ struct BackgroundSoundPicker: View {
             if ambience != .none && background.level <= 0 { background.level = 0.5 }
         } label: {
             VStack(spacing: 4) {
-                Image(systemName: ambience.symbol)
-                    .font(.system(size: LFBSize.isTouch ? 20 : 16, weight: .medium))
+                Glyph(ambience.glyph, line: isOn ? theme.accent : Color.lfbTextSecondary, accent: theme.accent)
+                    .font(.system(size: LFBSize.isTouch ? 24 : 20))
                     .frame(height: LFBSize.isTouch ? 24 : 20)
                 Text(ambience.title)
                     .font(.lfbCaption)

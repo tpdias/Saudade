@@ -10,7 +10,7 @@ struct MusicSettingsSection: View {
         VStack(alignment: .leading, spacing: LFBSpace.sm) {
             Menu {
                 ForEach(ScenePreset.all) { preset in
-                    Button { model.apply(preset) } label: { Label(preset.name, systemImage: preset.symbol) }
+                    Button { model.apply(preset) } label: { Label { Text(preset.name) } icon: { Image(saudade: preset.glyph) } }
                 }
             } label: {
                 Label("Scene preset", systemImage: "wand.and.stars")

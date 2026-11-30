@@ -84,7 +84,7 @@ struct DuoTabletopView: View {
                     let soloed = model.displayedSnapshot?.track(id).isSoloed ?? false
                     Button { model.setSoloed(!soloed, for: id) } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: id.symbol).foregroundStyle(soloed ? Color.lfbOnAccent : id.ink)
+                            Glyph(id.glyph, line: soloed ? Color.lfbOnAccent : id.ink, accent: soloed ? Color.lfbOnAccent : nil)
                             Text("Solo")
                         }
                         .font(.system(size: 13, weight: .bold))
