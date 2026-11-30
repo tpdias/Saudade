@@ -18,6 +18,18 @@ final class AppSession {
     }
     private(set) var activeModel: ProjectViewModel?
 
+    /// The endless Radio, made the first time something asks for it (so a session that never
+    /// opens it never builds its audio engines). It shares the app's one generator.
+    var radio: RadioStation {
+        if let radioStorage { return radioStorage }
+        let station = RadioStation(generator: generator)
+        radioStorage = station
+        return station
+    }
+    /// The Radio if it exists, without making it.
+    var radioIfCreated: RadioStation? { radioStorage }
+    @ObservationIgnored private var radioStorage: RadioStation?
+
     init(store: ProjectStore, generator: (any GeneratorClient)? = nil) {
         self.store = store
         self.generator = generator ?? Self.defaultGenerator()

@@ -53,6 +53,8 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     /// Loaded models by file, so styles sharing the base model load it once.
     private var loaded: [URL: AnyObject] = [:]
     private var loading: Task<Void, Never>?
+    /// The Radio's own model (see `PacedGenerating`), separate from `loaded`.
+    private var radioModelSlot: (url: URL, unit: RadioComputeUnit, model: AnyObject)?
 
     struct NotReady: LocalizedError {
         var errorDescription: String? { OnDeviceGeneratorClient.notReadyReason }
@@ -170,6 +172,14 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             try await MusicEngine.extend(model: engineModel, song: notes, seconds: length, by: seconds, seed: UInt64(seed),
                                          tracks: ids, busyness: busyness, noteLength: noteLength, music: music)
         }.value
+        return Self.extended(song, with: result, seed: seed)
+        #else
+        throw NotReady()
+        #endif
+    }
+
+    /// `song` at its new length after `MusicEngine.extend`.
+    private static func extended(_ song: SongSnapshot, with result: MusicEngine.Result, seed: UInt32) -> SongSnapshot {
         var longer = song
         for i in longer.tracks.indices { longer.tracks[i].notes = result.tracks[longer.tracks[i].id] ?? [] }
         longer.lengthSeconds = result.seconds
@@ -178,9 +188,6 @@ final class OnDeviceGeneratorClient: GeneratorClient {
         longer.tempo = result.tempo?.bpm
         longer.beatOffset = result.tempo?.offset
         return longer
-        #else
-        throw NotReady()
-        #endif
     }
 
     func rewrite(track: TrackID, model: NoteModel, in song: SongSnapshot, seed: UInt32,
@@ -200,6 +207,88 @@ final class OnDeviceGeneratorClient: GeneratorClient {
         throw NotReady()
         #endif
     }
+}
+
+// MARK: - Radio (paced jobs)
+
+/// A generator that can run the Radio's jobs at its budget's pace: the model busy for at most
+/// `busyShare` of the time (`PacedModel`), on the budget's compute unit, at utility priority.
+/// Clients without it (the Python server, the fake) are used through plain `generate`/`extend`.
+@MainActor
+protocol PacedGenerating: AnyObject {
+    func pacedGenerate(style: MusicStyle, length: Double, seed: UInt32, tracks: [TrackID],
+                       busyness: [TrackID: Double], noteLength: [TrackID: Double], music: MusicSettings,
+                       pacing: RadioPacing) async throws -> SongSnapshot
+    func pacedExtend(_ song: SongSnapshot, by seconds: Double, seed: UInt32, busyness: [TrackID: Double],
+                     noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing) async throws -> SongSnapshot
+    /// Frees the Radio's own model (after the station has been stopped for a while).
+    func releasePacedModel()
+}
+
+/// The Radio gets its own model instance (one, for the station's style and compute unit), so
+/// its jobs never share a model's cache with a project's job running at the same time, and the
+/// projects' models, units and priorities stay exactly as they were.
+extension OnDeviceGeneratorClient: PacedGenerating {
+    func pacedGenerate(style: MusicStyle, length: Double, seed: UInt32, tracks: [TrackID],
+                       busyness: [TrackID: Double], noteLength: [TrackID: Double], music: MusicSettings,
+                       pacing: RadioPacing) async throws -> SongSnapshot {
+        #if canImport(CoreAI)
+        guard #available(macOS 27.0, iOS 27.0, *) else { throw NotReady() }
+        let paced = PacedModel(try await radioModel(for: style, unit: pacing.computeUnit), share: pacing.busyShare)
+        let result = try await Self.detached {
+            try await MusicEngine.generate(model: paced, seconds: length, seed: UInt64(seed), tracks: tracks,
+                                           busyness: busyness, noteLength: noteLength, music: music)
+        }
+        return Self.snapshot(result, style: style, tracks: tracks, seed: seed)
+        #else
+        throw NotReady()
+        #endif
+    }
+
+    func pacedExtend(_ song: SongSnapshot, by seconds: Double, seed: UInt32, busyness: [TrackID: Double],
+                     noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing) async throws -> SongSnapshot {
+        #if canImport(CoreAI)
+        guard #available(macOS 27.0, iOS 27.0, *) else { throw NotReady() }
+        let paced = PacedModel(try await radioModel(for: song.style, unit: pacing.computeUnit), share: pacing.busyShare)
+        let notes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.notes) })
+        let ids = song.trackIDs, length = song.lengthSeconds
+        let result = try await Self.detached {
+            try await MusicEngine.extend(model: paced, song: notes, seconds: length, by: seconds, seed: UInt64(seed),
+                                         tracks: ids, busyness: busyness, noteLength: noteLength, music: music)
+        }
+        return Self.extended(song, with: result, seed: seed)
+        #else
+        throw NotReady()
+        #endif
+    }
+
+    func releasePacedModel() {
+        radioModelSlot = nil
+    }
+
+    /// Runs `job` off the main actor at utility priority; cancelling the caller cancels it.
+    private static func detached<T: Sendable>(_ job: @escaping @Sendable () async throws -> T) async throws -> T {
+        let task = Task.detached(priority: .utility, operation: job)
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    #if canImport(CoreAI)
+    @available(macOS 27.0, iOS 27.0, *)
+    private func radioModel(for style: MusicStyle, unit: RadioComputeUnit) async throws -> MusicModel {
+        await loading?.value
+        guard let url = ModelFiles.url(for: style) else { throw NotReady() }
+        if let slot = radioModelSlot, slot.url == url, slot.unit == unit, let model = slot.model as? MusicModel {
+            return model
+        }
+        radioModelSlot = nil   // one Radio model at a time
+        let start = Date()
+        let model = try await MusicModel(contentsOf: url, computeUnit: unit == .neuralEngine ? .neuralEngine : nil)
+        radioModelSlot = (url, unit, model)
+        note(String(format: "Radio loaded %@ (%@) in %.1f s", url.lastPathComponent, unit.rawValue,
+                    Date().timeIntervalSince(start)))
+        return model
+    }
+    #endif
 }
 
 #if canImport(CoreAI)

@@ -1,0 +1,341 @@
+import XCTest
+@testable import LofiBossa
+
+/// The Radio engine (R2): buffer, songs and crossfades, pacing, never silent, overlap-add.
+/// The station runs against `FakeGeneratorClient`, a fake renderer at 100 frames a second (so
+/// hours of station time cost nothing) and a fake output whose clock the test moves.
+@MainActor
+final class RadioTests: XCTestCase {
+
+    // MARK: Fakes
+
+    /// Plays nothing; its clock moves when the test says so. Time that passes while playing with
+    /// nothing queued counts as silence.
+    final class ManualOutput: RadioOutput {
+        let sampleRate: Double
+        private(set) var segments: [RadioSegment] = []
+        private(set) var scheduledSeconds = 0.0
+        private(set) var playedSeconds = 0.0
+        private(set) var isPlaying = false
+        private(set) var silentSeconds = 0.0
+        private var segmentEnds: [Double] = []
+
+        init(sampleRate: Double) { self.sampleRate = sampleRate }
+
+        func schedule(_ segment: RadioSegment) {
+            segments.append(segment)
+            scheduledSeconds += segment.seconds(at: sampleRate)
+            segmentEnds.append(scheduledSeconds)
+        }
+        /// A segment stays in memory until it has been played to its end.
+        var secondsInMemory: Double {
+            zip(segments, segmentEnds).filter { $0.1 > playedSeconds }.reduce(0) { $0 + $1.0.seconds(at: sampleRate) }
+        }
+        func play() throws { isPlaying = true }
+        func pause() { isPlaying = false }
+        func stop() { isPlaying = false; playedSeconds = 0; scheduledSeconds = 0; segments = []; segmentEnds = [] }
+        func setBackground(_ background: BackgroundSound) {}
+
+        func advance(_ seconds: Double) {
+            guard isPlaying else { return }
+            let step = min(seconds, max(0, scheduledSeconds - playedSeconds))
+            playedSeconds += step
+            silentSeconds += seconds - step
+        }
+
+        /// Every sample scheduled so far, left channel.
+        var stream: [Float] { segments.flatMap { $0.channels[0] } }
+    }
+
+    /// A stretch becomes a flat 0.5 for its length, with a tail decaying to 0.
+    final class FakeRenderer: RadioRendering {
+        let sampleRate = 100.0
+        private(set) var renders = 0
+        func render(_ song: SongSnapshot, tail: Double) async throws -> [[Float]] {
+            renders += 1
+            let body = Int(song.lengthSeconds * sampleRate), tailFrames = Int(tail * sampleRate)
+            let channel = [Float](repeating: 0.5, count: body)
+                + (0..<tailFrames).map { 0.5 * Float(tailFrames - $0) / Float(tailFrames) }
+            return [channel, channel]
+        }
+    }
+
+    private var testTiming: RadioStation.Timing {
+        var t = RadioStation.Timing()
+        t.tick = nil
+        t.wait = .milliseconds(1)
+        t.retry = .milliseconds(5)
+        return t
+    }
+
+    private func makeStation(budget: RadioBudget, delay: Duration = .zero,
+                             conditions: RadioConditions = RadioConditions())
+        -> (RadioStation, ManualOutput, FakeGeneratorClient) {
+        let fake = FakeGeneratorClient()
+        fake.delay = delay
+        let renderer = FakeRenderer()
+        let output = ManualOutput(sampleRate: renderer.sampleRate)
+        let station = RadioStation(generator: fake, settings: RadioSettings(mood: ScenePreset.all[0], budget: budget),
+                                   output: output, renderer: renderer, conditions: { conditions },
+                                   timing: testTiming, seed: 7)
+        return (station, output, fake)
+    }
+
+    /// Lets the writer task run, then pumps.
+    private func settle(_ station: RadioStation, ms: Int = 4) async {
+        try? await Task.sleep(for: .milliseconds(ms))
+        await station.pump()
+    }
+
+    private func tuneIn(_ station: RadioStation, timeout: Double = 5) async throws {
+        station.start()
+        let deadline = Date().addingTimeInterval(timeout)
+        while station.state == .tuningIn {
+            XCTAssertLessThan(Date(), deadline, "never tuned in")
+            if Date() > deadline { throw XCTSkip("timed out") }
+            await settle(station)
+        }
+    }
+
+    // MARK: Buffer
+
+    func testTheBufferStaysWithinTheBudget() async throws {
+        for budget in [RadioBudget.eco, .balanced] {
+            let (station, output, _) = makeStation(budget: budget)
+            try await tuneIn(station)
+            XCTAssertEqual(station.state, .playing)
+            var lowest = Double.infinity, highest = 0.0, mostInMemory = 0.0
+            for second in 0..<420 {
+                output.advance(1)
+                await settle(station)
+                highest = max(highest, station.secondsAhead)
+                if second > 20 { lowest = min(lowest, station.secondsAhead) }
+                mostInMemory = max(mostInMemory, station.audioSecondsInMemory)
+                XCTAssertNotEqual(station.state, .fallingBehind, "\(budget) fell behind at \(second) s")
+            }
+            XCTAssertLessThanOrEqual(highest, budget.aheadSeconds + 0.01, "\(budget) wrote past its budget")
+            XCTAssertGreaterThanOrEqual(lowest, budget.aheadSeconds - 30 - 3, "\(budget) let the buffer run down")
+            XCTAssertLessThanOrEqual(mostInMemory, 3 * 30, "at most three 30 s stretches of audio in memory")
+            XCTAssertEqual(output.silentSeconds, 0)
+            XCTAssertGreaterThanOrEqual(station.songLog.count, 2, "\(budget): 7 minutes hold at least two songs")
+            station.stop()
+            XCTAssertEqual(station.state, .idle)
+        }
+    }
+
+    func testAHotDeviceDropsOneLevelAndWritesSparser() {
+        let hot = RadioConditions(thermalState: .serious, isLowPowerMode: false)
+        let saving = RadioConditions(thermalState: .nominal, isLowPowerMode: true)
+        XCTAssertEqual(RadioBudget.fast.effective(under: hot).budget, .balanced)
+        XCTAssertEqual(RadioBudget.balanced.effective(under: saving).budget, .eco)
+        XCTAssertEqual(RadioBudget.eco.effective(under: hot).budget, .eco)
+        XCTAssertEqual(RadioBudget.fast.effective(under: hot).busynessOffset, -0.15)
+        XCTAssertEqual(RadioBudget.fast.effective(under: RadioConditions()).busyShare, 1)
+        XCTAssertEqual(RadioBudget.fast.effective(under: RadioConditions()).computeUnit, .fastest)
+        XCTAssertEqual(RadioBudget.eco.effective(under: RadioConditions()).computeUnit, .neuralEngine)
+    }
+
+    func testAHotDeviceGetsSparserSongs() async throws {
+        let (station, _, fake) = makeStation(budget: .fast, conditions: RadioConditions(thermalState: .critical))
+        try await tuneIn(station)
+        XCTAssertEqual(station.pacing.budget, .balanced)
+        let mood = ScenePreset.all[0]
+        XCTAssertEqual(fake.lastGenerateBusyness[.piano] ?? -1, mood.busyness - 0.15, accuracy: 1e-9)
+        station.stop()
+    }
+
+    // MARK: Songs
+
+    func testSongsLastTwoToThreeMinutesAndTheNextCrossfadesIn() async throws {
+        let (station, output, fake) = makeStation(budget: .fast)
+        try await tuneIn(station)
+        let deadline = Date().addingTimeInterval(20)
+        while station.songLog.count < 4, Date() < deadline {
+            output.advance(5)
+            await settle(station)
+        }
+        let songs = station.songLog
+        XCTAssertGreaterThanOrEqual(songs.count, 4)
+        for song in songs {
+            XCTAssert((120...180).contains(song.length), "song \(song.id) is \(song.length) s")
+        }
+        // Small drift between songs: tempo within 6 BPM, key the same or a neighbour.
+        for (a, b) in zip(songs, songs.dropFirst()) {
+            XCTAssertLessThanOrEqual(abs(a.tempo - b.tempo), 6)
+            XCTAssert(a.key == b.key || RadioDrift.neighbours(of: a.key).contains(b.key), "\(a.key) -> \(b.key)")
+        }
+        XCTAssertEqual(fake.generateCalls, station.songsWritten, "one generate per song, the rest is extend")
+        XCTAssert(fake.extendCalls.allSatisfy { $0 <= 30 })
+
+        // Every song after the first starts with a 4 s crossfade, and only there.
+        let marks = output.segments.flatMap(\.marks)
+        let starts = marks.filter { $0.crossfadeFrames > 0 }
+        XCTAssertFalse(starts.contains { $0.isFiller }, "no fillers when the generator keeps up")
+        XCTAssertTrue(starts.allSatisfy { $0.crossfadeFrames == 400 && $0.songTime == 0 })
+        for id in songs.dropFirst().map(\.id) {
+            XCTAssert(starts.contains { $0.songID == id }, "song \(id) didn't crossfade in")
+        }
+        // The music never drops out at a song change (the fake's stretches are a flat 0.5).
+        let stream = output.stream
+        XCTAssertGreaterThan(stream.min() ?? 0, 0.4)
+        XCTAssertEqual(output.silentSeconds, 0)
+        station.stop()
+    }
+
+    func testTheFirstSongStartsWithATwelveSecondIntro() async throws {
+        let (station, _, fake) = makeStation(budget: .eco)
+        try await tuneIn(station)
+        XCTAssertEqual(fake.generateCalls, 1)
+        XCTAssertEqual(fake.lastGenerateMusic.tempo, ScenePreset.all[0].tempo, "the first song is the mood as it is")
+        XCTAssertEqual(station.currentSong?.id, 1)
+        XCTAssertGreaterThanOrEqual(station.currentSong?.writtenSeconds ?? 0, 12)
+        station.stop()
+    }
+
+    func testCrossfadeIsEqualPower() {
+        var mixer = RadioMixer(sampleRate: 100, crossfade: 4)
+        let old = [[Float]](repeating: [Float](repeating: 0.6, count: 1000), count: 2)
+        let new = [[Float]](repeating: [Float](repeating: 0.25, count: 1000), count: 2)
+        let first = mixer.append(old, bodyFrames: 1000, startsNewSong: true, songID: 1, songTime: 0)
+        XCTAssertEqual(first?.frameCount, 600, "the last 4 s are held back to crossfade")
+        let second = mixer.append(new, bodyFrames: 1000, startsNewSong: true, songID: 2, songTime: 0)
+        let joined = try! XCTUnwrap(second)
+        XCTAssertEqual(joined.marks.last?.crossfadeFrames, 400)
+        for i in stride(from: 0, to: 400, by: 50) {
+            let x = Double(i) / 400 * .pi / 2
+            XCTAssertEqual(Double(joined.channels[0][i]), 0.6 * cos(x) + 0.25 * sin(x), accuracy: 1e-5)
+        }
+        XCTAssertEqual(joined.channels[0][500], 0.25, accuracy: 1e-6)
+    }
+
+    // MARK: Pacing
+
+    final class SlowModel: LogitsModel, @unchecked Sendable {
+        func feed(_ tokens: [Int32], at start: Int) async throws -> [Float] {
+            usleep(4000)   // stands in for the model computing
+            return [0]
+        }
+    }
+
+    func testPacedModelKeepsTheBusyShareUnderTheCap() async throws {
+        for share in [0.35, 0.6] {
+            let paced = PacedModel(SlowModel(), share: share)
+            let clock = ContinuousClock()
+            let began = clock.now
+            for i in 0..<25 { _ = try await paced.feed([1], at: i) }
+            let wall = (clock.now - began).seconds
+            let measured = paced.busyTime.seconds / wall
+            XCTAssertLessThanOrEqual(measured, share + 0.03, "busy \(measured) of the time, cap \(share)")
+            XCTAssertGreaterThan(measured, share - 0.2, "it shouldn't rest far more than it needs to")
+            XCTAssertLessThanOrEqual(paced.measuredShare, share + 0.03)
+        }
+        let unpaced = PacedModel(SlowModel(), share: 1)
+        for i in 0..<5 { _ = try await unpaced.feed([1], at: i) }
+        XCTAssertEqual(unpaced.restTime, .zero)
+    }
+
+    // MARK: Never silent
+
+    func testFallingBehindRepeatsInsteadOfGoingSilent() async throws {
+        let (station, output, _) = makeStation(budget: .balanced, delay: .milliseconds(400))
+        try await tuneIn(station)
+        var fellBehind = false
+        for _ in 0..<240 {   // 4 minutes, at 1 s per 4 ms: far faster than the generator writes
+            output.advance(1)
+            await settle(station)
+            if station.state == .fallingBehind { fellBehind = true }
+        }
+        XCTAssertTrue(fellBehind)
+        XCTAssertGreaterThan(station.fillerCount, 0)
+        XCTAssertEqual(output.silentSeconds, 0, "the station went silent")
+        XCTAssertGreaterThan(output.stream.min() ?? 0, 0.4, "a filler joined with a gap")
+        // Each filler starts with a crossfade (the other filler marks just continue one).
+        let fillerStarts = output.segments.flatMap(\.marks).filter { $0.isFiller && $0.crossfadeFrames > 0 }
+        XCTAssertEqual(fillerStarts.count, station.fillerCount, "fillers crossfade in")
+        XCTAssertLessThanOrEqual(station.audioSecondsInMemory, 3 * 30)
+        station.stop()
+    }
+
+    func testPausingHoldsTheBufferAndResumes() async throws {
+        let (station, output, _) = makeStation(budget: .eco)
+        try await tuneIn(station)
+        station.pause()
+        XCTAssertEqual(station.state, .paused)
+        for _ in 0..<50 { output.advance(1); await settle(station) }
+        XCTAssertEqual(output.playedSeconds, 0)
+        XCTAssertLessThanOrEqual(station.secondsAhead, RadioBudget.eco.aheadSeconds + 0.01)
+        XCTAssertEqual(station.fillerCount, 0)
+        station.resume()
+        XCTAssertEqual(station.state, .playing)
+        station.stop()
+    }
+
+    // MARK: Rendering
+
+    /// A note held across a stretch boundary keeps ringing into the next stretch: its release
+    /// is rendered in the first stretch's tail and overlap-added onto the second.
+    func testALongNoteAcrossAStretchBoundaryKeepsRinging() async throws {
+        var song = SongSnapshot.empty(style: .bossa, length: 10, tracks: [.piano])
+        song.effects = MixEffects(warmth: 0, reverb: 0, vinyl: 0)
+        song.tracks[0].effects = TrackEffects()
+        song.tracks[0].notes = [Note(pitch: 60, start: 4, duration: 3, velocity: 110)]
+        let a = RadioStretch.cut(song, songID: 1, from: 0, to: 5, startsSong: true)
+        let b = RadioStretch.cut(song, songID: 1, from: 5, to: 10, startsSong: false)
+        XCTAssertEqual(a.notes.tracks[0].notes.count, 1)
+        XCTAssertTrue(b.notes.tracks[0].notes.isEmpty, "the note belongs to the stretch it starts in")
+        XCTAssertGreaterThanOrEqual(a.tail, 4, "the tail covers the note's 2 s overhang and its release")
+
+        let renderer = RadioRenderer()
+        let pcmA = try await renderer.render(a.notes, tail: a.tail)
+        let pcmB = try await renderer.render(b.notes, tail: b.tail)
+        let rate = renderer.sampleRate
+        XCTAssertEqual(pcmA[0].count, Int(5 * rate) + Int(a.tail * rate))
+
+        var mixer = RadioMixer(sampleRate: rate, crossfade: 1)
+        var stream: [Float] = []
+        for (stretch, pcm) in [(a, pcmA), (b, pcmB)] {
+            if let segment = mixer.append(pcm, bodyFrames: Int(stretch.duration * rate), startsNewSong: stretch.startsSong,
+                                          songID: 1, songTime: stretch.songTime) {
+                stream += segment.channels[0]
+            }
+        }
+        stream += mixer.flush()?.channels[0] ?? []
+
+        func rms(_ samples: ArraySlice<Float>) -> Float {
+            (samples.reduce(0) { $0 + $1 * $1 } / Float(max(samples.count, 1))).squareRoot()
+        }
+        let window = Int(5.2 * rate)..<Int(6.5 * rate)          // just after the boundary
+        let stretchBAlone = Int(0.2 * rate)..<Int(1.5 * rate)   // the same moment, in B's own render
+        XCTAssertGreaterThan(rms(stream[window]), 0.003, "the note stopped at the stretch boundary")
+        XCTAssertLessThan(rms(pcmB[0][stretchBAlone]), 0.0005, "stretch B alone is silent there")
+        XCTAssertGreaterThan(rms(stream[Int(4.2 * rate)..<Int(4.9 * rate)]), 0.003, "the note sounds before the boundary")
+    }
+
+    /// The real player: queued audio plays, its clock moves, and played buffers are freed.
+    func testThePlayerPlaysQueuedAudioAndFreesIt() async throws {
+        let player = RadioPlayer()
+        let rate = player.sampleRate
+        let tone = (0..<Int(0.6 * rate)).map { Float(0.1 * sin(Double($0) * 2 * .pi * 440 / rate)) }
+        player.schedule(RadioSegment(channels: [tone, tone], marks: []))
+        player.schedule(RadioSegment(channels: [tone, tone], marks: []))
+        XCTAssertEqual(player.secondsInMemory, 1.2, accuracy: 0.01)
+        try player.play()
+        try await Task.sleep(for: .milliseconds(900))
+        XCTAssertGreaterThan(player.playedSeconds, 0.5)
+        XCTAssertLessThan(player.secondsInMemory, 1.2, "the first segment was played and freed")
+        player.stop()
+        XCTAssertEqual(player.playedSeconds, 0)
+    }
+
+    // MARK: Session
+
+    func testTheSessionMakesTheRadioOnlyWhenAsked() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let session = AppSession(store: ProjectStore(root: dir), generator: FakeGeneratorClient())
+        XCTAssertNil(session.radioIfCreated)
+        let radio = session.radio
+        XCTAssertTrue(session.radio === radio)
+        XCTAssertEqual(radio.state, .idle)
+    }
+}

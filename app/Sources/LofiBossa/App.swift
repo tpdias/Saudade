@@ -81,7 +81,10 @@ struct LoFiBossaApp: App {
                     delegate.store = store   // so Cmd-Q can flush any edit still waiting to autosave
                     #else
                     // .playback, background audio, pause on calls and headphone unplug (HANDOFF §8)
-                    AudioSessionController.shared.activate { [session] in session.activeModel?.pause() }
+                    AudioSessionController.shared.activate { [session] in
+                        session.activeModel?.pause()
+                        session.radioIfCreated?.pause()
+                    }
                     #endif
                 }
         }
