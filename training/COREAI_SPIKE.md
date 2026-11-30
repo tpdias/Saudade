@@ -159,3 +159,30 @@ passed as state on every call. To try in the engine PR: an fp16 cache, the `enco
 `ComputeStream` API so state stays on the device between calls, and a shorter window if needed.
 The first load (~19 s, specialization) is cached by the system; the app should load the model in
 the background at launch. Not measured yet: an iPad (the Simulator isn't representative).
+
+## Update: state kept with the runtime (engine speed, Nov 30)
+
+`MusicModel` now encodes each call on one `ComputeStream` with the KV caches held as
+`InferenceFunction.AsyncMutableValue`s that live between calls, instead of `run(inputs:states:)`
+handing the caches over every time. Same asset, same outputs (identical fixture numbers above,
+near-end prefill still exact). `--engine-sync` keeps the old path for comparison.
+
+| path, unit | prefill 512 tokens | decode | decode p95 |
+|---|---|---|---|
+| `run` (before), default | 88 ms | 23.5 ms/token | 28.4 ms |
+| stream, default | 76 ms | 11.8 ms/token | 12.9 ms |
+| stream, Neural Engine | 76 ms | **11.5 ms/token** | 11.8 ms |
+| stream, GPU | 81 ms | 12.8 ms/token | 16.6 ms |
+| stream, CPU | 147 ms | 20.2 ms/token | 40.0 ms |
+
+**Radio check** (`--radio-bench exports/base-int8.aimodel 8 --units ane`): songs written as the
+radio will (30 s opening, 30 s extensions to ~2 min, then a new song), four tracks, base model:
+**0.29 s of work per second of music** overall (140 s for 483 s), most stretches 0.1–0.35. The
+worst case is an opening where a track comes out nearly silent and is rewritten (1.34 s per s
+once in 8 minutes), which a buffer written ahead covers. The model is 98–99% of the time; the
+Swift sampler is not a bottleneck.
+
+Memory: the footprint swings between ~530 and ~640 MB (the 512-token prefill's working buffers),
+flat over 8 minutes, against 758 MB on the old path. A shorter prefill entrypoint in the export
+would lower it further (worth doing for iPhone). An fp16 cache (75 → 37 MB) and batching fixed
+notes are left out: not needed for the target, and fixed notes aren't on the radio's path.
