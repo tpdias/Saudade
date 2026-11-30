@@ -55,6 +55,9 @@ struct DuoLibraryView: View {
             .background(Color.lfbWell, in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 16).padding(.bottom, 14)
 
+            RadioLibraryCard()
+                .padding(.horizontal, 16).padding(.bottom, 12)
+
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(projects) { project in

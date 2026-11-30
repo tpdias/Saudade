@@ -32,6 +32,8 @@ struct DuoRootView: View {
                 } else {
                     ProgressView()
                 }
+            case .radio:
+                DuoRadioView(station: session.radio, axis: mode == .tabletop ? .horizontal : .vertical)
             case .allProjects, .recentlyDeleted:
                 DuoLibraryView(axis: mode == .tabletop ? .horizontal : .vertical)
             }

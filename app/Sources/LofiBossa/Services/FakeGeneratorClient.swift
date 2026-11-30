@@ -21,6 +21,7 @@ final class FakeGeneratorClient: GeneratorClient {
     private(set) var lastGenerateKey: String? = nil
     private(set) var lastGenerateStrictKey = false
     private(set) var lastGenerateMusic = MusicSettings()
+    private(set) var lastGenerateLength: Double = 0
     /// The tempo a generate/extend reports when the request left it on Auto.
     var detectedTempo: Double? = 90
     private(set) var lastGenerateLocked: Set<TrackID> = []
@@ -38,6 +39,7 @@ final class FakeGeneratorClient: GeneratorClient {
                   music: MusicSettings, keeping song: SongSnapshot?,
                   locked: Set<TrackID>) -> AsyncThrowingStream<GenerationEvent, Error> {
         generateCalls += 1
+        lastGenerateLength = length
         lastGenerateLocked = locked
         lastGenerateBusyness = busyness
         lastGenerateNoteLength = noteLength

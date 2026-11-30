@@ -15,6 +15,12 @@ protocol RadioOutput: AnyObject {
     /// Stops and forgets everything queued; the clock goes back to 0.
     func stop()
     func setBackground(_ background: BackgroundSound)
+    /// Fades what is playing down to silence (before a skip cuts it); stays silent until `play`.
+    func fadeOut() async
+}
+
+extension RadioOutput {
+    func fadeOut() async {}
 }
 
 /// Plays the station: an `AVAudioPlayerNode` with the rendered segments queued back to back
@@ -70,6 +76,7 @@ final class RadioPlayer: RadioOutput {
 
     func play() throws {
         if !engine.isRunning { try engine.start() }
+        player.volume = 1
         player.play()
         isPlaying = true
         background.level = backgroundLevel
@@ -90,6 +97,14 @@ final class RadioPlayer: RadioOutput {
         lastPlayed = 0
         framesInMemory = 0
         background.level = 0
+    }
+
+    func fadeOut() async {
+        guard isPlaying else { return }
+        for step in stride(from: 0.8, through: 0, by: -0.2) {
+            player.volume = Float(step)
+            try? await Task.sleep(for: .milliseconds(60))
+        }
     }
 
     func setBackground(_ sound: BackgroundSound) {

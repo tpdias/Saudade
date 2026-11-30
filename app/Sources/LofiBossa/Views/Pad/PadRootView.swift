@@ -79,6 +79,8 @@ struct PadRootView: View {
             LibraryGridView(isTrash: false, status: session.generator.currentStatus, onOpen: session.open)
         case .recentlyDeleted:
             LibraryGridView(isTrash: true, onOpen: session.open)
+        case .radio:
+            RadioView(station: session.radio)
         case .project(let id):
             if let model = session.activeModel, model.project.id == id {
                 PadProjectView(model: model)

@@ -22,13 +22,39 @@ final class AppSession {
     /// opens it never builds its audio engines). It shares the app's one generator.
     var radio: RadioStation {
         if let radioStorage { return radioStorage }
-        let station = RadioStation(generator: generator)
+        let station = RadioStation(generator: generator, settings: .saved())
         radioStorage = station
+        nowPlaying = RadioNowPlaying(station: station) { [weak self] in self?.playRadio() }
         return station
     }
     /// The Radio if it exists, without making it.
     var radioIfCreated: RadioStation? { radioStorage }
     @ObservationIgnored private var radioStorage: RadioStation?
+    /// The lock screen / Control Center / media keys while the Radio is on.
+    @ObservationIgnored private var nowPlaying: RadioNowPlaying?
+
+    func openRadio() { selection = .radio }
+
+    /// Starts (or resumes) the Radio. The open project stops first: one thing plays at a time.
+    func playRadio() {
+        activeModel?.pause()
+        let station = radio
+        if station.state == .paused { station.resume() } else { station.start() }
+    }
+
+    func toggleRadio() {
+        switch radio.state {
+        case .idle, .paused: playRadio()
+        case .playing, .fallingBehind, .tuningIn: radio.pause()
+        }
+    }
+
+    /// Keeps the Radio's current song as a project (its notes so far) and returns it.
+    @discardableResult
+    func saveRadioSong() -> Project? {
+        guard let station = radioIfCreated, let song = station.songToSave else { return nil }
+        return store.save(song, mood: station.settings.mood, background: station.settings.background)
+    }
 
     init(store: ProjectStore, generator: (any GeneratorClient)? = nil) {
         self.store = store
@@ -80,6 +106,7 @@ final class AppSession {
     /// Keeps `activeModel` matching `selection`: creates the view model when a project opens and
     /// tears the old one down when it closes.
     func syncActiveModel() {
+        if selection == .radio { activeModel?.pause() }   // the Radio is about to take over
         guard case .project(let id) = selection,
               let project = store.projects.first(where: { $0.id == id }) else {
             activeModel = nil   // as before on the Mac: no teardown when going back to the library
@@ -87,7 +114,9 @@ final class AppSession {
         }
         if activeModel?.project.id != id {
             activeModel?.teardown()
-            activeModel = ProjectViewModel(project: project, store: store, generator: generator)
+            let model = ProjectViewModel(project: project, store: store, generator: generator)
+            model.onWillPlay = { [weak self] in self?.radioIfCreated?.pause() }
+            activeModel = model
         }
     }
 }

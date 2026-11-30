@@ -66,6 +66,11 @@ struct PhoneLibraryView: View {
                                        description: Text(showTrash ? L("Deleted projects stay here for 30 days.") : L("Try another name.")))
                     .padding(.top, 60)
             }
+            if !showTrash && query.isEmpty {
+                RadioLibraryCard()
+                    .padding(.horizontal, LFBSpace.lg)
+                    .padding(.bottom, 12)
+            }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(projects) { project in
                     Button { session.open(project) } label: { PhoneProjectCard(project: project) }

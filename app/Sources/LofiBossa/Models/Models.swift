@@ -399,6 +399,8 @@ enum VersionKind: Codable, Hashable {
     case takeAroundLocked(seed: UInt32, kept: [TrackID])
     /// The model continued the song; `to` is its new length in seconds.
     case extend(to: Double)
+    /// Saved from the Radio; the string is the song's title there.
+    case fromRadio(String)
 
     var title: String {
         switch self {
@@ -414,6 +416,7 @@ enum VersionKind: Codable, Hashable {
         case .takeAroundLocked(let seed, let kept):
             String(localized: "New take around \(kept.map(\.inlineTitle).joined(separator: ", ")) · seed \(seed)")
         case .extend(let to): String(localized: "Extended to \(formatTimecode(to))")
+        case .fromRadio(let title): String(localized: "Saved from the Radio · \(title)")
         }
     }
 }
