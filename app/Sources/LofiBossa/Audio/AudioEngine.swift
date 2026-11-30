@@ -272,12 +272,14 @@ final class AudioEngine {
         return written
     }
 
-    private static let renderRate = 44100.0
+    static let renderRate = 44100.0
 
     /// Renders the loaded song offline and returns it as one array per channel, with the options
     /// applied. The result is `range` long (plus `tail`, unless the options fold it away).
-    private func renderPCM(range: ClosedRange<Double>?, tail: Double, includeVinyl: Bool,
-                           options: ExportOptions) throws -> [[Float]] {
+    /// Exports use it, and so does the Radio's private render engine, which passes
+    /// `restartsLiveEngine: false` because nothing ever plays live through it.
+    func renderPCM(range: ClosedRange<Double>? = nil, tail: Double, includeVinyl: Bool,
+                   options: ExportOptions = ExportOptions(), restartsLiveEngine: Bool = true) throws -> [[Float]] {
         guard let sequencer else { return [] }
         stop()
         vinylGate = includeVinyl   // the file should have the vinyl, even though nothing plays live
@@ -292,7 +294,7 @@ final class AudioEngine {
             engine.disableManualRenderingMode()
             sequencer.currentPositionInSeconds = 0
             reloadInstruments()
-            try? engine.start()
+            if restartsLiveEngine { try? engine.start() }
         }
         try engine.start()
         let start = range?.lowerBound ?? 0

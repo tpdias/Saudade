@@ -1,0 +1,81 @@
+import Foundation
+
+/// How hard the Radio may work: how far ahead it writes, how much of the time the model may be
+/// busy, and which compute unit it prefers (docs: the Radio plan, R2).
+///
+/// |            | Eco  | Balanced | Fast    |
+/// |------------|------|----------|---------|
+/// | ahead      | 45 s | 90 s     | 180 s   |
+/// | busy share | 35%  | 60%      | 100%    |
+/// | unit       | ANE  | ANE      | fastest |
+enum RadioBudget: String, CaseIterable, Codable, Identifiable {
+    case eco, balanced, fast
+    var id: String { rawValue }
+
+    /// Seconds of music the station keeps written ahead of what is playing.
+    var aheadSeconds: Double {
+        switch self {
+        case .eco: 45
+        case .balanced: 90
+        case .fast: 180
+        }
+    }
+
+    /// The most of the wall-clock time the model may spend computing (see `PacedModel`).
+    var busyShare: Double {
+        switch self {
+        case .eco: 0.35
+        case .balanced: 0.6
+        case .fast: 1
+        }
+    }
+
+    var computeUnit: RadioComputeUnit {
+        self == .fast ? .fastest : .neuralEngine
+    }
+
+    /// One level lower (eco stays eco).
+    var lower: RadioBudget {
+        switch self {
+        case .eco, .balanced: .eco
+        case .fast: .balanced
+        }
+    }
+
+    /// What the station actually runs with under `conditions`: when the device is hot or in Low
+    /// Power Mode, one level lower and sparser songs (busyness −0.15).
+    func effective(under conditions: RadioConditions) -> RadioPacing {
+        let level = conditions.isConstrained ? lower : self
+        return RadioPacing(budget: level, busyShare: level.busyShare, computeUnit: level.computeUnit,
+                           busynessOffset: conditions.isConstrained ? -0.15 : 0)
+    }
+}
+
+/// The compute unit the Radio's model prefers. `.fastest` lets Core AI choose (what projects use).
+enum RadioComputeUnit: String, Codable {
+    case neuralEngine, fastest
+}
+
+/// The budget as it applies right now (after `RadioConditions`).
+struct RadioPacing: Equatable {
+    var budget: RadioBudget
+    var busyShare: Double
+    var computeUnit: RadioComputeUnit
+    /// Added to the mood's busyness for new songs.
+    var busynessOffset: Double
+}
+
+/// The device conditions the budget adapts to.
+struct RadioConditions: Equatable {
+    var thermalState: ProcessInfo.ThermalState = .nominal
+    var isLowPowerMode = false
+
+    var isConstrained: Bool {
+        isLowPowerMode || thermalState == .serious || thermalState == .critical
+    }
+
+    static var current: RadioConditions {
+        RadioConditions(thermalState: ProcessInfo.processInfo.thermalState,
+                        isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
+    }
+}
