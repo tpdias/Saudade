@@ -193,3 +193,4 @@ At accessibility sizes on iOS:
 - Load `tokens.css` and `components/bundle.css`. Put `.lofi` or `.bossa` on the root of any style-themed view.
 - Each component's README gives its sizes, tokens, states and the SwiftUI control it maps to. Its preview shows the states.
 - The Handoff asset group holds `saudade-tokens.json`, the same tokens in the app's existing `tokens.json` shape (name → light/dark/HC hex, alpha and role) for import into the asset catalog and `Tokens.swift`.
+- In the app, the Swift API for all of this is in `app/Sources/LofiBossa/DesignSystem`; `code.md` lists what to use.

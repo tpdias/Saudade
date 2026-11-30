@@ -5,342 +5,398 @@ import AppKit
 import UIKit
 #endif
 
-// MARK: - Dynamic color
+// Saudade colour tokens (docs/design/saudade/assets/Handoff/saudade-tokens.json).
+// The whole design-system API is listed in docs/design/saudade/code.md.
+//
+// Every token has four values: light, dark, light Increase Contrast and dark Increase Contrast.
+// They are built in code as dynamic NSColor / UIColor providers rather than asset-catalog
+// colorsets, because the same sources compile under SwiftPM (`swift run`, `swift test`: a plain
+// executable has no compiled asset catalog) and under LofiBossa.xcodeproj (no `Bundle.module`).
+// The provider follows the system appearance and the Increase Contrast setting exactly like a
+// colorset with high-contrast appearances would, including per-view overrides
+// (`.preferredColorScheme`, `.environment(\.colorScheme, …)`, vibrant sidebar appearances).
+//
+// `SaudadeTokenTests` checks every value here against the JSON, so keep the two in sync: edit the
+// JSON first, then this table. In views use the `Color` statics at the bottom of this file
+// (`.foregroundStyle(.ink2)`, `.background(.canvas)`), never hex values.
 
-// Colors are defined here rather than in an Asset Catalog so that the exact same source file
-// compiles under both build systems this project uses on one machine: `swift run` (SwiftPM,
-// no compiled asset catalog reachable from a plain executable's Bundle.main) and
-// `LofiBossa.xcodeproj` (a native Xcode target, which has no `Bundle.module`). A programmatic
-// NSColor dynamic provider behaves identically to a colorset with light/dark variants and
-// needs no resource bundle at all. Values below are the hex values from the design's
-// tokens.json, carried over by hand; keep the two in sync if either changes.
-extension Color {
-    /// A color that resolves differently in light and dark appearance, like an Asset Catalog
-    /// colorset with two variants.
-    init(light: (Double, Double, Double, Double), dark: (Double, Double, Double, Double)) {
-        #if os(macOS)
-        func rgba(_ v: (Double, Double, Double, Double)) -> NSColor {
-            NSColor(srgbRed: v.0, green: v.1, blue: v.2, alpha: v.3)
+// MARK: - Appearance
+
+/// The four appearances every colour token resolves in.
+enum SaudadeAppearance: String, CaseIterable, Sendable {
+    case light, dark, lightHighContrast, darkHighContrast
+
+    init(isDark: Bool, increasedContrast: Bool) {
+        switch (isDark, increasedContrast) {
+        case (false, false): self = .light
+        case (true, false): self = .dark
+        case (false, true): self = .lightHighContrast
+        case (true, true): self = .darkHighContrast
         }
-        self = Color(NSColor(name: nil) { appearance in
-            let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
-                                                    .accessibilityHighContrastDarkAqua])
-            let isDark = match == .darkAqua || match == .accessibilityHighContrastDarkAqua
-            let increased = match == .accessibilityHighContrastAqua || match == .accessibilityHighContrastDarkAqua
-            return rgba(increased ? Color.increasedContrast(isDark ? dark : light, dark: isDark) : (isDark ? dark : light))
-        })
-        #else
-        func rgba(_ v: (Double, Double, Double, Double)) -> UIColor {
-            UIColor(red: v.0, green: v.1, blue: v.2, alpha: v.3)
-        }
-        self = Color(UIColor { traits in
-            let isDark = traits.userInterfaceStyle == .dark
-            let base = isDark ? dark : light
-            return rgba(traits.accessibilityContrast == .high ? Color.increasedContrast(base, dark: isDark) : base)
-        })
-        #endif
     }
 
-    /// The token under Increase Contrast: pushed a quarter of the way toward black (light) or
-    /// white (dark), and faint hairlines made more opaque, so text and borders stand out more.
-    static func increasedContrast(_ v: (Double, Double, Double, Double), dark: Bool) -> (Double, Double, Double, Double) {
-        let target = dark ? 1.0 : 0.0
-        let luma = 0.299 * v.0 + 0.587 * v.1 + 0.114 * v.2
-        // Surfaces (light colors in light mode, dark in dark mode) stay; only foregrounds move.
-        let isForeground = dark ? luma > 0.5 : luma < 0.5
-        func mix(_ c: Double) -> Double { isForeground ? c + (target - c) * 0.25 : c }
-        return (mix(v.0), mix(v.1), mix(v.2), v.3 < 0.5 ? min(v.3 * 2.2, 1) : v.3)
-    }
+    var isDark: Bool { self == .dark || self == .darkHighContrast }
+    var isIncreasedContrast: Bool { self == .lightHighContrast || self == .darkHighContrast }
 
-    /// Convenience for a token with no separate light/dark value.
-    init(hex: String, alpha: Double = 1) {
-        self = Color(hex: hex).opacity(alpha)
-    }
-
-    /// `#RRGGBB` (alpha applied separately via `.opacity`, matching how the tokens are written).
-    init(hex: String) {
-        var s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-        var v: UInt64 = 0
-        Scanner(string: s).scanHexInt64(&v)
-        if s.count < 6 { s = "000000" }
-        self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255,
-                   blue: Double(v & 0xFF) / 255)
-    }
-}
-
-private func hex(_ s: String, _ a: Double = 1) -> (Double, Double, Double, Double) {
-    var v: UInt64 = 0
-    Scanner(string: s.trimmingCharacters(in: CharacterSet(charactersIn: "#"))).scanHexInt64(&v)
-    return (Double((v >> 16) & 0xFF) / 255, Double((v >> 8) & 0xFF) / 255, Double(v & 0xFF) / 255, a)
-}
-
-// MARK: - Palette (from tokens.json)
-
-extension Color {
-    static let lfbWindow = Color(light: hex("#F5F2EC"), dark: hex("#1D1A17"))
-    static let lfbSidebar = Color(light: hex("#EBE7DF"), dark: hex("#24211D"))
-    static let lfbSurface = Color(light: hex("#FCFBF8"), dark: hex("#282420"))
-    static let lfbRaised = Color(light: hex("#FFFFFF"), dark: hex("#342F2A"))
-    static let lfbWell = Color(light: hex("#EEEAE3"), dark: hex("#171411"))
-    static let lfbHairline = Color(light: hex("#2E2418", 0.11), dark: hex("#FFF0DE", 0.09))
-    static let lfbControlHairline = Color(light: hex("#2E2418", 0.16), dark: hex("#FFF0DE", 0.14))
-    static let lfbControl = Color(light: hex("#FFFFFF"), dark: hex("#3D3731"))
-
-    static let lfbText = Color(light: hex("#26211C"), dark: hex("#F3EEE7"))
-    static let lfbTextSecondary = Color(light: hex("#5A5249"), dark: hex("#BDB3A7"))
-    static let lfbTextTertiary = Color(light: hex("#6E655B"), dark: hex("#9C9287"))
-
-    static let lfbAccent = Color(light: hex("#C4441A"), dark: hex("#FF8D61"))
-    static let lfbOnAccent = Color(light: hex("#FFFFFF"), dark: hex("#2B1206"))
-    static let lfbAccentWash = Color(light: hex("#C4441A", 0.14), dark: hex("#FF8D61", 0.18))
-    static let lfbAccentText = Color(light: hex("#B03A12"), dark: hex("#FF9B74"))
-
-    static let lfbPiano = Color(light: hex("#2F55A8"), dark: hex("#7C9EF0"))
-    static let lfbGuitar = Color(light: hex("#D69A14"), dark: hex("#F5C75C"))
-    static let lfbBass = Color(light: hex("#D277AE"), dark: hex("#F2A7D2"))
-    static let lfbDrums = Color(light: hex("#12866B"), dark: hex("#3FBF9C"))
-    static let lfbKeys = Color(light: hex("#7A4FC2"), dark: hex("#B79BEF"))
-    static let lfbLead = Color(light: hex("#D4552B"), dark: hex("#F59A78"))
-    static let lfbVibes = Color(light: hex("#1F8CA8"), dark: hex("#6CCBE3"))
-    static let lfbPianoInk = Color(light: hex("#2A4C97"), dark: hex("#7C9EF0"))
-    static let lfbGuitarInk = Color(light: hex("#8A5F00"), dark: hex("#F5C75C"))
-    static let lfbBassInk = Color(light: hex("#A3447D"), dark: hex("#F2A7D2"))
-    static let lfbDrumsInk = Color(light: hex("#0E6E58"), dark: hex("#3FBF9C"))
-
-    static let lfbKeysInk = Color(light: hex("#6A3FB3"), dark: hex("#B79BEF"))
-    static let lfbLeadInk = Color(light: hex("#B0401A"), dark: hex("#F59A78"))
-    static let lfbVibesInk = Color(light: hex("#15708A"), dark: hex("#6CCBE3"))
-
-    static let lfbReady = Color(light: hex("#0E6E58"), dark: hex("#3FBF9C"))
-    static let lfbCaution = Color(light: hex("#8A5F00"), dark: hex("#F5C75C"))
-    static let lfbFailure = Color(light: hex("#B3261E"), dark: hex("#FF8A80"))
-}
-
-// MARK: - Layout
-
-enum LFBSpace {
-    static let xs: CGFloat = 4    // inside controls
-    static let sm: CGFloat = 8    // between controls
-    static let md: CGFloat = 12   // panel padding
-    static let lg: CGFloat = 16   // bar padding
-    static let xl: CGFloat = 24   // between groups
-}
-
-enum LFBRadius {
-    static let key: CGFloat = 5        // M / S buttons
-    static let button: CGFloat = 7
-    static let segmented: CGFloat = 8
-    static let banner: CGFloat = 10
-    static let card: CGFloat = 12      // library cards, effect cards, sheets
-}
-
-enum LFBSize {
-    static let trackHeaderWidth: CGFloat = 232
-    static let trackRowMinHeight: CGFloat = 92
-    static let trackRowCompactHeight: CGFloat = 44   // while the piano roll is open
-    static let rulerHeight: CGFloat = 24
-    static let transportHeight: CGFloat = 56
-    static let toolbarHeight: CGFloat = 52
-    static let recipeBarHeight: CGFloat = 49
-    static let inspectorWidth: CGFloat = 272
-    static let sidebarWidth: CGFloat = 216
-    static let controlHeight: CGFloat = 28
-    static let controlHeightSmall: CGFloat = 24
-    static let playButton: CGFloat = 36
-    static let effectCardHeight: CGFloat = 64
-    static let libraryCardThumbHeight: CGFloat = 112
-    static let minWindow = CGSize(width: 960, height: 560)
-}
-
-/// Touch sizes (tokens.json `sizeTouch`, `sizePhone`, `devices`). Additions only: `LFBSize`
-/// above stays the Mac's pointer sizes, so nothing on the Mac changes. iPad uses the Mac layout
-/// with `LFBTouchSize` values (HANDOFF §4); iPhone and the iPhone Duo use `LFBPhoneSize` (§5, §6).
-extension LFBSize {
     #if os(macOS)
-    static let isTouch = false
+    /// The appearance an `NSAppearance` stands for (vibrant variants map to light or dark).
+    /// Increase Contrast comes from the high-contrast appearance names when AppKit hands them
+    /// over, and otherwise from the system setting (`NSAppearance(named:)` can't build a
+    /// high-contrast appearance, so drawing code doesn't always see one).
+    init(_ appearance: NSAppearance,
+         increaseContrast: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast) {
+        let match = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua,
+                                                .accessibilityHighContrastDarkAqua])
+        self.init(isDark: match == .darkAqua || match == .accessibilityHighContrastDarkAqua,
+                  increasedContrast: increaseContrast || match == .accessibilityHighContrastAqua
+                      || match == .accessibilityHighContrastDarkAqua)
+    }
     #else
-    static let isTouch = true
+    init(_ traits: UITraitCollection) {
+        self.init(isDark: traits.userInterfaceStyle == .dark, increasedContrast: traits.accessibilityContrast == .high)
+    }
+
+    /// A trait collection for this appearance (used by tests and previews).
+    var traitCollection: UITraitCollection {
+        UITraitCollection { traits in
+            traits.userInterfaceStyle = isDark ? .dark : .light
+            traits.accessibilityContrast = isIncreasedContrast ? .high : .normal
+        }
+    }
     #endif
-}
 
-/// iPad: the Mac layout, touch-sized (tokens.json `sizeTouch`).
-enum LFBTouchSize {
-    static let controlHeight: CGFloat = 36
-    static let controlHeightSmall: CGFloat = 32
-    static let keyMS = CGSize(width: 36, height: 32)          // M / S keys (Mac: 24 × 22)
-    static let trackHeaderWidth: CGFloat = 264
-    static let trackRowMinHeight: CGFloat = 112
-    static let transportHeight: CGFloat = 76
-    static let playButton: CGFloat = 52
-    static let inspectorWidth: CGFloat = 320
-    static let sidebarWidth: CGFloat = 300
-    static let sliderThumb: CGFloat = 24
-    static let effectCardHeight: CGFloat = 76
-    static let topInset: CGFloat = 24                         // status bar, no window chrome
-}
-
-/// iPhone and iPhone Duo (tokens.json `sizePhone`).
-enum LFBPhoneSize {
-    static let navBar: CGFloat = 44
-    static let chipHeight: CGFloat = 36
-    static let cardRadius: CGFloat = 18
-    static let cardHeader: CGFloat = 40
-    static let keyMS = CGSize(width: 40, height: 36)          // drawn size; hit area padded to 44
-    static let minHitTarget: CGFloat = 44
-    static let laneRadius: CGFloat = 10
-    static let transportRadius: CGFloat = 26
-    static let playButton: CGFloat = 56
-    static let playButtonShort: CGFloat = 48
-    static let sheetRadius: CGFloat = 34
-    static let listRow: CGFloat = 50
-    static let bigButton: CGFloat = 52
-    static let pianoRowHeight: CGFloat = 18
-    static let pianoRowHeightLandscape: CGFloat = 12
-    static let pianoKeyColumn: CGFloat = 40
-    /// Below this height (the Duo's outer display) the short variant applies (`.m-short`).
-    static let shortVariantBelowHeight: CGFloat = 760
-    /// Kept clear around the fold on the Duo's inner display; nothing interactive spans it.
-    static let foldGap: CGFloat = 24
-
-    /// Safe-area insets the artboards were drawn with. The system supplies the real ones; use
-    /// these only to match the artboards, never to lay out around hardware.
-    enum ArtboardInsets {
-        static let iphonePortrait = (top: CGFloat(62), bottom: CGFloat(34))
-        static let iphoneLandscape = (sides: CGFloat(59), bottom: CGFloat(21))
-        static let duoOuter = (top: CGFloat(44), bottom: CGFloat(16))
+    /// The appearance SwiftUI reports in a view: `@Environment(\.colorScheme)` and
+    /// `@Environment(\.colorSchemeContrast)`.
+    init(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) {
+        self.init(isDark: scheme == .dark, increasedContrast: contrast == .increased)
     }
 }
 
-/// Artboard sizes in points (tokens.json `devices`). Layouts flex; read sizes at runtime. The
-/// Duo sizes are unconfirmed third-party arithmetic (HANDOFF §3).
-enum LFBDevice {
-    static let iphone = CGSize(width: 402, height: 874)
-    static let ipad11 = CGSize(width: 1194, height: 834)
-    static let duoOuter = CGSize(width: 466, height: 678)
-    static let duoInner = CGSize(width: 890, height: 626)
+// MARK: - Values
+
+/// One sRGB colour with alpha, components 0…1.
+struct SaudadeRGBA: Equatable, Hashable, Sendable, CustomStringConvertible {
+    var red: Double, green: Double, blue: Double, alpha: Double
+
+    /// `#RRGGBB` plus a separate alpha, the way the tokens are written.
+    init(hex: String, alpha: Double = 1) {
+        var value: UInt64 = 0
+        Scanner(string: hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))).scanHexInt64(&value)
+        red = Double((value >> 16) & 0xFF) / 255
+        green = Double((value >> 8) & 0xFF) / 255
+        blue = Double(value & 0xFF) / 255
+        self.alpha = alpha
+    }
+
+    /// `#RRGGBB`, upper case, alpha left out.
+    var hex: String {
+        String(format: "#%02X%02X%02X", Int((red * 255).rounded()), Int((green * 255).rounded()), Int((blue * 255).rounded()))
+    }
+
+    var description: String { alpha == 1 ? hex : "\(hex) @ \(alpha)" }
+
+    #if os(macOS)
+    var platformColor: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha) }
+    #else
+    var platformColor: UIColor { UIColor(red: red, green: green, blue: blue, alpha: alpha) }
+    #endif
 }
 
-// MARK: - Type
-// Rounded design for titles and numerals, default SF Pro for everything else.
+/// A token's value in each of the four appearances.
+struct SaudadeColorValue: Equatable, Sendable {
+    var light: SaudadeRGBA
+    var dark: SaudadeRGBA
+    var lightHC: SaudadeRGBA
+    var darkHC: SaudadeRGBA
 
-extension Font {
-    static let lfbLargeTitle = lfbText(26, .bold, .rounded, .largeTitle)
-    static let lfbTitle = lfbText(17, .semibold, .rounded, .title3)
-    static let lfbHeadline = lfbText(14, .semibold, .rounded, .headline)
-    static let lfbBody = lfbText(13, .regular, .default, .body)
-    static let lfbBodyMedium = lfbText(13, .medium, .default, .body)
-    static let lfbCaption = lfbText(11, .medium, .default, .caption1)
-    static let lfbTimecode = lfbText(20, .semibold, .rounded, .title3).monospacedDigit()
-
-    /// The design's fixed size on the Mac; on iOS the same size scaled by the user's Dynamic Type
-    /// setting (read when the app starts, capped so the layouts stay usable at the largest sizes).
-    private static func lfbText(_ size: CGFloat, _ weight: Font.Weight, _ design: Font.Design,
-                                _ style: LFBTextStyle) -> Font {
-        #if os(iOS)
-        var base = UIFont.systemFont(ofSize: size, weight: UIFont.Weight(rawValue: weightValue(weight)))
-        if design == .rounded, let rounded = base.fontDescriptor.withDesign(.rounded) {
-            base = UIFont(descriptor: rounded, size: size)
+    func resolved(in appearance: SaudadeAppearance) -> SaudadeRGBA {
+        switch appearance {
+        case .light: light
+        case .dark: dark
+        case .lightHighContrast: lightHC
+        case .darkHighContrast: darkHC
         }
-        return Font(UIFontMetrics(forTextStyle: style).scaledFont(for: base, maximumPointSize: size * 1.6))
+    }
+
+    /// Light values from one token and dark values from another (used for colours that change
+    /// role between appearances, such as the action capsule on the Bossa band).
+    static func light(_ lightToken: SaudadeColorToken, dark darkToken: SaudadeColorToken) -> SaudadeColorValue {
+        let l = lightToken.value, d = darkToken.value
+        return SaudadeColorValue(light: l.light, dark: d.dark, lightHC: l.lightHC, darkHC: d.darkHC)
+    }
+
+    /// The same colour in every appearance.
+    static func constant(_ hex: String, alpha: Double = 1) -> SaudadeColorValue {
+        let c = SaudadeRGBA(hex: hex, alpha: alpha)
+        return SaudadeColorValue(light: c, dark: c, lightHC: c, darkHC: c)
+    }
+
+    #if os(macOS)
+    /// A dynamic `NSColor` that resolves against the drawing appearance.
+    var platformColor: NSColor {
+        NSColor(name: nil) { appearance in resolved(in: SaudadeAppearance(appearance)).platformColor }
+    }
+    #else
+    /// A dynamic `UIColor` that resolves against the trait collection.
+    var platformColor: UIColor {
+        UIColor { traits in resolved(in: SaudadeAppearance(traits)).platformColor }
+    }
+    #endif
+}
+
+extension Color {
+    /// A colour that follows light/dark and Increase Contrast.
+    init(_ value: SaudadeColorValue) {
+        #if os(macOS)
+        self.init(nsColor: value.platformColor)
         #else
-        return Font.system(size: size, weight: weight, design: design)
+        self.init(uiColor: value.platformColor)
         #endif
     }
 
-    #if os(iOS)
-    private static func weightValue(_ w: Font.Weight) -> CGFloat {
-        switch w {
-        case .bold: UIFont.Weight.bold.rawValue
-        case .semibold: UIFont.Weight.semibold.rawValue
-        case .medium: UIFont.Weight.medium.rawValue
-        default: UIFont.Weight.regular.rawValue
+    /// A Saudade colour token.
+    init(_ token: SaudadeColorToken) { self = token.color }
+}
+
+private func c(_ hex: String, _ alpha: Double = 1) -> SaudadeRGBA { SaudadeRGBA(hex: hex, alpha: alpha) }
+
+// MARK: - Tokens
+
+/// Every colour token, named as in tokens.css in lowerCamel (`ink-2` → `ink2`,
+/// `on-lofi-accent` → `onLofiAccent`). The JSON's UpperCamel name is `jsonName`.
+enum SaudadeColorToken: String, CaseIterable, Sendable {
+    case canvas, sidebar, surface, surfaceSunk, hairline, controlStroke, ink, ink2, ink3, focus,
+         focusStage, stage, stageBossa, stageLine, stageLineStrong, stageInk, stageInk2,
+         playhead, lofiBand, lofiBandInk2, lofiAccent, onLofiAccent, lofiGlow, onLofiGlow,
+         lofiWash, bossaBand, bossaBandInk, bossaBandInk2, bossaAccent, onBossaAccent,
+         bossaGlow, onBossaGlow, bossaWash, trackPiano, trackGuitar, trackBass, trackDrums,
+         trackKeys, trackLead, trackVibes, trackPianoInk, trackGuitarInk, trackBassInk,
+         trackDrumsInk, trackKeysInk, trackLeadInk, trackVibesInk, statusReady, statusCaution,
+         statusFailure, statusLive
+
+    /// The colorset name in saudade-tokens.json (UpperCamel).
+    var jsonName: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+
+    var value: SaudadeColorValue {
+        switch self {
+        case .canvas: SaudadeColorValue(light: c("#F6F5F8"), dark: c("#121117"),
+                                       lightHC: c("#FFFFFF"), darkHC: c("#000000"))
+        case .sidebar: SaudadeColorValue(light: c("#ECEAF0"), dark: c("#18171E"),
+                                        lightHC: c("#E6E4EC"), darkHC: c("#0B0B0F"))
+        case .surface: SaudadeColorValue(light: c("#FFFFFF"), dark: c("#1D1C24"),
+                                        lightHC: c("#FFFFFF"), darkHC: c("#111015"))
+        case .surfaceSunk: SaudadeColorValue(light: c("#EEECF2"), dark: c("#0D0C11"),
+                                            lightHC: c("#E4E2EA"), darkHC: c("#000000"))
+        case .hairline: SaudadeColorValue(light: c("#141028", 0.12), dark: c("#FFFFFF", 0.1),
+                                         lightHC: c("#141028", 0.5), darkHC: c("#FFFFFF", 0.5))
+        case .controlStroke: SaudadeColorValue(light: c("#141028", 0.2), dark: c("#FFFFFF", 0.18),
+                                              lightHC: c("#141028", 0.64), darkHC: c("#FFFFFF", 0.64))
+        case .ink: SaudadeColorValue(light: c("#17141F"), dark: c("#F2F0F7"),
+                                    lightHC: c("#000000"), darkHC: c("#FFFFFF"))
+        case .ink2: SaudadeColorValue(light: c("#4A4658"), dark: c("#B9B5C6"),
+                                     lightHC: c("#2A2733"), darkHC: c("#DEDBE8"))
+        case .ink3: SaudadeColorValue(light: c("#686476"), dark: c("#8F8A9E"),
+                                     lightHC: c("#3D3A47"), darkHC: c("#C4C0D0"))
+        case .focus: SaudadeColorValue(light: c("#0A5FD6"), dark: c("#78AEFF"),
+                                      lightHC: c("#0047B3"), darkHC: c("#A9CBFF"))
+        case .focusStage: SaudadeColorValue(light: c("#78AEFF"), dark: c("#78AEFF"),
+                                           lightHC: c("#A9CBFF"), darkHC: c("#A9CBFF"))
+        case .stage: SaudadeColorValue(light: c("#18142C"), dark: c("#110E20"),
+                                      lightHC: c("#000000"), darkHC: c("#000000"))
+        case .stageBossa: SaudadeColorValue(light: c("#0C272B"), dark: c("#081D20"),
+                                           lightHC: c("#000000"), darkHC: c("#000000"))
+        case .stageLine: SaudadeColorValue(light: c("#FFFFFF", 0.07), dark: c("#FFFFFF", 0.06),
+                                          lightHC: c("#FFFFFF", 0.25), darkHC: c("#FFFFFF", 0.25))
+        case .stageLineStrong: SaudadeColorValue(light: c("#FFFFFF", 0.14), dark: c("#FFFFFF", 0.13),
+                                                lightHC: c("#FFFFFF", 0.4), darkHC: c("#FFFFFF", 0.4))
+        case .stageInk: SaudadeColorValue(light: c("#FFFFFF"), dark: c("#FFFFFF"),
+                                         lightHC: c("#FFFFFF"), darkHC: c("#FFFFFF"))
+        case .stageInk2: SaudadeColorValue(light: c("#A9A2C4"), dark: c("#A29BBD"),
+                                          lightHC: c("#E2DEF0"), darkHC: c("#E2DEF0"))
+        case .playhead: SaudadeColorValue(light: c("#FFFFFF"), dark: c("#FFFFFF"),
+                                         lightHC: c("#FFFFFF"), darkHC: c("#FFFFFF"))
+        case .lofiBand: SaudadeColorValue(light: c("#2A1F55"), dark: c("#1E1740"),
+                                         lightHC: c("#1A0F45"), darkHC: c("#140C33"))
+        case .lofiBandInk2: SaudadeColorValue(light: c("#C9BDF5"), dark: c("#C2B6EF"),
+                                             lightHC: c("#ECE6FF"), darkHC: c("#ECE6FF"))
+        case .lofiAccent: SaudadeColorValue(light: c("#5B3FD1"), dark: c("#C8B6FF"),
+                                           lightHC: c("#3A1FB0"), darkHC: c("#DDD2FF"))
+        case .onLofiAccent: SaudadeColorValue(light: c("#FFFFFF"), dark: c("#1E1240"),
+                                             lightHC: c("#FFFFFF"), darkHC: c("#140A33"))
+        case .lofiGlow: SaudadeColorValue(light: c("#C8B6FF"), dark: c("#C8B6FF"),
+                                         lightHC: c("#FFFFFF"), darkHC: c("#FFFFFF"))
+        case .onLofiGlow: SaudadeColorValue(light: c("#1E1240"), dark: c("#1E1240"),
+                                           lightHC: c("#000000"), darkHC: c("#000000"))
+        case .lofiWash: SaudadeColorValue(light: c("#5B3FD1", 0.12), dark: c("#C8B6FF", 0.15),
+                                         lightHC: c("#3A1FB0", 0.2), darkHC: c("#DDD2FF", 0.2))
+        case .bossaBand: SaudadeColorValue(light: c("#F5C754"), dark: c("#123F44"),
+                                          lightHC: c("#FFD24D"), darkHC: c("#0A2F33"))
+        case .bossaBandInk: SaudadeColorValue(light: c("#1B1608"), dark: c("#FFF6E0"),
+                                             lightHC: c("#000000"), darkHC: c("#FFFFFF"))
+        case .bossaBandInk2: SaudadeColorValue(light: c("#5C4A12"), dark: c("#A9D9D3"),
+                                              lightHC: c("#2B2205"), darkHC: c("#E3FBF7"))
+        case .bossaAccent: SaudadeColorValue(light: c("#0B6F6D"), dark: c("#5CCBC4"),
+                                            lightHC: c("#004F4D"), darkHC: c("#8FF0E9"))
+        case .onBossaAccent: SaudadeColorValue(light: c("#FFFFFF"), dark: c("#06201F"),
+                                              lightHC: c("#FFFFFF"), darkHC: c("#000000"))
+        case .bossaGlow: SaudadeColorValue(light: c("#FFD36B"), dark: c("#FFD36B"),
+                                          lightHC: c("#FFFFFF"), darkHC: c("#FFFFFF"))
+        case .onBossaGlow: SaudadeColorValue(light: c("#1B1608"), dark: c("#1B1608"),
+                                            lightHC: c("#000000"), darkHC: c("#000000"))
+        case .bossaWash: SaudadeColorValue(light: c("#0B6F6D", 0.12), dark: c("#5CCBC4", 0.15),
+                                          lightHC: c("#004F4D", 0.2), darkHC: c("#8FF0E9", 0.2))
+        case .trackPiano: SaudadeColorValue(light: c("#7C9EF0"), dark: c("#7C9EF0"),
+                                           lightHC: c("#7C9EF0"), darkHC: c("#7C9EF0"))
+        case .trackGuitar: SaudadeColorValue(light: c("#F5C75C"), dark: c("#F5C75C"),
+                                            lightHC: c("#F5C75C"), darkHC: c("#F5C75C"))
+        case .trackBass: SaudadeColorValue(light: c("#F29AD0"), dark: c("#F29AD0"),
+                                          lightHC: c("#F29AD0"), darkHC: c("#F29AD0"))
+        case .trackDrums: SaudadeColorValue(light: c("#3FD1A6"), dark: c("#3FD1A6"),
+                                           lightHC: c("#3FD1A6"), darkHC: c("#3FD1A6"))
+        case .trackKeys: SaudadeColorValue(light: c("#FF9F6B"), dark: c("#FF9F6B"),
+                                          lightHC: c("#FF9F6B"), darkHC: c("#FF9F6B"))
+        case .trackLead: SaudadeColorValue(light: c("#FF6F7D"), dark: c("#FF6F7D"),
+                                          lightHC: c("#FF6F7D"), darkHC: c("#FF6F7D"))
+        case .trackVibes: SaudadeColorValue(light: c("#6FD8F2"), dark: c("#6FD8F2"),
+                                           lightHC: c("#6FD8F2"), darkHC: c("#6FD8F2"))
+        case .trackPianoInk: SaudadeColorValue(light: c("#2F55A8"), dark: c("#8FB0FF"),
+                                              lightHC: c("#1D3D85"), darkHC: c("#7C9EF0"))
+        case .trackGuitarInk: SaudadeColorValue(light: c("#8A5F00"), dark: c("#FFD27A"),
+                                               lightHC: c("#5C3F00"), darkHC: c("#F5C75C"))
+        case .trackBassInk: SaudadeColorValue(light: c("#A3447D"), dark: c("#FFB3DF"),
+                                             lightHC: c("#7D2A5C"), darkHC: c("#F29AD0"))
+        case .trackDrumsInk: SaudadeColorValue(light: c("#0E6E58"), dark: c("#5DE6BD"),
+                                              lightHC: c("#004D3C"), darkHC: c("#3FD1A6"))
+        case .trackKeysInk: SaudadeColorValue(light: c("#A8481C"), dark: c("#FFB58C"),
+                                             lightHC: c("#7A2F0C"), darkHC: c("#FF9F6B"))
+        case .trackLeadInk: SaudadeColorValue(light: c("#B42A3C"), dark: c("#FF8F9A"),
+                                             lightHC: c("#8A1426"), darkHC: c("#FFA3AC"))
+        case .trackVibesInk: SaudadeColorValue(light: c("#0A6E86"), dark: c("#8FE6FF"),
+                                              lightHC: c("#004C5E"), darkHC: c("#6FD8F2"))
+        case .statusReady: SaudadeColorValue(light: c("#0E6E58"), dark: c("#3FD1A6"),
+                                            lightHC: c("#004D3C"), darkHC: c("#7FF0CF"))
+        case .statusCaution: SaudadeColorValue(light: c("#8A5F00"), dark: c("#F5C75C"),
+                                              lightHC: c("#5C3F00"), darkHC: c("#FFE08A"))
+        case .statusFailure: SaudadeColorValue(light: c("#B3261E"), dark: c("#FF8A80"),
+                                              lightHC: c("#8C0F09"), darkHC: c("#FFB4AD"))
+        case .statusLive: SaudadeColorValue(light: c("#D92D3A"), dark: c("#FF5C68"),
+                                           lightHC: c("#A8001A"), darkHC: c("#FF8A93"))
         }
     }
-    #endif
+
+    /// The dynamic SwiftUI colour, built once per token.
+    var color: Color { Self.colors[self]! }
+
+    private static let colors: [SaudadeColorToken: Color] =
+        Dictionary(uniqueKeysWithValues: allCases.map { ($0, Color($0.value)) })
 }
 
-// MARK: - Motion
+// MARK: - Colours for views
 
-enum LFBMotion {
-    static let sweepSeconds: Double = 1.8
-    static let writeHeadPulseSeconds: Double = 1.2
-    static let spinnerSeconds: Double = 0.8
-}
-
-#if os(iOS)
-typealias LFBTextStyle = UIFont.TextStyle
-#else
-/// On the Mac the sizes are fixed, so the text style is only a name.
-enum LFBTextStyle { case largeTitle, title3, headline, body, caption1 }
-#endif
-
-// MARK: - Elevation (tokens.json `elevation`)
-
-/// Two stacked shadows per level: a tight dark one for contact and a wide warm one for lift.
-/// Shared by the Mac, iPad, iPhone and Duo layouts through `ButtonStyles.swift`.
-struct LFBElevation: Equatable {
-    var tightRadius: CGFloat, tightY: CGFloat, tightOpacity: Double
-    var wideRadius: CGFloat, wideY: CGFloat, wideOpacity: Double
-
-    static let none = LFBElevation(tightRadius: 0, tightY: 0, tightOpacity: 0, wideRadius: 0, wideY: 0, wideOpacity: 0)
-    static let low = LFBElevation(tightRadius: 1, tightY: 1, tightOpacity: 0.14, wideRadius: 4, wideY: 2, wideOpacity: 0.08)
-    static let mid = LFBElevation(tightRadius: 1.5, tightY: 1.5, tightOpacity: 0.18, wideRadius: 10, wideY: 5, wideOpacity: 0.14)
-    static let high = LFBElevation(tightRadius: 2, tightY: 2, tightOpacity: 0.22, wideRadius: 20, wideY: 10, wideOpacity: 0.2)
-
-    /// Pressed buttons sit closer to the surface.
-    var pressed: LFBElevation {
-        LFBElevation(tightRadius: tightRadius * 0.5, tightY: tightY * 0.4, tightOpacity: tightOpacity * 0.8,
-                     wideRadius: wideRadius * 0.4, wideY: wideY * 0.3, wideOpacity: wideOpacity * 0.5)
-    }
-}
-
-/// Note glow (tokens.json `glow`).
-enum LFBGlow {
-    static let haloRadius: CGFloat = 8
-    static let haloPadding: CGFloat = 3.5
-    static let releaseSeconds: Double = 0.18
-    static let particleLifeSeconds: Double = 0.6
-    static let maxParticles = 300
-}
-
-// MARK: - Style themes (tokens.json `themes`)
-
-/// Per-style colors: Lo-Fi is dusk purple and amber, Bossa is sea teal and sand. The theme tints
-/// the primary button, the Generate glow, and the note glow and sparks of the open project.
-struct LFBTheme: Equatable {
-    var accent: Color
-    var onAccent: Color
-    var glow: Color
-    var wash: Color
-
-    static let standard = LFBTheme(accent: .lfbAccent, onAccent: .lfbOnAccent, glow: .lfbAccent, wash: .lfbAccentWash)
-    static let lofi = LFBTheme(
-        accent: Color(light: hex("#6B46B8"), dark: hex("#B9A1F2")),
-        onAccent: Color(light: hex("#FFFFFF"), dark: hex("#1E1233")),
-        glow: Color(light: hex("#E08A12"), dark: hex("#FFB547")),
-        wash: Color(light: hex("#6B46B8", 0.14), dark: hex("#B9A1F2", 0.18)))
-    static let bossa = LFBTheme(
-        accent: Color(light: hex("#0B7A78"), dark: hex("#5CCBC4")),
-        onAccent: Color(light: hex("#FFFFFF"), dark: hex("#06201F")),
-        glow: Color(light: hex("#C9A15A"), dark: hex("#EBD6A4")),
-        wash: Color(light: hex("#0B7A78", 0.14), dark: hex("#5CCBC4", 0.18)))
-
-    init(accent: Color, onAccent: Color, glow: Color, wash: Color) {
-        self.accent = accent; self.onAccent = onAccent; self.glow = glow; self.wash = wash
-    }
-    init(_ style: MusicStyle?) {
-        switch style {
-        case .lofi: self = .lofi
-        case .bossa: self = .bossa
-        case nil: self = .standard
-        }
-    }
-}
-
-private struct LFBThemeKey: EnvironmentKey { static let defaultValue = LFBTheme.standard }
-extension EnvironmentValues {
-    var lfbTheme: LFBTheme {
-        get { self[LFBThemeKey.self] }
-        set { self[LFBThemeKey.self] = newValue }
-    }
+/// `Color.ink` / `.foregroundStyle(.ink)`. Style-dependent colours (band, accent, glow, wash,
+/// stage) are better read from `@Environment(\.saudadeStyle)`; the `lofi…` / `bossa…` statics
+/// are for places that show a fixed style (Library cards, the style picker).
+extension ShapeStyle where Self == Color {
+    /// Window and content background. Cool, faintly violet neutral: no cream.
+    static var canvas: Color { SaudadeColorToken.canvas.color }
+    /// Sidebar fallback; in code use the system sidebar material.
+    static var sidebar: Color { SaudadeColorToken.sidebar.color }
+    /// Inspector, sheets, cards that are objects (project, mood).
+    static var surface: Color { SaudadeColorToken.surface.color }
+    /// Inset wells: search field, selected sound tile ground, value rows hover.
+    static var surfaceSunk: Color { SaudadeColorToken.surfaceSunk.color }
+    /// 1 px separators between rows and panes. HC: 3:1 so panes are set apart by line, not shade.
+    static var hairline: Color { SaudadeColorToken.hairline.color }
+    /// Outline of unfilled controls (secondary buttons, tiles).
+    static var controlStroke: Color { SaudadeColorToken.controlStroke.color }
+    /// Primary text on canvas, surface, sidebar.
+    static var ink: Color { SaudadeColorToken.ink.color }
+    /// Secondary text: instrument names, values' labels, on canvas and surface.
+    static var ink2: Color { SaudadeColorToken.ink2.color }
+    /// Tertiary: timestamps, placeholders, disabled labels' base. 4.5:1 on canvas and surface.
+    static var ink3: Color { SaudadeColorToken.ink3.color }
+    /// Keyboard focus ring, 3 pt solid, 2 pt outside the control. 3:1 on canvas, surface and sidebar.
+    static var focus: Color { SaudadeColorToken.focus.color }
+    /// Focus ring on the stage and on dark bands (lanes, notes, track tags).
+    static var focusStage: Color { SaudadeColorToken.focusStage.color }
+    /// Lo-Fi lane ground in both appearances: the music always plays on a dark stage.
+    static var stage: Color { SaudadeColorToken.stage.color }
+    /// Bossa Nova lane ground: deep sea.
+    static var stageBossa: Color { SaudadeColorToken.stageBossa.color }
+    /// Bar lines and lane separators on the stage.
+    static var stageLine: Color { SaudadeColorToken.stageLine.color }
+    /// Downbeat bar lines, ruler ticks on the stage.
+    static var stageLineStrong: Color { SaudadeColorToken.stageLineStrong.color }
+    /// Text on the stage and on dark style bands (track tags, ruler numbers).
+    static var stageInk: Color { SaudadeColorToken.stageInk.color }
+    /// Secondary text on the stage: instrument name, ruler numbers.
+    static var stageInk2: Color { SaudadeColorToken.stageInk2.color }
+    /// Playhead line, 2 pt, with a style-glow halo.
+    static var playhead: Color { SaudadeColorToken.playhead.color }
+    /// Lo-Fi style band behind cover, title and band actions.
+    static var lofiBand: Color { SaudadeColorToken.lofiBand.color }
+    /// Metadata line on the Lo-Fi band (mono caps).
+    static var lofiBandInk2: Color { SaudadeColorToken.lofiBandInk2.color }
+    /// Lo-Fi accent in chrome: primary buttons, selection, links, toggles. Text on canvas.
+    static var lofiAccent: Color { SaudadeColorToken.lofiAccent.color }
+    /// Text and glyphs on lofi-accent fills.
+    static var onLofiAccent: Color { SaudadeColorToken.onLofiAccent.color }
+    /// Lo-Fi accent on the band and stage: band primary action, section selection edges, playhead halo.
+    static var lofiGlow: Color { SaudadeColorToken.lofiGlow.color }
+    /// Text on lofi-glow fills.
+    static var onLofiGlow: Color { SaudadeColorToken.onLofiGlow.color }
+    /// Selected rows and loop range in chrome; always paired with a 2 pt edge or a check.
+    static var lofiWash: Color { SaudadeColorToken.lofiWash.color }
+    /// Bossa Nova band: midday sun in light, evening sea in dark.
+    static var bossaBand: Color { SaudadeColorToken.bossaBand.color }
+    /// Title and actions text on the Bossa band.
+    static var bossaBandInk: Color { SaudadeColorToken.bossaBandInk.color }
+    /// Metadata line on the Bossa band.
+    static var bossaBandInk2: Color { SaudadeColorToken.bossaBandInk2.color }
+    /// Bossa accent in chrome: primary buttons, selection, links, toggles.
+    static var bossaAccent: Color { SaudadeColorToken.bossaAccent.color }
+    /// Text on bossa-accent fills.
+    static var onBossaAccent: Color { SaudadeColorToken.onBossaAccent.color }
+    /// Bossa accent on the stage: selection edges, playhead halo.
+    static var bossaGlow: Color { SaudadeColorToken.bossaGlow.color }
+    /// Text on bossa-glow fills.
+    static var onBossaGlow: Color { SaudadeColorToken.onBossaGlow.color }
+    /// Selected rows and loop range in chrome under Bossa Nova.
+    static var bossaWash: Color { SaudadeColorToken.bossaWash.color }
+    /// Piano notes and lane marks on the stage (both appearances). Shape cue: square.
+    static var trackPiano: Color { SaudadeColorToken.trackPiano.color }
+    /// Guitar notes and lane marks on the stage (both appearances). Shape cue: triangle.
+    static var trackGuitar: Color { SaudadeColorToken.trackGuitar.color }
+    /// Bass notes and lane marks on the stage (both appearances). Shape cue: circle.
+    static var trackBass: Color { SaudadeColorToken.trackBass.color }
+    /// Drums notes and lane marks on the stage (both appearances). Shape cue: diamond.
+    static var trackDrums: Color { SaudadeColorToken.trackDrums.color }
+    /// Keys & Pads notes and lane marks on the stage (both appearances). Shape cue: rounded bar.
+    static var trackKeys: Color { SaudadeColorToken.trackKeys.color }
+    /// Lead notes and lane marks on the stage (both appearances). Shape cue: chevron.
+    static var trackLead: Color { SaudadeColorToken.trackLead.color }
+    /// Vibes notes and lane marks on the stage (both appearances). Shape cue: ring.
+    static var trackVibes: Color { SaudadeColorToken.trackVibes.color }
+    /// Piano as text or icon in chrome (track header glyph, menus, legends) on canvas and surface.
+    static var trackPianoInk: Color { SaudadeColorToken.trackPianoInk.color }
+    /// Guitar as text or icon in chrome (track header glyph, menus, legends) on canvas and surface.
+    static var trackGuitarInk: Color { SaudadeColorToken.trackGuitarInk.color }
+    /// Bass as text or icon in chrome (track header glyph, menus, legends) on canvas and surface.
+    static var trackBassInk: Color { SaudadeColorToken.trackBassInk.color }
+    /// Drums as text or icon in chrome (track header glyph, menus, legends) on canvas and surface.
+    static var trackDrumsInk: Color { SaudadeColorToken.trackDrumsInk.color }
+    /// Keys & Pads as text or icon in chrome (track header glyph, menus, legends) on canvas and surface.
+    static var trackKeysInk: Color { SaudadeColorToken.trackKeysInk.color }
+    /// Lead as text or icon in chrome (track header glyph, menus, legends) on canvas and surface.
+    static var trackLeadInk: Color { SaudadeColorToken.trackLeadInk.color }
+    /// Vibes as text or icon in chrome (track header glyph, menus, legends) on canvas and surface.
+    static var trackVibesInk: Color { SaudadeColorToken.trackVibesInk.color }
+    /// Ready / success. Always with a word or a check glyph; never colour alone.
+    static var statusReady: Color { SaudadeColorToken.statusReady.color }
+    /// Offline, warnings. With an exclamation-triangle glyph.
+    static var statusCaution: Color { SaudadeColorToken.statusCaution.color }
+    /// Errors, destructive actions. With an x-octagon glyph; differs from ready in lightness in every theme.
+    static var statusFailure: Color { SaudadeColorToken.statusFailure.color }
+    /// Radio On Air dot and label only.
+    static var statusLive: Color { SaudadeColorToken.statusLive.color }
 }
