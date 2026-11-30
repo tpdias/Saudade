@@ -110,7 +110,7 @@ struct RadioPlayerPanel: View {
             VStack(alignment: .leading, spacing: 6) {
                 OnAirPill(state: station.state)
                 Text(title)
-                    .font(.system(size: compact ? 24 : 30, weight: .bold, design: .rounded))
+                    .font(.system(compact ? .title : .largeTitle, design: .rounded, weight: .bold))
                     .lineLimit(2)
                     .contentTransition(.opacity)
                     .accessibilityIdentifier("radio-title")
@@ -121,9 +121,10 @@ struct RadioPlayerPanel: View {
             .shadow(color: .black.opacity(0.35), radius: 6, y: 1)
             .padding(compact ? LFBSpace.lg : LFBSpace.xl)
         }
-        .frame(height: compact ? 210 : 270)
+        .frame(minHeight: compact ? 210 : 270)   // grows with large text rather than clipping it
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private var title: String {
@@ -171,6 +172,7 @@ struct RadioPlayerPanel: View {
                 Button { Task { await station.skip() } } label: { Image(systemName: "forward.fill") }
                     .buttonStyle(RadioRoundButtonStyle())
                     .disabled(station.currentSong == nil || station.state == .tuningIn)
+                    .keyboardShortcut(.rightArrow, modifiers: .command)
                     .accessibilityLabel("Next Song")
                     .accessibilityHint("Starts a new song now")
                     .accessibilityIdentifier("radio-skip")
@@ -253,7 +255,7 @@ private struct OnAirPill: View {
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: state == .playing && !reduceMotion)
             Text(label).textCase(.uppercase)
         }
-        .font(.system(size: 11, weight: .bold, design: .rounded))
+        .font(.system(.caption2, design: .rounded, weight: .bold))
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(.black.opacity(0.3), in: Capsule())
     }

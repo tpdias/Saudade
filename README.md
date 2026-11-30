@@ -61,6 +61,16 @@ mix, edit and export, but can't write new music yet (see [Known limitations](#kn
 - **Loop a range** of the song for preview or for export.
 - **Export** to WAV or M4A (rendered offline, faster than real time) or notes-only MIDI,
   for the whole song or just the loop range.
+- **Radio**: endless lo-fi or bossa, written live on the device while you listen. Pick a
+  mood (Rainy study, Beach sunset…), a style and a background sound, then press play. A
+  short intro is written first, then each 2–3 minute song is written about a minute ahead
+  and crossfades into the next, drifting a little in key and tempo. **Next Song** starts a
+  new one, **Save Song** keeps the one playing as a project to edit and export, and the lock
+  screen, Control Center and the Mac's media keys control it. A budget (Eco, Balanced, Fast)
+  sets how far ahead it writes and how much of the time the model may work. When the device
+  is hot or in Low Power Mode it drops a level and writes sparser songs. It's in the
+  sidebar on the Mac and iPad, at the top of the library on iPhone, and on the first-launch
+  screen.
 - **The app starts its own generator.** No terminal step: launching the app launches
   `training/server.py` for you (see [How it works](#how-it-works)).
 
@@ -158,7 +168,11 @@ SwiftUI's hit testing ever crashes. `--fx piano.warmth=1,drums.grit=0.8` (with `
 exactly those per-track effects, `--fx none` renders every track unprocessed, and
 `--render-fx-popover out.png` draws the effects popover to an image. `--fake-generator` swaps
 the model for an instant, deterministic one (no Python), with `--fake-delay SECONDS` to make it
-take time. On iOS, `--layout compact|regular|twoPage|tabletop` forces a layout on any
+take time. `--radio` opens the Radio and starts it (for screenshots and demo recordings), with
+`--radio-mood "Beach sunset"`, `--radio-budget eco|balanced|fast` and `--radio-paused` to
+open it without playing. `--radio-bench model.aimodel [minutes] [--units cpu|gpu|ane]`
+measures how long the model takes per second of Radio music.
+On iOS, `--layout compact|regular|twoPage|tabletop` forces a layout on any
 simulator, and `--local-generator` uses a server already running on the Mac.
 
 Tests: `cd app && swift test` (decoding of projects saved by older versions, among others).
@@ -421,7 +435,8 @@ xcodebuild -project app/LofiBossa.xcodeproj -scheme LofiBossa test   # unit + UI
    Swift behind the existing `GeneratorClient`), first measuring real speed on a device. This
    is what makes generation work on iPhone and iPad.
 2. Test on real devices: iPhone, iPad (Pencil, Stage Manager, keyboard) and an iPhone Duo.
-3. An endless "radio" mode built on Extend.
+3. Listen to the Radio for long stretches on a device with the real model: no gaps, memory
+   and heat within the budget.
 4. Time signatures other than 4/4; tempo changes within a song.
 
 ## Licensing notes

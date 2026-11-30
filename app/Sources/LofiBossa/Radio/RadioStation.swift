@@ -311,7 +311,10 @@ final class RadioStation {
             fillersInARow = 0
             if state == .fallingBehind { state = .playing }
         }
-        if let segment { schedule(segment) }
+        if let segment {
+            schedule(segment)
+            followPlayback()   // show the new song now, not after the next render (slow devices)
+        }
         return true
     }
 

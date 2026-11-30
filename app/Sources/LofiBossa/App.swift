@@ -195,6 +195,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// Command-line checks that don't need a window: audio rendering and (via --screenshot above)
 /// a picture of a real running window.
 enum DevTools {
+    /// `--radio` opens the Radio and starts it, for screenshots and demo recordings.
+    /// `--radio-mood NAME` picks a mood first ("Beach sunset"), `--radio-budget eco|balanced|fast`
+    /// a budget, and `--radio-paused` only opens it. The settings are not saved over the user's.
+    @MainActor static func runRadioIfAsked(_ session: AppSession) {
+        let args = CommandLine.arguments
+        guard args.contains("--radio") else { return }
+        func value(_ flag: String) -> String? {
+            args.firstIndex(of: flag).flatMap { args.count > $0 + 1 ? args[$0 + 1] : nil }
+        }
+        let station = session.radio
+        if let name = value("--radio-mood") {
+            if let mood = ScenePreset.all.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                station.settings.choose(mood)
+            } else {
+                print("--radio-mood: no mood named \(name); moods: \(ScenePreset.all.map(\.name).joined(separator: ", "))")
+            }
+        }
+        if let budget = value("--radio-budget").flatMap(RadioBudget.init(rawValue:)) { station.settings.budget = budget }
+        session.openRadio()
+        if !args.contains("--radio-paused") { session.playRadio() }
+    }
+
     /// `--demo [style] [length]` creates a project and generates, exactly as the UI would, so
     /// the core flow can be checked (and screenshotted) without clicking. `--sections` and
     /// `--editor` go on to drive section edits or open the piano roll.
