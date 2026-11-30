@@ -354,22 +354,25 @@ training/
 app/
   Assets.xcassets/   app icon only (see "Design tokens" below for why colors aren't here)
   Sources/LofiBossa/
-    DesignSystem/    colors, spacing, radii, type — see docs/design/tokens.json
+    DesignSystem/    Saudade tokens, type, buttons — see docs/design/saudade/code.md
     Models/          Project, Version, SongSnapshot, Track, Note, TrackID, MusicStyle
     Services/        API client, GeneratorClient/GeneratorProcess, ProjectStore (autosave)
     ViewModels/      ProjectViewModel: generation, versions, transport, mix, export
     Views/           library, project stage, piano roll, inspector, export sheet
 docs/
-  design/            tokens.json and the design handoff doc (text only; no binaries)
+  design/            the Saudade design system (saudade/) and the design handoff docs (text only; no binaries)
 ```
 
 ## Design tokens
 
-Colors are defined in Swift (`DesignSystem/Tokens.swift`) as dynamic light/dark values, not
+Colors are defined in Swift (`DesignSystem/Tokens.swift`) as dynamic values for light, dark and
+both Increase Contrast appearances, not
 as an Asset Catalog colorset, so the same source compiles under both `swift run` (SwiftPM,
 whose plain executables have no reliable path to a compiled asset catalog) and the Xcode
 project (a native target, which has no `Bundle.module`). The values themselves are exactly
-the ones in `docs/design/tokens.json`. The app icon, which does need a real Asset Catalog,
+the ones in `docs/design/saudade/assets/Handoff/saudade-tokens.json` (a test checks them).
+The display face, Fraunces (SIL OFL), is bundled from `app/Fonts/` by the Xcode targets; a
+`swift run` build has no bundle and falls back to the system serif. The app icon, which does need a real Asset Catalog,
 lives only in `app/Assets.xcassets/` (outside `Sources/LofiBossa/`, so SwiftPM's build
 ignores it and only the Xcode build picks it up).
 
