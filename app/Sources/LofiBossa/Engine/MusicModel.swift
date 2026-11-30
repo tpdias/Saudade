@@ -21,6 +21,13 @@ final class MusicModel: LogitsModel {
     private let decodeFunction: InferenceFunction
     private var keys: NDArray
     private var values: NDArray
+    /// The stream path: the caches live with the runtime (`AsyncMutableValue`) between calls and
+    /// each call is encoded on one `ComputeStream`, instead of handing the whole cache over on
+    /// every `run`. Optional only so a call can move them out and back.
+    private var keysState: InferenceFunction.AsyncMutableValue?
+    private var valuesState: InferenceFunction.AsyncMutableValue?
+    private let stream = ComputeStream()
+    let usesStream: Bool
     /// The token last written at each cache position, so a prefill that has to start earlier
     /// (near the end of the window) can rewrite those positions with exactly what's there.
     private var written = [Int32](repeating: 0, count: MusicModel.maxLength)
@@ -31,7 +38,8 @@ final class MusicModel: LogitsModel {
     }
 
     /// `computeUnit` nil lets Core AI choose; otherwise it's the preferred unit.
-    init(contentsOf url: URL, computeUnit: ComputeUnitKind? = nil) async throws {
+    init(contentsOf url: URL, computeUnit: ComputeUnitKind? = nil,
+         usesStream: Bool = !CommandLine.arguments.contains("--engine-sync")) async throws {
         let options = computeUnit.map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default
         let model = try await AIModel(contentsOf: url, options: options)
         guard let prefill = try model.loadFunction(named: "prefill"),
@@ -43,6 +51,19 @@ final class MusicModel: LogitsModel {
         let shape = [Self.layers, 1, Self.heads, Self.maxLength, Self.headDim]
         keys = NDArray(shape: shape, scalarType: .float32)
         values = NDArray(shape: shape, scalarType: .float32)
+        self.usesStream = usesStream
+        if usesStream {
+            // Start from zeros, like the arrays above: the mask hides unwritten positions, but a
+            // zero weight times uninitialised memory (NaN) would still be NaN.
+            keysState = InferenceFunction.AsyncMutableValue(NDArray(shape: shape, scalarType: Self.cacheType(prefill, "k_cache")))
+            valuesState = InferenceFunction.AsyncMutableValue(NDArray(shape: shape, scalarType: Self.cacheType(prefill, "v_cache")))
+        }
+    }
+
+    /// The cache's element type as exported (fp32 before, fp16 from the smaller export).
+    private static func cacheType(_ function: InferenceFunction, _ name: String) -> NDArray.ScalarType {
+        if case .ndArray(let d)? = function.descriptor.stateDescriptor(of: name) { return d.scalarType }
+        return .float32
     }
 
     /// Feeds `tokens` at positions `start...` and returns the logits after the last one.
@@ -81,6 +102,7 @@ final class MusicModel: LogitsModel {
     }
 
     private func run(_ function: InferenceFunction, tokens: [Int32], start: Int, readRow: Int) async throws -> [Float] {
+        if usesStream { return try await encode(function, tokens: tokens, start: start, readRow: readRow) }
         let ids = NDArray(scalars: tokens, shape: [1, tokens.count])
         let positions = NDArray(scalars: (0..<tokens.count).map { Int32(start + $0) }, shape: [1, tokens.count])
         // The state views borrow the caches for the call, which a class property can't lend for
@@ -95,6 +117,32 @@ final class MusicModel: LogitsModel {
         guard let logits = outputs.remove("logits")?.ndArray else {
             throw LoadError(message: "the model returned no logits")
         }
+        return Self.row(readRow, of: logits)
+    }
+
+    private func encode(_ function: InferenceFunction, tokens: [Int32], start: Int, readRow: Int) async throws -> [Float] {
+        let ids = NDArray(scalars: tokens, shape: [1, tokens.count])
+        let positions = NDArray(scalars: (0..<tokens.count).map { Int32(start + $0) }, shape: [1, tokens.count])
+        var keys = keysState.take()!, values = valuesState.take()!
+        let outputs: [String: InferenceFunction.AsyncValue]
+        do {
+            var states = InferenceFunction.AsyncMutableViews()
+            states.insert(&keys, for: "k_cache")
+            states.insert(&values, for: "v_cache")
+            outputs = try function.encode(inputs: ["input_ids": .init(ids), "position_ids": .init(positions)],
+                                          states: states, to: stream)
+        } catch {
+            keysState = consume keys; valuesState = consume values
+            throw error
+        }
+        keysState = consume keys; valuesState = consume values
+        guard let logits = try await outputs["logits"]?.ndArray else {
+            throw LoadError(message: "the model returned no logits")
+        }
+        return Self.row(readRow, of: logits)
+    }
+
+    private static func row(_ readRow: Int, of logits: NDArray) -> [Float] {
         let vocabulary = Self.vocabulary
         return logits.view(as: Float.self).withUnsafePointer { pointer, _, strides in
             let rowStride = strides.count >= 2 ? strides[strides.count - 2] : vocabulary
@@ -174,6 +222,76 @@ enum EngineBench {
             return 0
         } catch {
             print("engine bench failed: \(error)")
+            return 1
+        }
+    }
+}
+
+/// `LofiBossa --radio-bench model.aimodel [minutes] [--units cpu|gpu|ane]`: writes songs the
+/// way the radio will (a 30 s opening, then 30 s extensions up to two minutes, then a new song)
+/// and reports, per stretch, seconds of work per second of music, how much of it was the model,
+/// and the app's memory footprint. Below 1.0 the radio keeps up; the budget decides how far below.
+@available(macOS 27.0, iOS 27.0, *)
+enum RadioBench {
+    /// Counts what the sampler asks of the model.
+    final class Metered: LogitsModel {
+        let inner: LogitsModel
+        var tokens = 0, calls = 0
+        var seconds = 0.0
+        init(_ inner: LogitsModel) { self.inner = inner }
+        func feed(_ tokens: [Int32], at start: Int) async throws -> [Float] {
+            let t = Date()
+            defer { seconds += Date().timeIntervalSince(t); calls += 1; self.tokens += tokens.count }
+            return try await inner.feed(tokens, at: start)
+        }
+    }
+
+    static func footprintMB() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : .nan
+    }
+
+    static func run(model url: URL, minutes: Double, computeUnit: ComputeUnitKind?) async -> Int32 {
+        do {
+            let model = Metered(try await MusicModel(contentsOf: url, computeUnit: computeUnit))
+            print(String(format: "compute unit: %@, memory after load %.0f MB",
+                         computeUnit.map { "\($0)" } ?? "default", footprintMB()))
+            let tracks = TrackID.core
+            var written = 0.0, worked = 0.0, peak = footprintMB()
+            var seed: UInt64 = 1
+            while written < minutes * 60 {
+                var song: [TrackID: [Note]] = [:]
+                var length = 0.0
+                while length < 120 && written < minutes * 60 {
+                    let (t0, m0, k0) = (Date(), model.seconds, model.tokens)
+                    let opening = song.isEmpty
+                    let result: MusicEngine.Result
+                    if opening {
+                        result = try await MusicEngine.generate(model: model, seconds: 30, seed: seed, tracks: tracks,
+                                                                busyness: [:], noteLength: [:], music: MusicSettings())
+                    } else {
+                        result = try await MusicEngine.extend(model: model, song: song, seconds: length, by: 30, seed: seed &+ UInt64(length),
+                                                              tracks: tracks, busyness: [:], noteLength: [:], music: MusicSettings())
+                    }
+                    let took = Date().timeIntervalSince(t0), added = result.seconds - length
+                    let notes = result.tracks.values.map(\.count).reduce(0, +) - song.values.map(\.count).reduce(0, +)
+                    song = result.tracks; length = result.seconds
+                    written += added; worked += took; peak = max(peak, footprintMB())
+                    print(String(format: "song %d %@ %3.0f–%3.0f s: %5.1f s work (%.2f per s of music), model %.0f%%, %d tokens, %d notes kept, %.0f MB",
+                                 Int(seed), opening ? "open  " : "extend", length - added, length, took, took / max(added, 0.1),
+                                 100 * (model.seconds - m0) / max(took, 0.001), model.tokens - k0, notes, footprintMB()))
+                }
+                seed += 1
+            }
+            print(String(format: "overall: %.2f s of work per s of music (%.0f s for %.0f s); %.1f ms per model call; peak memory %.0f MB",
+                         worked / written, worked, written, 1000 * model.seconds / Double(max(model.calls, 1)), peak))
+            return 0
+        } catch {
+            print("radio bench failed: \(error)")
             return 1
         }
     }

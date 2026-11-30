@@ -36,6 +36,15 @@ enum Main {
         }
         #endif
         #if canImport(CoreAI)
+        if let flag = args.firstIndex(of: "--radio-bench"), args.count > flag + 1 {
+            // Radio feasibility:  LofiBossa --radio-bench model.aimodel [minutes] [--units cpu|gpu|ane]
+            guard #available(macOS 27.0, iOS 27.0, *) else { print("Core AI needs macOS/iOS 27"); exit(1) }
+            let minutes = args.count > flag + 2 ? Double(args[flag + 2]) ?? 2 : 2
+            let units: ComputeUnitKind? = args.firstIndex(of: "--units").flatMap { args.count > $0 + 1 ? args[$0 + 1] : nil }
+                .flatMap { ["cpu": .cpu, "gpu": .gpu, "ane": .neuralEngine][$0] }
+            Task { exit(await RadioBench.run(model: URL(fileURLWithPath: args[flag + 1]), minutes: minutes, computeUnit: units)) }
+            dispatchMain()
+        }
         if let flag = args.firstIndex(of: "--engine-generate"), args.count > flag + 3 {
             guard #available(macOS 27.0, iOS 27.0, *) else { print("Core AI needs macOS/iOS 27"); exit(1) }
             let seed = args.count > flag + 4 ? UInt64(args[flag + 4]) ?? 1 : 1
