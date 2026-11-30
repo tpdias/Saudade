@@ -12,10 +12,8 @@ The visual design lives on the Design canvas this package was exported from (23 
 |---|---|
 | `HANDOFF.md` | This document |
 | `tokens.json` | Colors (light and dark), spacing, radii, sizes, type, motion |
-| `icon/icon.svg` | Icon master (vector) |
-| `icon/AppIcon-1024.png`, `icon/png/` | PNG renders, 16 to 1024 |
-| `icon/AppIcon.appiconset/` | Drop-in Xcode icon set (all macOS sizes) |
-| `icon/AppIcon.icns` | Ready-made `.icns` |
+| `icon/AppIcon-light.svg` (and `-dark`, `-tinted`) | Saudade icon masters (vector), from `saudade/assets/AppIcon` |
+| `icon/layers/` | Each appearance split into background, disc, label and bars, for Icon Composer |
 | `starter/LoFiBossa/Assets.xcassets/` | 26 color sets with light and dark values, plus `AppIcon` |
 | `starter/LoFiBossa/DesignSystem/Tokens.swift` | Color, spacing, radius, size and font constants |
 | `starter/LoFiBossa/Models/Models.swift` | Project, version, track, note, mix data model |

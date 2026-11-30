@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <g id="background"><rect width="1024" height="1024" fill="#2a1f55"></rect></g>
+  <g id="disc"><circle cx="512" cy="512" r="360" fill="#18142c"></circle><circle cx="512" cy="512" r="330" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="6"></circle><circle cx="512" cy="512" r="296" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="6"></circle><circle cx="512" cy="512" r="262" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="6"></circle><circle cx="512" cy="512" r="228" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="6"></circle><circle cx="512" cy="512" r="194" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="6"></circle><circle cx="512" cy="512" r="160" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="6"></circle></g>
+  <g id="label"><circle cx="512" cy="512" r="190" fill="#0c0a16" stroke="#c8b6ff" stroke-width="28"></circle></g>
+  <g id="bars"><rect x="399" y="437" width="40" height="150" rx="20" fill="#7c9ef0"></rect><rect x="461" y="387" width="40" height="250" rx="20" fill="#f5c75c"></rect><rect x="523" y="457" width="40" height="110" rx="20" fill="#f29ad0"></rect><rect x="585" y="417" width="40" height="190" rx="20" fill="#3fd1a6"></rect></g>
+</svg>

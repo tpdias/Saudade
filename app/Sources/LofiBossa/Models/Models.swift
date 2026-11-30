@@ -53,8 +53,7 @@ enum TrackID: String, CaseIterable, Codable, Identifiable, Hashable {
         case .vibes: .lfbVibesInk
         }
     }
-    /// SF Symbol. Drums has no good system symbol, so it draws a small custom glyph instead
-    /// (see `TrackGlyph` in TrackRowView.swift) rather than shipping a custom SF Symbol.
+    /// SF Symbol, the fallback for tracks without a Saudade glyph (keys, lead, vibes; see `glyph`).
     var symbol: String {
         switch self {
         case .piano: "pianokeys"
@@ -352,19 +351,6 @@ enum Ambience: String, CaseIterable, Codable, Identifiable {
         case .white: String(localized: "Bright, even hiss")
         case .grey: String(localized: "Balanced to sound even to the ear")
         case .brown: String(localized: "Deep, soft rumble")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .none: "speaker.slash"
-        case .rain: "cloud.rain"
-        case .forest: "tree"
-        case .wind: "wind"
-        case .ocean: "water.waves"
-        case .white: "aqi.low"
-        case .grey: "aqi.medium"
-        case .brown: "circle.hexagongrid.fill"
         }
     }
 

@@ -5,8 +5,19 @@ import SwiftUI
 struct EffectCard: View {
     let title: LocalizedStringKey
     let caption: LocalizedStringKey
-    let symbol: String
+    let glyph: SaudadeGlyph
     @Binding var amount: Double          // 0...1, displayed as 0...100
+
+    init(title: LocalizedStringKey, caption: LocalizedStringKey, symbol: String, amount: Binding<Double>) {
+        self.init(title: title, caption: caption, glyph: .system(symbol), amount: amount)
+    }
+
+    init(title: LocalizedStringKey, caption: LocalizedStringKey, glyph: SaudadeGlyph, amount: Binding<Double>) {
+        self.title = title
+        self.caption = caption
+        self.glyph = glyph
+        self._amount = amount
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -16,7 +27,7 @@ struct EffectCard: View {
                     .frame(width: geo.size.width * amount)
                     .overlay(alignment: .trailing) { Rectangle().fill(Color.lfbAccent).frame(width: 2) }
                 HStack(spacing: 10) {
-                    Image(systemName: symbol).foregroundStyle(Color.lfbTextSecondary).frame(width: 22)
+                    Glyph(glyph, line: Color.lfbTextSecondary).font(.system(size: 20)).frame(width: 22)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(title).font(.lfbHeadline)
                         Text(caption).font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)

@@ -8,6 +8,6 @@ Mac, iPad, iPhone and iPhone Duo. Same features on every device; the layout adap
 - HANDOFF.md       start here: how the app adapts, iPad, iPhone, iPhone Duo, the in-app generator, open questions
 - HANDOFF-mac.md   the Mac handoff, still the reference for shared behaviour, states and copy
 - tokens.json      moved: a pointer to saudade/assets/Handoff/saudade-tokens.json
-- icon/            macOS icon, iOS any / dark / tinted, layers for Icon Composer
+- icon/            Saudade app icon: light / dark / tinted SVGs and per-layer SVGs for Icon Composer (PNGs: app/tools/make_app_icon.swift)
 - artboards/       artboard sources and lfb.css from the Design canvas (read for measurements)
 - starter/         multiplatform SwiftUI starter (not compiled): open starter/LoFiBossa/Assets.xcassets in Xcode

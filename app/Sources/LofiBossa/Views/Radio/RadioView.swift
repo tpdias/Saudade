@@ -309,9 +309,8 @@ struct RadioLanes: View {
             VStack(spacing: 4) {
                 ForEach(TrackID.core, id: \.self) { id in
                     HStack(spacing: LFBSpace.sm) {
-                        Image(systemName: id.symbol)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(id.color)
+                        Glyph(id.glyph, line: id.color, accent: id.color)
+                            .font(.system(size: 16))
                             .frame(width: 18)
                         NoteLaneView(notes: song?.snapshot.track(id).notes ?? [], duration: duration, window: window,
                                      color: id.color, isDrums: id == .drums)
@@ -398,9 +397,8 @@ struct RadioSettingsPanel: View {
             withAnimation(.snappy) { station.settings.choose(mood) }
         } label: {
             HStack(spacing: LFBSpace.md) {
-                Image(systemName: mood.symbol)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(LFBTheme(mood.style).accent)
+                Glyph(mood.glyph, accent: LFBTheme(mood.style).accent)
+                    .font(.system(size: 24))
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(LocalizedStringKey(mood.name)).font(.lfbBodyMedium).foregroundStyle(Color.lfbText)
@@ -426,9 +424,8 @@ struct RadioSettingsPanel: View {
             station.settings.budget = budget
         } label: {
             HStack(spacing: LFBSpace.md) {
-                Image(systemName: budget.symbol)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isOn ? theme.accent : Color.lfbTextSecondary)
+                Glyph(budget.glyph, line: isOn ? theme.accent : Color.lfbTextSecondary, accent: theme.accent)
+                    .font(.system(size: 20))
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(budget.title).font(.lfbBodyMedium).foregroundStyle(Color.lfbText)
@@ -464,14 +461,6 @@ extension RadioBudget {
         case .fast: L("Writes 3 minutes ahead at full speed. Best when plugged in.")
         }
     }
-
-    var symbol: String {
-        switch self {
-        case .eco: "leaf"
-        case .balanced: "gauge.with.dots.needle.50percent"
-        case .fast: "hare"
-        }
-    }
 }
 
 // MARK: - Entry points
@@ -486,7 +475,8 @@ struct RadioSidebarLabel: View {
         Label {
             Text("Radio")
         } icon: {
-            Image(systemName: "dot.radiowaves.left.and.right")
+            Image(saudade: .radio)
+                .symbolRenderingMode(.hierarchical)
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: playing && !reduceMotion)
         }
         .accessibilityValue(playing ? L("Playing") : "")
@@ -510,7 +500,7 @@ struct RadioLibraryCard: View {
                         .frame(width: 56, height: 56)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 2) {
-                        Label("Radio", systemImage: "dot.radiowaves.left.and.right")
+                        Label { Text("Radio") } icon: { Image(saudade: .radio) }
                             .font(.lfbHeadline).foregroundStyle(LFBTheme(style).accent)
                         Text(isOn ? (station?.currentSong?.title ?? L("Tuning in…")) : L("Endless music, written as you listen"))
                             .font(.lfbBodyMedium).foregroundStyle(Color.lfbText)
