@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <g id="background"></g>
+  <g id="disc"><circle cx="512" cy="512" r="360" fill="#2e2e2e"></circle><circle cx="512" cy="512" r="330" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="6"></circle><circle cx="512" cy="512" r="296" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="6"></circle><circle cx="512" cy="512" r="262" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="6"></circle><circle cx="512" cy="512" r="228" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="6"></circle><circle cx="512" cy="512" r="194" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="6"></circle><circle cx="512" cy="512" r="160" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="6"></circle></g>
+  <g id="label"><circle cx="512" cy="512" r="190" fill="#3a3a3a" stroke="#d9d9d9" stroke-width="28"></circle></g>
+  <g id="bars"><rect x="399" y="437" width="40" height="150" rx="20" fill="#e6e6e6"></rect><rect x="461" y="387" width="40" height="250" rx="20" fill="#e6e6e6"></rect><rect x="523" y="457" width="40" height="110" rx="20" fill="#e6e6e6"></rect><rect x="585" y="417" width="40" height="190" rx="20" fill="#e6e6e6"></rect></g>
+</svg>

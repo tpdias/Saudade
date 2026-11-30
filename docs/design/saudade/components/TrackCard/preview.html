@@ -1,0 +1,72 @@
+<!-- @dsCard group="iPhone" height=470 -->
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body>
+<div class="lofi pad col" id="c" style="gap:8px;background:var(--canvas)"></div>
+
+<script>
+window.SD = (function(){
+  const T={piano:'--track-piano',guitar:'--track-guitar',bass:'--track-bass',drums:'--track-drums',keys:'--track-keys',lead:'--track-lead',vibes:'--track-vibes'};
+  const SH={piano:'sq',guitar:'tri',bass:'ci',drums:'dia',keys:'bar',lead:'chev',vibes:'ring'};
+  function glyph(k,sz=12,ink){const c=ink?`var(${T[k]}-ink)`:`var(${T[k]})`,s=SH[k],h=sz/2;
+    const p={sq:`<rect x="1" y="1" width="${sz-2}" height="${sz-2}" rx="1.5" fill="${c}"/>`,
+      tri:`<path d="M${h} .5L${sz-.5} ${sz-1}H.5z" fill="${c}"/>`,
+      ci:`<circle cx="${h}" cy="${h}" r="${h-.5}" fill="${c}"/>`,
+      dia:`<path d="M${h} 0L${sz} ${h}L${h} ${sz}L0 ${h}z" fill="${c}"/>`,
+      bar:`<rect x="0" y="${sz*.3}" width="${sz}" height="${sz*.4}" rx="${sz*.2}" fill="${c}"/>`,
+      chev:`<path d="M1 1L${sz-1} ${h}L1 ${sz-1}" fill="none" stroke="${c}" stroke-width="2.4"/>`,
+      ring:`<circle cx="${h}" cy="${h}" r="${h-1.5}" fill="none" stroke="${c}" stroke-width="2.4"/>`}[s];
+    return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true">${p}</svg>`}
+  function rng(s){return()=>{s=(s*1664525+1013904223)%4294967296;return s/4294967296}}
+  function notes(k,w,h,o={}){const idx=Object.keys(T).indexOf(k),r=rng((idx+1)*977+(o.seed||3)),drum=k==='drums',rows=drum?5:10,th=o.th||6;
+    let x=o.x0||0,s='';const ph=o.play??-1,end=o.end??w;
+    while(x<end){const len=drum?3+r()*3:(r()<.3?28+r()*60:8+r()*22);
+      const y=Math.floor(r()*rows)*(h-12)/rows+6;
+      const past=ph>=0&&x+len<ph, live=ph>=0&&x<=ph&&x+len>=ph;
+      const op=o.muted?.28:(ph>=0&&!past&&!live?.62:1);
+      s+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${len.toFixed(1)}" height="${th}" rx="2" fill="var(${T[k]})" opacity="${op}"${live&&!o.muted?` style="filter:drop-shadow(0 0 4px var(${T[k]}))"`:''}/>`;
+      if(!drum&&r()<.35){const y2=y+((r()*3|0)+1)*(h-12)/rows;if(y2<h-8)s+=`<rect x="${x.toFixed(1)}" y="${y2.toFixed(1)}" width="${len.toFixed(1)}" height="${th}" rx="2" fill="var(${T[k]})" opacity="${op}"/>`}
+      x+=len+(drum?5+r()*9:4+r()*18)}
+    return s}
+  function grid(w,h,n){let s='';for(let i=1;i<n;i++){const x=i*w/n;s+=`<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="var(${i%4?'--stage-line':'--stage-line-strong'})"/>`}return s}
+  function sleeve(sz,style){const b=style==='bossa'?'var(--bossa-band)':'var(--lofi-band)',d=style==='bossa'?'var(--stage-bossa)':'var(--stage)',g=style==='bossa'?'var(--bossa-glow)':'var(--lofi-glow)';
+    const c=sz/2,R=sz*.38;let gr='';for(let i=0;i<5;i++)gr+=`<circle cx="${c}" cy="${c}" r="${R-4-i*sz*.035}" fill="none" stroke="#ffffff" stroke-opacity=".06"/>`;
+    const bw=sz*.022,bx=c-bw*3.3;const ks=['piano','guitar','bass','drums'],hs=[.09,.14,.07,.11];
+    return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true"><rect width="${sz}" height="${sz}" fill="${b}"/><circle cx="${c}" cy="${c}" r="${R}" fill="${d}"/>${gr}<circle cx="${c}" cy="${c}" r="${sz*.13}" fill="${g}"/>${ks.map((k,i)=>`<rect x="${bx+i*bw*1.8}" y="${c-hs[i]*sz/2}" width="${bw}" height="${hs[i]*sz}" rx="${bw/2}" fill="var(${T[k]})"/>`).join('')}</svg>`}
+  const I={
+   play:'<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>',
+   pause:'<svg viewBox="0 0 16 16"><path d="M4 2.5h2.6v11H4zM9.4 2.5H12v11H9.4z" fill="currentColor"/></svg>',
+   back:'<svg viewBox="0 0 16 16"><path d="M3 2.5v11M13 2.5L5 8l8 5.5z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+   loop:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7V6a2 2 0 0 1 2-2H13l-2-2M13.5 9v1a2 2 0 0 1-2 2H3l2 2"/></svg>',
+   spark:'<svg viewBox="0 0 16 16"><path d="M8 1.5l1.6 4.9 4.9 1.6-4.9 1.6L8 14.5l-1.6-4.9L1.5 8l4.9-1.6z" fill="currentColor"/></svg>',
+   cut:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><path d="M5.5 10.5L12 2M10.5 10.5L4 2"/></svg>',
+   copy:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 3V2.5A1.5 1.5 0 0 0 9.5 1h-7A1.5 1.5 0 0 0 1 2.5v7A1.5 1.5 0 0 0 2.5 11H3"/></svg>',
+   trash:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M6 4V2h4v2M3.5 4l.8 10h7.4l.8-10"/></svg>',
+   lock:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>',
+   sliders:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 4h12M2 12h12"/><circle cx="10" cy="4" r="1.8" fill="var(--stage-ground,#000)"/><circle cx="6" cy="12" r="1.8" fill="var(--stage-ground,#000)"/></svg>',
+   more:'<svg viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="13" cy="8" r="1.4" fill="currentColor"/></svg>',
+   check:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3 3 7-7"/></svg>',
+   warn:'<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M9 2l7.5 13h-15z"/><path d="M9 7.5v3.5M9 13v.5" stroke-linecap="round"/></svg>',
+   fail:'<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1.5h6L16.5 6v6L12 16.5H6L1.5 12V6z"/><path d="M6.5 6.5l5 5M11.5 6.5l-5 5" stroke-linecap="round"/></svg>',
+   ok:'<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="7.5"/><path d="M5.5 9.2l2.4 2.3 4.6-4.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+   rewrite:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.5 8A5.5 5.5 0 1 1 11.8 4"/><path d="M12 1v3.2H8.8"/></svg>',
+  };
+  const W={
+   none:'<path d="M5 12h14" opacity=".55"/>',
+   rain:'<path d="M7 4.5v4.5M12 7v4.5M17 4.5v4.5M9.5 13.5v5M14.5 15v4.5"/>',
+   forest:'<path d="M12 3.5l5.5 8h-3l4 6h-13l4-6h-3z"/><path d="M12 17.5v3"/>',
+   wind:'<path d="M3.5 9h11a3 3 0 1 0-3-3M3.5 15h13.5a3 3 0 1 1-3 3"/>',
+   ocean:'<path d="M2.5 10c3.2-3 6.3 3 9.5 0s6.3 3 9.5 0M2.5 16c3.2-3 6.3 3 9.5 0s6.3 3 9.5 0"/>',
+   white:'<path d="M2.5 12l1.2-5 1.2 9 1.2-7 1.2 6 1.2-8 1.2 9 1.2-6 1.2 5 1.2-7 1.2 8 1.2-6 1.2 4 1.2-5 1.2 3 1.4-2"/>',
+   grey:'<path d="M2.5 12l2.4-5 2.4 8 2.4-6 2.4 7 2.4-6 2.4 5 2.4-4 2.4 2"/>',
+   brown:'<path d="M2.5 13c3-7 6.5-7 9.5-1s6.5 6 9.5-1"/>'};
+  function wave(n){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${W[n]}</svg>`}
+  return {glyph,notes,grid,sleeve,I,wave,T};
+})();
+</script>
+<script>
+{
+const R=[['piano','Electric Piano',''],['guitar','Jazz Guitar','solo'],['bass','Fingered Bass','mute']];
+c.innerHTML=R.map(([k,i,s])=>`<div class="tcard"><div class="hd">${SD.glyph(k,14)}<b style="font-size:17px">${k[0].toUpperCase()+k.slice(1)}</b><span style="font-size:15px;color:var(--stage-ink-2)">${i}</span><span class="sp"></span><button class="${s=='mute'?'on':''}" style="font:700 13px var(--font-text);${s=='mute'?'color:var(--stage-ink)':''}">M</button><button class="${s=='solo'?'on':''}" style="font:700 13px var(--font-text)">S</button><button>${SD.I.more}</button></div><svg viewBox="0 0 370 96" width="370" height="96" style="display:block">${SD.notes(k,370,96,{th:8,muted:s=='mute',play:170})}</svg></div>`).join('');
+}
+</script>
+</body></html>

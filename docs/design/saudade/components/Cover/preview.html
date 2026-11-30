@@ -1,0 +1,32 @@
+<!-- @dsCard height=300 -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;background:var(--canvas)}
+.cv{position:relative;width:960px;height:300px;overflow:hidden;background:var(--canvas)}
+.cv svg{position:absolute;left:0;top:0}
+.slab{fill:var(--lofi-accent)} .sun{fill:var(--bossa-band)} .sea{fill:var(--bossa-accent)}
+.disc{fill:var(--canvas)} .groove{fill:none;stroke:var(--hairline);stroke-width:1px}
+.label{fill:var(--bossa-band)} .bar{fill:var(--ink)}
+.sq{rx:var(--radius-sleeve)}
+.name{position:absolute;left:40px;bottom:76px;margin:0;font:700 104px/.92 var(--font-display);font-variation-settings:'opsz' 144,'SOFT' 50;letter-spacing:-.025em;color:var(--ink)}
+.tag{position:absolute;left:44px;bottom:36px;font:500 14px/18px var(--font-text);color:var(--ink-2);max-width:440px}
+</style></head><body>
+<div class="cv">
+<svg width="960" height="300" viewBox="0 0 960 300" aria-hidden="true">
+<!-- blocks: lofi-accent slab 280×300 (bleeds top and bottom), bossa-band 184×184, bossa-accent 184×100; radius-sleeve corners on the bossa blocks
+     arrangement: one tall slab with two satellites stacked on the right, flush, space-16 gaps
+     pattern: literal motif (the app icon's disc): concentric grooves in hairline on a canvas-coloured disc cut out of the slab, label in bossa-band with four ink bars, because Saudade's own mark is a record with four note bars
+     scales: gaps space-16, corners radius-sleeve, groove pitch space-12, bars radius-note -->
+<rect class="slab" x="480" y="0" width="280" height="300"/>
+<rect class="sun sq" x="776" y="0" width="184" height="184"/>
+<rect class="sea sq" x="776" y="200" width="184" height="100"/>
+<circle class="disc" cx="620" cy="150" r="118"/>
+<circle class="groove" cx="620" cy="150" r="106"/><circle class="groove" cx="620" cy="150" r="94"/><circle class="groove" cx="620" cy="150" r="82"/><circle class="groove" cx="620" cy="150" r="70"/><circle class="groove" cx="620" cy="150" r="58"/>
+<circle class="label" cx="620" cy="150" r="38"/>
+<rect class="bar" x="601" y="138" width="6" height="24" rx="2"/><rect class="bar" x="611" y="128" width="6" height="44" rx="2"/><rect class="bar" x="621" y="141" width="6" height="18" rx="2"/><rect class="bar" x="631" y="133" width="6" height="34" rx="2"/>
+</svg>
+<h1 class="name">Saudade</h1>
+<div class="tag">Lo-fi and bossa nova, written on your device.</div>
+</div>
+</body></html>

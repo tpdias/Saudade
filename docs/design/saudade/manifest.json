@@ -1,0 +1,409 @@
+{
+  "manifestVersion": 3,
+  "name": "Saudade",
+  "namespace": "Saudade",
+  "files": [
+    "assets/AppIcon/README.md",
+    "assets/Handoff/ASSET_PROMPTS.md",
+    "assets/Handoff/README.md",
+    "assets/Handoff/saudade-tokens.json",
+    "assets/Icons/README.md",
+    "components/Banner/README.md",
+    "components/Button/README.md",
+    "components/EmptyState/README.md",
+    "components/GenerationProgress/README.md",
+    "components/Knob/README.md",
+    "components/MoodCard/README.md",
+    "components/NoteLane/README.md",
+    "components/ProjectCard/README.md",
+    "components/SectionBar/README.md",
+    "components/SegmentedControl/README.md",
+    "components/Sheet/README.md",
+    "components/Slider/README.md",
+    "components/SoundTile/README.md",
+    "components/StyleBand/README.md",
+    "components/TrackCard/README.md",
+    "components/TrackRow/README.md",
+    "components/Transport/README.md",
+    "components/bundle.css",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "Banner",
+      "group": "Feedback",
+      "summary": "Inline status at the top of the content (banner) and transient confirmations at the bottom (toast)."
+    },
+    {
+      "name": "Button",
+      "group": "Controls",
+      "summary": "Four kinds: primary (one per view, the style accent), secondary (outlined), plain (text in accent) and destructive (outlined, failure ink)."
+    },
+    {
+      "name": "EmptyState",
+      "group": "Feedback",
+      "summary": "What a view shows with nothing in it: an illustration from the asset set, a display-face headline, one sentence, one action."
+    },
+    {
+      "name": "GenerationProgress",
+      "group": "Feedback",
+      "summary": "How writing looks: per-track progress where the notes will appear, plus a write head that draws notes into each lane as they arrive."
+    },
+    {
+      "name": "Knob",
+      "group": "Controls",
+      "summary": "Compact rotary control for the five per-track effects (Warmth, Grit, Echo, Reverb, Pan) inside the track's effects popover."
+    },
+    {
+      "name": "MoodCard",
+      "group": "Library",
+      "summary": "A mood (\"scene\") to start a project or tune the Radio: image, name in the display face, and its recipe."
+    },
+    {
+      "name": "NoteLane",
+      "group": "Project",
+      "summary": "The music itself: one instrument's notes drawn as bars on the dark stage, with the ruler, playhead, loop range and section selection."
+    },
+    {
+      "name": "ProjectCard",
+      "group": "Library",
+      "summary": "A project in the Library grid: its sleeve (a four-lane thumbnail on the stage), name and liner-note line."
+    },
+    {
+      "name": "SectionBar",
+      "group": "Project",
+      "summary": "A floating glass toolbar that appears above a selected section of one or more lanes."
+    },
+    {
+      "name": "SegmentedControl",
+      "group": "Controls",
+      "summary": "Picks one of two to five peers: Lo-Fi / Bossa Nova, Sound / Versions, WAV / M4A / MIDI, Eco / Balanced / Fast."
+    },
+    {
+      "name": "Sheet",
+      "group": "iPhone",
+      "summary": "iPhone panels (Sound, Versions, Export, Track, Radio settings) are system sheets with medium and large detents."
+    },
+    {
+      "name": "Slider",
+      "group": "Controls",
+      "summary": "A value row: name and value on one line, a thin track beneath."
+    },
+    {
+      "name": "SoundTile",
+      "group": "Controls",
+      "summary": "One background sound: none, rain, forest, wind, ocean, white, grey, brown noise."
+    },
+    {
+      "name": "StyleBand",
+      "group": "Project",
+      "summary": "The hero of a project and of Radio: the song's sleeve, its liner-note line and its title on a field of the style's colour."
+    },
+    {
+      "name": "TrackCard",
+      "group": "iPhone",
+      "summary": "iPhone's version of TrackRow: a stage-coloured card per instrument, header on top, lane below."
+    },
+    {
+      "name": "TrackRow",
+      "group": "Project",
+      "summary": "One instrument on Mac and iPad: a tag column on the stage, then its NoteLane."
+    },
+    {
+      "name": "Transport",
+      "group": "Controls",
+      "summary": "Back to start, play/pause, loop and time, on a strip that continues the stage."
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Icons",
+      "tile": "s",
+      "order": [
+        "icon-mood-rainy-study.svg",
+        "icon-mood-morning-coffee.svg",
+        "icon-mood-beach-sunset.svg",
+        "icon-mood-late-night-drive.svg",
+        "icon-mood-cozy-fireplace.svg",
+        "icon-sound-none.svg",
+        "icon-sound-rain.svg",
+        "icon-sound-forest.svg",
+        "icon-sound-wind.svg",
+        "icon-sound-ocean.svg",
+        "icon-sound-white-noise.svg",
+        "icon-sound-grey-noise.svg",
+        "icon-sound-brown-noise.svg",
+        "icon-budget-eco.svg",
+        "icon-budget-balanced.svg",
+        "icon-budget-fast.svg",
+        "icon-track-piano.svg",
+        "icon-track-guitar.svg",
+        "icon-track-bass.svg",
+        "icon-track-drums.svg",
+        "icon-radio.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Icons/icon-mood-rainy-study.svg",
+          "id": "d2b4b465fd71261aaa898bdddf999a49"
+        },
+        {
+          "path": "assets/Icons/icon-mood-morning-coffee.svg",
+          "id": "33d04e9e097621d009ccd3aa642a7e79"
+        },
+        {
+          "path": "assets/Icons/icon-mood-beach-sunset.svg",
+          "id": "be7f1690dcf8f82d9ff7a04700e9be05"
+        },
+        {
+          "path": "assets/Icons/icon-mood-late-night-drive.svg",
+          "id": "9f8cfad274ef4ccdfbc55127f16b2ea1"
+        },
+        {
+          "path": "assets/Icons/icon-mood-cozy-fireplace.svg",
+          "id": "221369d97aa7484ab24a3e2c9904302e"
+        },
+        {
+          "path": "assets/Icons/icon-sound-none.svg",
+          "id": "31ca034078952bb833ecc38e5c939b15"
+        },
+        {
+          "path": "assets/Icons/icon-sound-rain.svg",
+          "id": "abbe4000668b4d8dde959badf62d145e"
+        },
+        {
+          "path": "assets/Icons/icon-sound-forest.svg",
+          "id": "6eae72c328506b1d5223da50dd079123"
+        },
+        {
+          "path": "assets/Icons/icon-sound-wind.svg",
+          "id": "29ab161393d12c3d2603d15485c2c566"
+        },
+        {
+          "path": "assets/Icons/icon-sound-ocean.svg",
+          "id": "1c94585cdf7a70ffbe207bfab31adbfe"
+        },
+        {
+          "path": "assets/Icons/icon-sound-white-noise.svg",
+          "id": "2ccc7079d8a1d35f3b99dd173f092780"
+        },
+        {
+          "path": "assets/Icons/icon-sound-grey-noise.svg",
+          "id": "668189dade59d250d4c2cd319939b10b"
+        },
+        {
+          "path": "assets/Icons/icon-sound-brown-noise.svg",
+          "id": "9219e21b2856a65e19aa6214a6e565dd"
+        },
+        {
+          "path": "assets/Icons/icon-budget-eco.svg",
+          "id": "3637441dcc61e0b81a54d3a56ca84f07"
+        },
+        {
+          "path": "assets/Icons/icon-budget-balanced.svg",
+          "id": "6929e82a40ce65986703581d8a8bf873"
+        },
+        {
+          "path": "assets/Icons/icon-budget-fast.svg",
+          "id": "f87eec0429336b2c4f1c2d6f845e3a28"
+        },
+        {
+          "path": "assets/Icons/icon-track-piano.svg",
+          "id": "cc0fa26178638f60d9288c0383a72bde"
+        },
+        {
+          "path": "assets/Icons/icon-track-guitar.svg",
+          "id": "dc5308adb7eb5e24b2774c568dd37d52"
+        },
+        {
+          "path": "assets/Icons/icon-track-bass.svg",
+          "id": "166650a890778e036ea304f613835ff6"
+        },
+        {
+          "path": "assets/Icons/icon-track-drums.svg",
+          "id": "4b34b2f9dd474c4f9e132fa7efb48419"
+        },
+        {
+          "path": "assets/Icons/icon-radio.svg",
+          "id": "8c9daa2ce194e97c4731f6af59ae7f89"
+        }
+      ]
+    },
+    {
+      "name": "AppIcon",
+      "tile": "l",
+      "order": [
+        "AppIcon-light.svg",
+        "AppIcon-dark.svg",
+        "AppIcon-tinted.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/AppIcon/AppIcon-light.svg",
+          "id": "43ff400eab434d021bee9db757b988ad"
+        },
+        {
+          "path": "assets/AppIcon/AppIcon-dark.svg",
+          "id": "44ed314ee14fd4d61a7ef370a59ad138"
+        },
+        {
+          "path": "assets/AppIcon/AppIcon-tinted.svg",
+          "id": "1462ab592cf5236890f023b3c0bcab8e"
+        }
+      ]
+    },
+    {
+      "name": "Handoff"
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/AppIcon/AppIcon-dark.svg": {
+        "store": "blob",
+        "id": "44ed314ee14fd4d61a7ef370a59ad138",
+        "bytes": 1361,
+        "type": "image/svg+xml"
+      },
+      "assets/AppIcon/AppIcon-light.svg": {
+        "store": "blob",
+        "id": "43ff400eab434d021bee9db757b988ad",
+        "bytes": 1361,
+        "type": "image/svg+xml"
+      },
+      "assets/AppIcon/AppIcon-tinted.svg": {
+        "store": "blob",
+        "id": "1462ab592cf5236890f023b3c0bcab8e",
+        "bytes": 1306,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-budget-balanced.svg": {
+        "store": "blob",
+        "id": "6929e82a40ce65986703581d8a8bf873",
+        "bytes": 527,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-budget-eco.svg": {
+        "store": "blob",
+        "id": "3637441dcc61e0b81a54d3a56ca84f07",
+        "bytes": 427,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-budget-fast.svg": {
+        "store": "blob",
+        "id": "f87eec0429336b2c4f1c2d6f845e3a28",
+        "bytes": 578,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-mood-beach-sunset.svg": {
+        "store": "blob",
+        "id": "be7f1690dcf8f82d9ff7a04700e9be05",
+        "bytes": 526,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-mood-cozy-fireplace.svg": {
+        "store": "blob",
+        "id": "221369d97aa7484ab24a3e2c9904302e",
+        "bytes": 584,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-mood-late-night-drive.svg": {
+        "store": "blob",
+        "id": "9f8cfad274ef4ccdfbc55127f16b2ea1",
+        "bytes": 497,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-mood-morning-coffee.svg": {
+        "store": "blob",
+        "id": "33d04e9e097621d009ccd3aa642a7e79",
+        "bytes": 594,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-mood-rainy-study.svg": {
+        "store": "blob",
+        "id": "d2b4b465fd71261aaa898bdddf999a49",
+        "bytes": 531,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-radio.svg": {
+        "store": "blob",
+        "id": "8c9daa2ce194e97c4731f6af59ae7f89",
+        "bytes": 654,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-sound-brown-noise.svg": {
+        "store": "blob",
+        "id": "9219e21b2856a65e19aa6214a6e565dd",
+        "bytes": 364,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-sound-forest.svg": {
+        "store": "blob",
+        "id": "6eae72c328506b1d5223da50dd079123",
+        "bytes": 553,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-sound-grey-noise.svg": {
+        "store": "blob",
+        "id": "668189dade59d250d4c2cd319939b10b",
+        "bytes": 389,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-sound-none.svg": {
+        "store": "blob",
+        "id": "31ca034078952bb833ecc38e5c939b15",
+        "bytes": 338,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-sound-ocean.svg": {
+        "store": "blob",
+        "id": "1c94585cdf7a70ffbe207bfab31adbfe",
+        "bytes": 583,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-sound-rain.svg": {
+        "store": "blob",
+        "id": "abbe4000668b4d8dde959badf62d145e",
+        "bytes": 491,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-sound-white-noise.svg": {
+        "store": "blob",
+        "id": "2ccc7079d8a1d35f3b99dd173f092780",
+        "bytes": 352,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-sound-wind.svg": {
+        "store": "blob",
+        "id": "29ab161393d12c3d2603d15485c2c566",
+        "bytes": 379,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-track-bass.svg": {
+        "store": "blob",
+        "id": "166650a890778e036ea304f613835ff6",
+        "bytes": 621,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-track-drums.svg": {
+        "store": "blob",
+        "id": "4b34b2f9dd474c4f9e132fa7efb48419",
+        "bytes": 565,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-track-guitar.svg": {
+        "store": "blob",
+        "id": "dc5308adb7eb5e24b2774c568dd37d52",
+        "bytes": 650,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/icon-track-piano.svg": {
+        "store": "blob",
+        "id": "cc0fa26178638f60d9288c0383a72bde",
+        "bytes": 485,
+        "type": "image/svg+xml"
+      }
+    },
+    "blobBytesUsed": 14716
+  }
+}
