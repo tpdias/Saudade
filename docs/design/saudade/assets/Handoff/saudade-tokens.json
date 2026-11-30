@@ -1,0 +1,1035 @@
+{
+ "$description": "Saudade design tokens, direction Sleeve. Same shape as the app's tokens.json: name → light/dark (+ increased-contrast) hex, alpha, role. Colour names are UpperCamel for asset-catalog colorsets.",
+ "color": {
+  "Canvas": {
+   "light": {
+    "hex": "#F6F5F8"
+   },
+   "dark": {
+    "hex": "#121117"
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "darkHighContrast": {
+    "hex": "#000000"
+   },
+   "role": "Window and content background. Cool, faintly violet neutral: no cream."
+  },
+  "Sidebar": {
+   "light": {
+    "hex": "#ECEAF0"
+   },
+   "dark": {
+    "hex": "#18171E"
+   },
+   "lightHighContrast": {
+    "hex": "#E6E4EC"
+   },
+   "darkHighContrast": {
+    "hex": "#0B0B0F"
+   },
+   "role": "Sidebar fallback; in code use the system sidebar material."
+  },
+  "Surface": {
+   "light": {
+    "hex": "#FFFFFF"
+   },
+   "dark": {
+    "hex": "#1D1C24"
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "darkHighContrast": {
+    "hex": "#111015"
+   },
+   "role": "Inspector, sheets, cards that are objects (project, mood)."
+  },
+  "SurfaceSunk": {
+   "light": {
+    "hex": "#EEECF2"
+   },
+   "dark": {
+    "hex": "#0D0C11"
+   },
+   "lightHighContrast": {
+    "hex": "#E4E2EA"
+   },
+   "darkHighContrast": {
+    "hex": "#000000"
+   },
+   "role": "Inset wells: search field, selected sound tile ground, value rows hover."
+  },
+  "Hairline": {
+   "light": {
+    "hex": "#141028",
+    "alpha": 0.12
+   },
+   "dark": {
+    "hex": "#FFFFFF",
+    "alpha": 0.1
+   },
+   "lightHighContrast": {
+    "hex": "#141028",
+    "alpha": 0.5
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF",
+    "alpha": 0.5
+   },
+   "role": "1 px separators between rows and panes. HC: 3:1 so panes are set apart by line, not shade."
+  },
+  "ControlStroke": {
+   "light": {
+    "hex": "#141028",
+    "alpha": 0.2
+   },
+   "dark": {
+    "hex": "#FFFFFF",
+    "alpha": 0.18
+   },
+   "lightHighContrast": {
+    "hex": "#141028",
+    "alpha": 0.64
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF",
+    "alpha": 0.64
+   },
+   "role": "Outline of unfilled controls (secondary buttons, tiles)."
+  },
+  "Ink": {
+   "light": {
+    "hex": "#17141F"
+   },
+   "dark": {
+    "hex": "#F2F0F7"
+   },
+   "lightHighContrast": {
+    "hex": "#000000"
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "role": "Primary text on canvas, surface, sidebar."
+  },
+  "Ink2": {
+   "light": {
+    "hex": "#4A4658"
+   },
+   "dark": {
+    "hex": "#B9B5C6"
+   },
+   "lightHighContrast": {
+    "hex": "#2A2733"
+   },
+   "darkHighContrast": {
+    "hex": "#DEDBE8"
+   },
+   "role": "Secondary text: instrument names, values' labels, on canvas and surface."
+  },
+  "Ink3": {
+   "light": {
+    "hex": "#686476"
+   },
+   "dark": {
+    "hex": "#8F8A9E"
+   },
+   "lightHighContrast": {
+    "hex": "#3D3A47"
+   },
+   "darkHighContrast": {
+    "hex": "#C4C0D0"
+   },
+   "role": "Tertiary: timestamps, placeholders, disabled labels' base. 4.5:1 on canvas and surface."
+  },
+  "Focus": {
+   "light": {
+    "hex": "#0A5FD6"
+   },
+   "dark": {
+    "hex": "#78AEFF"
+   },
+   "lightHighContrast": {
+    "hex": "#0047B3"
+   },
+   "darkHighContrast": {
+    "hex": "#A9CBFF"
+   },
+   "role": "Keyboard focus ring, 3 pt solid, 2 pt outside the control. 3:1 on canvas, surface and sidebar."
+  },
+  "FocusStage": {
+   "light": {
+    "hex": "#78AEFF"
+   },
+   "dark": {
+    "hex": "#78AEFF"
+   },
+   "lightHighContrast": {
+    "hex": "#A9CBFF"
+   },
+   "darkHighContrast": {
+    "hex": "#A9CBFF"
+   },
+   "role": "Focus ring on the stage and on dark bands (lanes, notes, track tags)."
+  },
+  "Stage": {
+   "light": {
+    "hex": "#18142C"
+   },
+   "dark": {
+    "hex": "#110E20"
+   },
+   "lightHighContrast": {
+    "hex": "#000000"
+   },
+   "darkHighContrast": {
+    "hex": "#000000"
+   },
+   "role": "Lo-Fi lane ground in both appearances: the music always plays on a dark stage."
+  },
+  "StageBossa": {
+   "light": {
+    "hex": "#0C272B"
+   },
+   "dark": {
+    "hex": "#081D20"
+   },
+   "lightHighContrast": {
+    "hex": "#000000"
+   },
+   "darkHighContrast": {
+    "hex": "#000000"
+   },
+   "role": "Bossa Nova lane ground: deep sea."
+  },
+  "StageLine": {
+   "light": {
+    "hex": "#FFFFFF",
+    "alpha": 0.07
+   },
+   "dark": {
+    "hex": "#FFFFFF",
+    "alpha": 0.06
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF",
+    "alpha": 0.25
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF",
+    "alpha": 0.25
+   },
+   "role": "Bar lines and lane separators on the stage."
+  },
+  "StageLineStrong": {
+   "light": {
+    "hex": "#FFFFFF",
+    "alpha": 0.14
+   },
+   "dark": {
+    "hex": "#FFFFFF",
+    "alpha": 0.13
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF",
+    "alpha": 0.4
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF",
+    "alpha": 0.4
+   },
+   "role": "Downbeat bar lines, ruler ticks on the stage."
+  },
+  "StageInk": {
+   "light": {
+    "hex": "#FFFFFF"
+   },
+   "dark": {
+    "hex": "#FFFFFF"
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "role": "Text on the stage and on dark style bands (track tags, ruler numbers)."
+  },
+  "StageInk2": {
+   "light": {
+    "hex": "#A9A2C4"
+   },
+   "dark": {
+    "hex": "#A29BBD"
+   },
+   "lightHighContrast": {
+    "hex": "#E2DEF0"
+   },
+   "darkHighContrast": {
+    "hex": "#E2DEF0"
+   },
+   "role": "Secondary text on the stage: instrument name, ruler numbers."
+  },
+  "Playhead": {
+   "light": {
+    "hex": "#FFFFFF"
+   },
+   "dark": {
+    "hex": "#FFFFFF"
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "role": "Playhead line, 2 pt, with a style-glow halo."
+  },
+  "LofiBand": {
+   "light": {
+    "hex": "#2A1F55"
+   },
+   "dark": {
+    "hex": "#1E1740"
+   },
+   "lightHighContrast": {
+    "hex": "#1A0F45"
+   },
+   "darkHighContrast": {
+    "hex": "#140C33"
+   },
+   "role": "Lo-Fi style band behind cover, title and band actions."
+  },
+  "LofiBandInk2": {
+   "light": {
+    "hex": "#C9BDF5"
+   },
+   "dark": {
+    "hex": "#C2B6EF"
+   },
+   "lightHighContrast": {
+    "hex": "#ECE6FF"
+   },
+   "darkHighContrast": {
+    "hex": "#ECE6FF"
+   },
+   "role": "Metadata line on the Lo-Fi band (mono caps)."
+  },
+  "LofiAccent": {
+   "light": {
+    "hex": "#5B3FD1"
+   },
+   "dark": {
+    "hex": "#C8B6FF"
+   },
+   "lightHighContrast": {
+    "hex": "#3A1FB0"
+   },
+   "darkHighContrast": {
+    "hex": "#DDD2FF"
+   },
+   "role": "Lo-Fi accent in chrome: primary buttons, selection, links, toggles. Text on canvas."
+  },
+  "OnLofiAccent": {
+   "light": {
+    "hex": "#FFFFFF"
+   },
+   "dark": {
+    "hex": "#1E1240"
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "darkHighContrast": {
+    "hex": "#140A33"
+   },
+   "role": "Text and glyphs on lofi-accent fills."
+  },
+  "LofiGlow": {
+   "light": {
+    "hex": "#C8B6FF"
+   },
+   "dark": {
+    "hex": "#C8B6FF"
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "role": "Lo-Fi accent on the band and stage: band primary action, section selection edges, playhead halo."
+  },
+  "OnLofiGlow": {
+   "light": {
+    "hex": "#1E1240"
+   },
+   "dark": {
+    "hex": "#1E1240"
+   },
+   "lightHighContrast": {
+    "hex": "#000000"
+   },
+   "darkHighContrast": {
+    "hex": "#000000"
+   },
+   "role": "Text on lofi-glow fills."
+  },
+  "LofiWash": {
+   "light": {
+    "hex": "#5B3FD1",
+    "alpha": 0.12
+   },
+   "dark": {
+    "hex": "#C8B6FF",
+    "alpha": 0.15
+   },
+   "lightHighContrast": {
+    "hex": "#3A1FB0",
+    "alpha": 0.2
+   },
+   "darkHighContrast": {
+    "hex": "#DDD2FF",
+    "alpha": 0.2
+   },
+   "role": "Selected rows and loop range in chrome; always paired with a 2 pt edge or a check."
+  },
+  "BossaBand": {
+   "light": {
+    "hex": "#F5C754"
+   },
+   "dark": {
+    "hex": "#123F44"
+   },
+   "lightHighContrast": {
+    "hex": "#FFD24D"
+   },
+   "darkHighContrast": {
+    "hex": "#0A2F33"
+   },
+   "role": "Bossa Nova band: midday sun in light, evening sea in dark."
+  },
+  "BossaBandInk": {
+   "light": {
+    "hex": "#1B1608"
+   },
+   "dark": {
+    "hex": "#FFF6E0"
+   },
+   "lightHighContrast": {
+    "hex": "#000000"
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "role": "Title and actions text on the Bossa band."
+  },
+  "BossaBandInk2": {
+   "light": {
+    "hex": "#5C4A12"
+   },
+   "dark": {
+    "hex": "#A9D9D3"
+   },
+   "lightHighContrast": {
+    "hex": "#2B2205"
+   },
+   "darkHighContrast": {
+    "hex": "#E3FBF7"
+   },
+   "role": "Metadata line on the Bossa band."
+  },
+  "BossaAccent": {
+   "light": {
+    "hex": "#0B6F6D"
+   },
+   "dark": {
+    "hex": "#5CCBC4"
+   },
+   "lightHighContrast": {
+    "hex": "#004F4D"
+   },
+   "darkHighContrast": {
+    "hex": "#8FF0E9"
+   },
+   "role": "Bossa accent in chrome: primary buttons, selection, links, toggles."
+  },
+  "OnBossaAccent": {
+   "light": {
+    "hex": "#FFFFFF"
+   },
+   "dark": {
+    "hex": "#06201F"
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "darkHighContrast": {
+    "hex": "#000000"
+   },
+   "role": "Text on bossa-accent fills."
+  },
+  "BossaGlow": {
+   "light": {
+    "hex": "#FFD36B"
+   },
+   "dark": {
+    "hex": "#FFD36B"
+   },
+   "lightHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "darkHighContrast": {
+    "hex": "#FFFFFF"
+   },
+   "role": "Bossa accent on the stage: selection edges, playhead halo."
+  },
+  "OnBossaGlow": {
+   "light": {
+    "hex": "#1B1608"
+   },
+   "dark": {
+    "hex": "#1B1608"
+   },
+   "lightHighContrast": {
+    "hex": "#000000"
+   },
+   "darkHighContrast": {
+    "hex": "#000000"
+   },
+   "role": "Text on bossa-glow fills."
+  },
+  "BossaWash": {
+   "light": {
+    "hex": "#0B6F6D",
+    "alpha": 0.12
+   },
+   "dark": {
+    "hex": "#5CCBC4",
+    "alpha": 0.15
+   },
+   "lightHighContrast": {
+    "hex": "#004F4D",
+    "alpha": 0.2
+   },
+   "darkHighContrast": {
+    "hex": "#8FF0E9",
+    "alpha": 0.2
+   },
+   "role": "Selected rows and loop range in chrome under Bossa Nova."
+  },
+  "TrackPiano": {
+   "light": {
+    "hex": "#7C9EF0"
+   },
+   "dark": {
+    "hex": "#7C9EF0"
+   },
+   "lightHighContrast": {
+    "hex": "#7C9EF0"
+   },
+   "darkHighContrast": {
+    "hex": "#7C9EF0"
+   },
+   "role": "Piano notes and lane marks on the stage (both appearances). Shape cue: square."
+  },
+  "TrackGuitar": {
+   "light": {
+    "hex": "#F5C75C"
+   },
+   "dark": {
+    "hex": "#F5C75C"
+   },
+   "lightHighContrast": {
+    "hex": "#F5C75C"
+   },
+   "darkHighContrast": {
+    "hex": "#F5C75C"
+   },
+   "role": "Guitar notes and lane marks on the stage (both appearances). Shape cue: triangle."
+  },
+  "TrackBass": {
+   "light": {
+    "hex": "#F29AD0"
+   },
+   "dark": {
+    "hex": "#F29AD0"
+   },
+   "lightHighContrast": {
+    "hex": "#F29AD0"
+   },
+   "darkHighContrast": {
+    "hex": "#F29AD0"
+   },
+   "role": "Bass notes and lane marks on the stage (both appearances). Shape cue: circle."
+  },
+  "TrackDrums": {
+   "light": {
+    "hex": "#3FD1A6"
+   },
+   "dark": {
+    "hex": "#3FD1A6"
+   },
+   "lightHighContrast": {
+    "hex": "#3FD1A6"
+   },
+   "darkHighContrast": {
+    "hex": "#3FD1A6"
+   },
+   "role": "Drums notes and lane marks on the stage (both appearances). Shape cue: diamond."
+  },
+  "TrackKeys": {
+   "light": {
+    "hex": "#FF9F6B"
+   },
+   "dark": {
+    "hex": "#FF9F6B"
+   },
+   "lightHighContrast": {
+    "hex": "#FF9F6B"
+   },
+   "darkHighContrast": {
+    "hex": "#FF9F6B"
+   },
+   "role": "Keys & Pads notes and lane marks on the stage (both appearances). Shape cue: rounded bar."
+  },
+  "TrackLead": {
+   "light": {
+    "hex": "#FF6F7D"
+   },
+   "dark": {
+    "hex": "#FF6F7D"
+   },
+   "lightHighContrast": {
+    "hex": "#FF6F7D"
+   },
+   "darkHighContrast": {
+    "hex": "#FF6F7D"
+   },
+   "role": "Lead notes and lane marks on the stage (both appearances). Shape cue: chevron."
+  },
+  "TrackVibes": {
+   "light": {
+    "hex": "#6FD8F2"
+   },
+   "dark": {
+    "hex": "#6FD8F2"
+   },
+   "lightHighContrast": {
+    "hex": "#6FD8F2"
+   },
+   "darkHighContrast": {
+    "hex": "#6FD8F2"
+   },
+   "role": "Vibes notes and lane marks on the stage (both appearances). Shape cue: ring."
+  },
+  "TrackPianoInk": {
+   "light": {
+    "hex": "#2F55A8"
+   },
+   "dark": {
+    "hex": "#8FB0FF"
+   },
+   "lightHighContrast": {
+    "hex": "#1D3D85"
+   },
+   "darkHighContrast": {
+    "hex": "#7C9EF0"
+   },
+   "role": "Piano as text or icon in chrome (track header glyph, menus, legends) on canvas and surface."
+  },
+  "TrackGuitarInk": {
+   "light": {
+    "hex": "#8A5F00"
+   },
+   "dark": {
+    "hex": "#FFD27A"
+   },
+   "lightHighContrast": {
+    "hex": "#5C3F00"
+   },
+   "darkHighContrast": {
+    "hex": "#F5C75C"
+   },
+   "role": "Guitar as text or icon in chrome (track header glyph, menus, legends) on canvas and surface."
+  },
+  "TrackBassInk": {
+   "light": {
+    "hex": "#A3447D"
+   },
+   "dark": {
+    "hex": "#FFB3DF"
+   },
+   "lightHighContrast": {
+    "hex": "#7D2A5C"
+   },
+   "darkHighContrast": {
+    "hex": "#F29AD0"
+   },
+   "role": "Bass as text or icon in chrome (track header glyph, menus, legends) on canvas and surface."
+  },
+  "TrackDrumsInk": {
+   "light": {
+    "hex": "#0E6E58"
+   },
+   "dark": {
+    "hex": "#5DE6BD"
+   },
+   "lightHighContrast": {
+    "hex": "#004D3C"
+   },
+   "darkHighContrast": {
+    "hex": "#3FD1A6"
+   },
+   "role": "Drums as text or icon in chrome (track header glyph, menus, legends) on canvas and surface."
+  },
+  "TrackKeysInk": {
+   "light": {
+    "hex": "#A8481C"
+   },
+   "dark": {
+    "hex": "#FFB58C"
+   },
+   "lightHighContrast": {
+    "hex": "#7A2F0C"
+   },
+   "darkHighContrast": {
+    "hex": "#FF9F6B"
+   },
+   "role": "Keys & Pads as text or icon in chrome (track header glyph, menus, legends) on canvas and surface."
+  },
+  "TrackLeadInk": {
+   "light": {
+    "hex": "#B42A3C"
+   },
+   "dark": {
+    "hex": "#FF8F9A"
+   },
+   "lightHighContrast": {
+    "hex": "#8A1426"
+   },
+   "darkHighContrast": {
+    "hex": "#FFA3AC"
+   },
+   "role": "Lead as text or icon in chrome (track header glyph, menus, legends) on canvas and surface."
+  },
+  "TrackVibesInk": {
+   "light": {
+    "hex": "#0A6E86"
+   },
+   "dark": {
+    "hex": "#8FE6FF"
+   },
+   "lightHighContrast": {
+    "hex": "#004C5E"
+   },
+   "darkHighContrast": {
+    "hex": "#6FD8F2"
+   },
+   "role": "Vibes as text or icon in chrome (track header glyph, menus, legends) on canvas and surface."
+  },
+  "StatusReady": {
+   "light": {
+    "hex": "#0E6E58"
+   },
+   "dark": {
+    "hex": "#3FD1A6"
+   },
+   "lightHighContrast": {
+    "hex": "#004D3C"
+   },
+   "darkHighContrast": {
+    "hex": "#7FF0CF"
+   },
+   "role": "Ready / success. Always with a word or a check glyph; never colour alone."
+  },
+  "StatusCaution": {
+   "light": {
+    "hex": "#8A5F00"
+   },
+   "dark": {
+    "hex": "#F5C75C"
+   },
+   "lightHighContrast": {
+    "hex": "#5C3F00"
+   },
+   "darkHighContrast": {
+    "hex": "#FFE08A"
+   },
+   "role": "Offline, warnings. With an exclamation-triangle glyph."
+  },
+  "StatusFailure": {
+   "light": {
+    "hex": "#B3261E"
+   },
+   "dark": {
+    "hex": "#FF8A80"
+   },
+   "lightHighContrast": {
+    "hex": "#8C0F09"
+   },
+   "darkHighContrast": {
+    "hex": "#FFB4AD"
+   },
+   "role": "Errors, destructive actions. With an x-octagon glyph; differs from ready in lightness in every theme."
+  },
+  "StatusLive": {
+   "light": {
+    "hex": "#D92D3A"
+   },
+   "dark": {
+    "hex": "#FF5C68"
+   },
+   "lightHighContrast": {
+    "hex": "#A8001A"
+   },
+   "darkHighContrast": {
+    "hex": "#FF8A93"
+   },
+   "role": "Radio On Air dot and label only."
+  }
+ },
+ "spacing": {
+  "s2": 2,
+  "s4": 4,
+  "s8": 8,
+  "s12": 12,
+  "s16": 16,
+  "s20": 20,
+  "s24": 24,
+  "s28": 28,
+  "s48": 48
+ },
+ "radius": {
+  "note": 2,
+  "sleeve": 4,
+  "control": 6,
+  "tile": 10,
+  "card": 14,
+  "capsule": "height / 2"
+ },
+ "size": {
+  "sidebarWidth": 216,
+  "inspectorWidth": 272,
+  "bandHeight": 196,
+  "bandCompactHeight": 56,
+  "sleeve": 132,
+  "trackTagWidth": 200,
+  "laneMinHeight": 88,
+  "rulerHeight": 24,
+  "transportHeight": 60,
+  "playButton": 38,
+  "controlHeight": 28,
+  "noteThickness": 6,
+  "minWindow": [
+   1000,
+   640
+  ]
+ },
+ "sizeTouch": {
+  "$description": "iPad",
+  "sidebarWidth": 300,
+  "inspectorWidth": 320,
+  "sleeve": 148,
+  "trackTagWidth": 240,
+  "laneMinHeight": 112,
+  "transportHeight": 76,
+  "playButton": 52,
+  "controlHeight": 36,
+  "minHitTarget": 44,
+  "noteThickness": 8
+ },
+ "sizePhone": {
+  "$description": "iPhone",
+  "sleeve": 88,
+  "bandHeight": 148,
+  "trackCardLane": 96,
+  "trackCardHeader": 44,
+  "playButton": 56,
+  "minHitTarget": 44,
+  "cardRadius": 14,
+  "pianoRowHeight": 18,
+  "pianoRowHeightLandscape": 12,
+  "pianoKeyColumn": 40
+ },
+ "font": {
+  "displayXL": {
+   "family": "Fraunces",
+   "size": 44,
+   "weight": "bold",
+   "opsz": 72,
+   "relativeTo": "largeTitle",
+   "phone": 30
+  },
+  "displayL": {
+   "family": "Fraunces",
+   "size": 32,
+   "weight": "bold",
+   "opsz": 60,
+   "relativeTo": "largeTitle"
+  },
+  "displayM": {
+   "family": "Fraunces",
+   "size": 22,
+   "weight": "semibold",
+   "opsz": 36,
+   "relativeTo": "title2"
+  },
+  "displayS": {
+   "family": "Fraunces",
+   "size": 17,
+   "weight": "semibold",
+   "opsz": 24,
+   "relativeTo": "headline"
+  },
+  "headline": {
+   "size": 13,
+   "weight": "semibold",
+   "design": "default",
+   "ios": "headline"
+  },
+  "body": {
+   "size": 13,
+   "weight": "regular",
+   "design": "default",
+   "ios": "body"
+  },
+  "label": {
+   "size": 12,
+   "weight": "medium",
+   "design": "default",
+   "ios": "subheadline"
+  },
+  "caption": {
+   "size": 11,
+   "weight": "medium",
+   "design": "default",
+   "ios": "footnote"
+  },
+  "timecode": {
+   "size": 24,
+   "weight": "medium",
+   "design": "monospaced",
+   "relativeTo": "title2"
+  },
+  "meta": {
+   "size": 12,
+   "weight": "medium",
+   "design": "monospaced",
+   "tracking": 0.72,
+   "uppercase": true,
+   "relativeTo": "caption"
+  },
+  "readout": {
+   "size": 13,
+   "weight": "medium",
+   "design": "monospaced",
+   "monospacedDigits": true
+  },
+  "ruler": {
+   "size": 10,
+   "weight": "medium",
+   "design": "monospaced",
+   "fixed": true
+  }
+ },
+ "motion": {
+  "dur-tap": "100ms",
+  "dur-quick": "160ms",
+  "dur-move": "240ms",
+  "dur-theme": "420ms",
+  "dur-note-release": "180ms",
+  "dur-write-pulse": "1200ms",
+  "note": "Reduce Motion: no band parallax, style switch becomes an instant swap, lanes stop scrolling (Radio pages every 4 bars), note glow becomes a static tint."
+ },
+ "themes": {
+  "lofi": {
+   "band": {
+    "light": "#2a1f55",
+    "dark": "#1e1740",
+    "light-hc": "#1a0f45",
+    "dark-hc": "#140c33"
+   },
+   "bandInk2": {
+    "light": "#c9bdf5",
+    "dark": "#c2b6ef",
+    "light-hc": "#ece6ff",
+    "dark-hc": "#ece6ff"
+   },
+   "accent": {
+    "light": "#5b3fd1",
+    "dark": "#c8b6ff",
+    "light-hc": "#3a1fb0",
+    "dark-hc": "#ddd2ff"
+   },
+   "onAccent": {
+    "light": "#ffffff",
+    "dark": "#1e1240",
+    "light-hc": "#ffffff",
+    "dark-hc": "#140a33"
+   },
+   "glow": {
+    "light": "#c8b6ff",
+    "dark": "#c8b6ff",
+    "light-hc": "#ffffff",
+    "dark-hc": "#ffffff"
+   },
+   "stage": {
+    "light": "#18142c",
+    "dark": "#110e20",
+    "light-hc": "#000000",
+    "dark-hc": "#000000"
+   }
+  },
+  "bossa": {
+   "band": {
+    "light": "#f5c754",
+    "dark": "#123f44",
+    "light-hc": "#ffd24d",
+    "dark-hc": "#0a2f33"
+   },
+   "bandInk": {
+    "light": "#1b1608",
+    "dark": "#fff6e0",
+    "light-hc": "#000000",
+    "dark-hc": "#ffffff"
+   },
+   "bandInk2": {
+    "light": "#5c4a12",
+    "dark": "#a9d9d3",
+    "light-hc": "#2b2205",
+    "dark-hc": "#e3fbf7"
+   },
+   "accent": {
+    "light": "#0b6f6d",
+    "dark": "#5ccbc4",
+    "light-hc": "#004f4d",
+    "dark-hc": "#8ff0e9"
+   },
+   "onAccent": {
+    "light": "#ffffff",
+    "dark": "#06201f",
+    "light-hc": "#ffffff",
+    "dark-hc": "#000000"
+   },
+   "glow": {
+    "light": "#ffd36b",
+    "dark": "#ffd36b",
+    "light-hc": "#ffffff",
+    "dark-hc": "#ffffff"
+   },
+   "stage": {
+    "light": "#0c272b",
+    "dark": "#081d20",
+    "light-hc": "#000000",
+    "dark-hc": "#000000"
+   }
+  }
+ },
+ "brand": {
+  "displayName": "Saudade",
+  "wordmark": "Saudade (Fraunces 700, opsz 72, SOFT 50)"
+ }
+}

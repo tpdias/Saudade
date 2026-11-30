@@ -1,0 +1,369 @@
+/* Saudade — generated from tokens.json */
+:root, [data-theme="light"] {
+  --canvas: #f6f5f8; /* Window and content background. Cool, faintly violet neutral: no cream. */
+  --sidebar: #eceaf0; /* Sidebar fallback; in code use the system sidebar material. */
+  --surface: #ffffff; /* Inspector, sheets, cards that are objects (project, mood). */
+  --surface-sunk: #eeecf2; /* Inset wells: search field, selected sound tile ground, value rows hover. */
+  --hairline: #1410281f; /* 1 px separators between rows and panes. HC: 3:1 so panes are set apart by line, not shade. */
+  --control-stroke: #14102833; /* Outline of unfilled controls (secondary buttons, tiles). */
+  --ink: #17141f; /* Primary text on canvas, surface, sidebar. */
+  --ink-2: #4a4658; /* Secondary text: instrument names, values' labels, on canvas and surface. */
+  --ink-3: #686476; /* Tertiary: timestamps, placeholders, disabled labels' base. 4.5:1 on canvas and surface. */
+  --focus: #0a5fd6; /* Keyboard focus ring, 3 pt solid, 2 pt outside the control. 3:1 on canvas, surface and sidebar. */
+  --focus-stage: #78aeff; /* Focus ring on the stage and on dark bands (lanes, notes, track tags). */
+  --stage: #18142c; /* Lo-Fi lane ground in both appearances: the music always plays on a dark stage. */
+  --stage-bossa: #0c272b; /* Bossa Nova lane ground: deep sea. */
+  --stage-line: #ffffff12; /* Bar lines and lane separators on the stage. */
+  --stage-line-strong: #ffffff24; /* Downbeat bar lines, ruler ticks on the stage. */
+  --stage-ink: #ffffff; /* Text on the stage and on dark style bands (track tags, ruler numbers). */
+  --stage-ink-2: #a9a2c4; /* Secondary text on the stage: instrument name, ruler numbers. */
+  --playhead: #ffffff; /* Playhead line, 2 pt, with a style-glow halo. */
+  --lofi-band: #2a1f55; /* Lo-Fi style band behind cover, title and band actions. */
+  --lofi-band-ink-2: #c9bdf5; /* Metadata line on the Lo-Fi band (mono caps). */
+  --lofi-accent: #5b3fd1; /* Lo-Fi accent in chrome: primary buttons, selection, links, toggles. Text on canvas. */
+  --on-lofi-accent: #ffffff; /* Text and glyphs on lofi-accent fills. */
+  --lofi-glow: #c8b6ff; /* Lo-Fi accent on the band and stage: band primary action, section selection edges, playhead halo. */
+  --on-lofi-glow: #1e1240; /* Text on lofi-glow fills. */
+  --lofi-wash: #5b3fd11f; /* Selected rows and loop range in chrome; always paired with a 2 pt edge or a check. */
+  --bossa-band: #f5c754; /* Bossa Nova band: midday sun in light, evening sea in dark. */
+  --bossa-band-ink: #1b1608; /* Title and actions text on the Bossa band. */
+  --bossa-band-ink-2: #5c4a12; /* Metadata line on the Bossa band. */
+  --bossa-accent: #0b6f6d; /* Bossa accent in chrome: primary buttons, selection, links, toggles. */
+  --on-bossa-accent: #ffffff; /* Text on bossa-accent fills. */
+  --bossa-glow: #ffd36b; /* Bossa accent on the stage: selection edges, playhead halo. */
+  --on-bossa-glow: #1b1608; /* Text on bossa-glow fills. */
+  --bossa-wash: #0b6f6d1f; /* Selected rows and loop range in chrome under Bossa Nova. */
+  --track-piano: #7c9ef0; /* Piano notes and lane marks on the stage (both appearances). Shape cue: square. */
+  --track-guitar: #f5c75c; /* Guitar notes and lane marks on the stage (both appearances). Shape cue: triangle. */
+  --track-bass: #f29ad0; /* Bass notes and lane marks on the stage (both appearances). Shape cue: circle. */
+  --track-drums: #3fd1a6; /* Drums notes and lane marks on the stage (both appearances). Shape cue: diamond. */
+  --track-keys: #ff9f6b; /* Keys & Pads notes and lane marks on the stage (both appearances). Shape cue: rounded bar. */
+  --track-lead: #ff6f7d; /* Lead notes and lane marks on the stage (both appearances). Shape cue: chevron. */
+  --track-vibes: #6fd8f2; /* Vibes notes and lane marks on the stage (both appearances). Shape cue: ring. */
+  --track-piano-ink: #2f55a8; /* Piano as text or icon in chrome (track header glyph, menus, legends) on canvas and surface. */
+  --track-guitar-ink: #8a5f00; /* Guitar as text or icon in chrome (track header glyph, menus, legends) on canvas and surface. */
+  --track-bass-ink: #a3447d; /* Bass as text or icon in chrome (track header glyph, menus, legends) on canvas and surface. */
+  --track-drums-ink: #0e6e58; /* Drums as text or icon in chrome (track header glyph, menus, legends) on canvas and surface. */
+  --track-keys-ink: #a8481c; /* Keys & Pads as text or icon in chrome (track header glyph, menus, legends) on canvas and surface. */
+  --track-lead-ink: #b42a3c; /* Lead as text or icon in chrome (track header glyph, menus, legends) on canvas and surface. */
+  --track-vibes-ink: #0a6e86; /* Vibes as text or icon in chrome (track header glyph, menus, legends) on canvas and surface. */
+  --status-ready: #0e6e58; /* Ready / success. Always with a word or a check glyph; never colour alone. */
+  --status-caution: #8a5f00; /* Offline, warnings. With an exclamation-triangle glyph. */
+  --status-failure: #b3261e; /* Errors, destructive actions. With an x-octagon glyph; differs from ready in lightness in every theme. */
+  --status-live: #d92d3a; /* Radio On Air dot and label only. */
+  --shadow-sleeve: 0 10px 28px rgba(10,6,30,0.38); /* Cover art lifted off the band. HC: a 1 pt border instead. */
+  --shadow-raised: 0 1px 2px rgba(20,16,40,0.10), 0 8px 24px rgba(20,16,40,0.10); /* Project/mood cards on hover, section bar, toasts. Sheets and menus use system shadows. */
+  --shadow-none: none; /* Everything else. Group with space and alignment, not elevation. */
+}
+[data-theme="dark"] {
+  --canvas: #121117;
+  --sidebar: #18171e;
+  --surface: #1d1c24;
+  --surface-sunk: #0d0c11;
+  --hairline: #ffffff1a;
+  --control-stroke: #ffffff2e;
+  --ink: #f2f0f7;
+  --ink-2: #b9b5c6;
+  --ink-3: #8f8a9e;
+  --focus: #78aeff;
+  --focus-stage: #78aeff;
+  --stage: #110e20;
+  --stage-bossa: #081d20;
+  --stage-line: #ffffff10;
+  --stage-line-strong: #ffffff20;
+  --stage-ink: #ffffff;
+  --stage-ink-2: #a29bbd;
+  --playhead: #ffffff;
+  --lofi-band: #1e1740;
+  --lofi-band-ink-2: #c2b6ef;
+  --lofi-accent: #c8b6ff;
+  --on-lofi-accent: #1e1240;
+  --lofi-glow: #c8b6ff;
+  --on-lofi-glow: #1e1240;
+  --lofi-wash: #c8b6ff26;
+  --bossa-band: #123f44;
+  --bossa-band-ink: #fff6e0;
+  --bossa-band-ink-2: #a9d9d3;
+  --bossa-accent: #5ccbc4;
+  --on-bossa-accent: #06201f;
+  --bossa-glow: #ffd36b;
+  --on-bossa-glow: #1b1608;
+  --bossa-wash: #5ccbc426;
+  --track-piano: #7c9ef0;
+  --track-guitar: #f5c75c;
+  --track-bass: #f29ad0;
+  --track-drums: #3fd1a6;
+  --track-keys: #ff9f6b;
+  --track-lead: #ff6f7d;
+  --track-vibes: #6fd8f2;
+  --track-piano-ink: #8fb0ff;
+  --track-guitar-ink: #ffd27a;
+  --track-bass-ink: #ffb3df;
+  --track-drums-ink: #5de6bd;
+  --track-keys-ink: #ffb58c;
+  --track-lead-ink: #ff8f9a;
+  --track-vibes-ink: #8fe6ff;
+  --status-ready: #3fd1a6;
+  --status-caution: #f5c75c;
+  --status-failure: #ff8a80;
+  --status-live: #ff5c68;
+  --shadow-sleeve: 0 10px 28px rgba(0,0,0,0.55);
+  --shadow-raised: 0 1px 2px rgba(0,0,0,0.5), 0 8px 24px rgba(0,0,0,0.35);
+}
+[data-theme="light-hc"] {
+  --canvas: #ffffff;
+  --sidebar: #e6e4ec;
+  --surface: #ffffff;
+  --surface-sunk: #e4e2ea;
+  --hairline: #14102880;
+  --control-stroke: #141028a3;
+  --ink: #000000;
+  --ink-2: #2a2733;
+  --ink-3: #3d3a47;
+  --focus: #0047b3;
+  --focus-stage: #a9cbff;
+  --stage: #000000;
+  --stage-bossa: #000000;
+  --stage-line: #ffffff40;
+  --stage-line-strong: #ffffff66;
+  --stage-ink: #ffffff;
+  --stage-ink-2: #e2def0;
+  --playhead: #ffffff;
+  --lofi-band: #1a0f45;
+  --lofi-band-ink-2: #ece6ff;
+  --lofi-accent: #3a1fb0;
+  --on-lofi-accent: #ffffff;
+  --lofi-glow: #ffffff;
+  --on-lofi-glow: #000000;
+  --lofi-wash: #3a1fb033;
+  --bossa-band: #ffd24d;
+  --bossa-band-ink: #000000;
+  --bossa-band-ink-2: #2b2205;
+  --bossa-accent: #004f4d;
+  --on-bossa-accent: #ffffff;
+  --bossa-glow: #ffffff;
+  --on-bossa-glow: #000000;
+  --bossa-wash: #004f4d33;
+  --track-piano: #7c9ef0;
+  --track-guitar: #f5c75c;
+  --track-bass: #f29ad0;
+  --track-drums: #3fd1a6;
+  --track-keys: #ff9f6b;
+  --track-lead: #ff6f7d;
+  --track-vibes: #6fd8f2;
+  --track-piano-ink: #1d3d85;
+  --track-guitar-ink: #5c3f00;
+  --track-bass-ink: #7d2a5c;
+  --track-drums-ink: #004d3c;
+  --track-keys-ink: #7a2f0c;
+  --track-lead-ink: #8a1426;
+  --track-vibes-ink: #004c5e;
+  --status-ready: #004d3c;
+  --status-caution: #5c3f00;
+  --status-failure: #8c0f09;
+  --status-live: #a8001a;
+  --shadow-sleeve: 0 0 0 1px #000000;
+  --shadow-raised: 0 0 0 1.5px #000000;
+}
+[data-theme="dark-hc"] {
+  --canvas: #000000;
+  --sidebar: #0b0b0f;
+  --surface: #111015;
+  --surface-sunk: #000000;
+  --hairline: #ffffff80;
+  --control-stroke: #ffffffa3;
+  --ink: #ffffff;
+  --ink-2: #dedbe8;
+  --ink-3: #c4c0d0;
+  --focus: #a9cbff;
+  --focus-stage: #a9cbff;
+  --stage: #000000;
+  --stage-bossa: #000000;
+  --stage-line: #ffffff40;
+  --stage-line-strong: #ffffff66;
+  --stage-ink: #ffffff;
+  --stage-ink-2: #e2def0;
+  --playhead: #ffffff;
+  --lofi-band: #140c33;
+  --lofi-band-ink-2: #ece6ff;
+  --lofi-accent: #ddd2ff;
+  --on-lofi-accent: #140a33;
+  --lofi-glow: #ffffff;
+  --on-lofi-glow: #000000;
+  --lofi-wash: #ddd2ff33;
+  --bossa-band: #0a2f33;
+  --bossa-band-ink: #ffffff;
+  --bossa-band-ink-2: #e3fbf7;
+  --bossa-accent: #8ff0e9;
+  --on-bossa-accent: #000000;
+  --bossa-glow: #ffffff;
+  --on-bossa-glow: #000000;
+  --bossa-wash: #8ff0e933;
+  --track-piano: #7c9ef0;
+  --track-guitar: #f5c75c;
+  --track-bass: #f29ad0;
+  --track-drums: #3fd1a6;
+  --track-keys: #ff9f6b;
+  --track-lead: #ff6f7d;
+  --track-vibes: #6fd8f2;
+  --track-piano-ink: #7c9ef0;
+  --track-guitar-ink: #f5c75c;
+  --track-bass-ink: #f29ad0;
+  --track-drums-ink: #3fd1a6;
+  --track-keys-ink: #ff9f6b;
+  --track-lead-ink: #ffa3ac;
+  --track-vibes-ink: #6fd8f2;
+  --status-ready: #7ff0cf;
+  --status-caution: #ffe08a;
+  --status-failure: #ffb4ad;
+  --status-live: #ff8a93;
+  --shadow-sleeve: 0 0 0 1px #ffffff;
+  --shadow-raised: 0 0 0 1.5px #ffffff;
+}
+:root {
+  --space-2: 2px; /* Note gap minimum, glyph-to-badge. */
+  --space-4: 4px; /* Icon to label inside a control; mute/solo gap. */
+  --space-8: 8px; /* Between related controls; tile grid gap. */
+  --space-12: 12px; /* Track tag inset on the stage; row vertical padding. */
+  --space-16: 16px; /* Inspector side padding; iPhone screen margin. */
+  --space-20: 20px; /* Gap between inspector sections. */
+  --space-24: 24px; /* Band inner gap (cover to title); card grid gap Mac. */
+  --space-28: 28px; /* Content side inset on Mac and iPad (band, transport). */
+  --space-48: 48px; /* Empty-state vertical rhythm; section breaks in Library. */
+  --radius-note: 2px; /* Note bars (half the bar height at most). */
+  --radius-sleeve: 4px; /* Cover art, project-card art, mood art: a record sleeve is nearly square. */
+  --radius-control: 6px; /* Mac buttons, fields, tiles' focus ring corner. */
+  --radius-tile: 10px; /* Sound tiles, segmented controls on iOS, section bar. */
+  --radius-card: 14px; /* Project and mood cards (the frame around the sleeve), iPhone track cards. */
+  --radius-capsule: 999px; /* Band actions and the play disc only. Not for chips, statuses or tags. */
+  --size-sidebar: 216px; /* Mac sidebar width (iPad 300). */
+  --size-inspector: 272px; /* Mac inspector width (iPad 320). */
+  --size-band: 196px; /* Style band expanded (Mac/iPad). Collapses to size-band-compact on scroll or windows under 720 pt tall. */
+  --size-band-compact: 56px; /* Collapsed band: 40 pt sleeve, title in headline, meta line. */
+  --size-sleeve: 132px; /* Cover art in the band (iPad 148, iPhone 88). */
+  --size-track-tag: 200px; /* Mac track header column (iPad 240). On iPhone the header sits above the lane. */
+  --size-lane-min: 88px; /* Lane minimum height Mac; touch 112; compact rows 44. */
+  --size-ruler: 24px; /* Ruler height on the stage. */
+  --size-transport: 60px; /* Transport bar height Mac (touch 76). */
+  --size-play: 38px; /* Play disc Mac (iPad 52, iPhone 56). */
+  --size-control: 28px; /* Mac control height (iPad 36, iPhone 44 hit target). */
+  --size-hit: 44px; /* Minimum touch target iPad and iPhone. */
+  --size-note: 6px; /* Note bar thickness in lanes (Mac 6, touch 8; piano roll uses row height minus 2). */
+  --stroke-hairline: 1px; /* Separators (draw at 1 px on 2x; 0.5 pt). */
+  --stroke-control: 1px; /* Secondary control outlines. */
+  --stroke-playhead: 2px; /* Playhead and selection top/bottom edges. */
+  --stroke-focus: 3px; /* Keyboard focus ring, offset 2 pt. */
+  --stroke-icon: 1.75px; /* Saudade glyph line weight on the 24 pt grid (matches SF Symbols Regular). */
+  --dur-tap: 100ms; /* Press feedback, toggle fills. */
+  --dur-quick: 160ms; /* Hover, selection appear, menus. */
+  --dur-move: 240ms; /* Band collapse, inspector swaps, sheet content. */
+  --dur-theme: 420ms; /* Style switch: band and stage cross-fade between Lo-Fi and Bossa. */
+  --dur-note-release: 180ms; /* Note glow fade after the playhead passes. */
+  --dur-write-pulse: 1200ms; /* Write head pulse while generating (one cycle). */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); /* Default for moves (SwiftUI .snappy is the native match). */
+  --ease-out: cubic-bezier(0, 0, 0.2, 1); /* Things appearing: section bar, toasts. */
+  --ease-linear: linear; /* Playhead and Radio lane scroll only: time moves at constant speed. */
+  --font-display: Fraunces, "New York", Georgia, serif;
+  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
+  --text-display-xl: 700 44px/46px var(--font-display); /* Song title in the style band (Mac, iPad). iPhone: 30 pt. Dynamic Type: relative to .largeTitle. */
+  --text-display-l: 700 32px/36px var(--font-display); /* Screen titles: Library, Radio station name. Relative to .largeTitle. */
+  --text-display-m: 600 22px/26px var(--font-display); /* Mood card names, empty-state headlines, sheet titles. Relative to .title2. */
+  --text-display-s: 600 17px/22px var(--font-display); /* Inspector section headings (Sound, Versions, Guitar). Relative to .headline. */
+  --text-headline: 600 13px/16px var(--font-text); /* Track names, card titles, list row titles (Mac 13 · iOS .headline 17). */
+  --text-body: 400 13px/18px var(--font-text); /* Body, menu items, control labels (Mac 13 · iOS .body 17). */
+  --text-label: 500 12px/16px var(--font-text); /* Instrument names, secondary labels (Mac 12 · iOS .subheadline 15). */
+  --text-caption: 500 11px/14px var(--font-text); /* Dates, hints in empty states (Mac 11 · iOS .footnote 13). */
+  --text-timecode: 500 24px/28px var(--font-mono); /* Transport time. SF Mono, tabular. Relative to .title2. */
+  --text-meta: 500 12px/16px var(--font-mono); /* The liner-note line: style, key, tempo, length, take. Uppercase. Relative to .caption. */
+  --text-readout: 500 13px/16px var(--font-mono); /* Values beside sliders and in inspector rows, seed, BPM fields. */
+  --text-ruler: 500 10px/12px var(--font-mono); /* Ruler numbers on the stage. Fixed size; hidden at accessibility sizes in favour of the playhead time. */
+}
+.display-xl {
+  font-family: var(--font-display);
+  font-size: 44px;
+  line-height: 46px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variation-settings: 'opsz' 72;
+}
+.display-l {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  font-variation-settings: 'opsz' 60;
+}
+.display-m {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variation-settings: 'opsz' 36;
+}
+.display-s {
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  font-variation-settings: 'opsz' 24;
+}
+.headline {
+  font-family: var(--font-text);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-text);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-text);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-text);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.timecode {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  line-height: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+.readout {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ruler {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
