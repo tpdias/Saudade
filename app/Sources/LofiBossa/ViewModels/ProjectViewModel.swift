@@ -65,6 +65,10 @@ final class ProjectViewModel {
     /// Set while "listening" to a past version from the Versions tab, without restoring it.
     var listeningVersionID: Version.ID?
 
+    /// Called just before the song starts playing, so the Radio can step aside (one audio owner
+    /// at a time; set by `AppSession`).
+    @ObservationIgnored var onWillPlay: (() -> Void)?
+
     init(project: Project, store: ProjectStore, generator: any GeneratorClient) {
         self.project = project
         self.store = store
@@ -841,6 +845,7 @@ final class ProjectViewModel {
 
     func play() {
         guard displayedSnapshot != nil else { return }
+        onWillPlay?()
         do {
             try audio.play()
             isPlaying = true

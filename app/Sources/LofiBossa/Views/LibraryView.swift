@@ -2,6 +2,8 @@ import SwiftUI
 
 enum SidebarSelection: Hashable {
     case allProjects
+    /// The endless Radio (`RadioView`).
+    case radio
     case recentlyDeleted
     case project(Project.ID)
 }
@@ -22,6 +24,8 @@ struct SidebarView: View {
                 Label("Recently Deleted", systemImage: "trash")
                     .badge(store.trashed.isEmpty ? 0 : store.trashed.count)
                     .tag(SidebarSelection.recentlyDeleted)
+                RadioSidebarLabel()
+                    .tag(SidebarSelection.radio)
             }
             if !store.recent.isEmpty {
                 Section("Recent") {

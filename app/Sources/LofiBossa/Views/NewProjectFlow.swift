@@ -30,7 +30,7 @@ struct NewProjectFlow: View {
                     Group {
                         switch step {
                         case .style:
-                            StyleStep(draft: $draft, welcome: welcome, wide: wide) { go(.song) }
+                            StyleStep(draft: $draft, welcome: welcome, wide: wide, onRadio: radioAction, next: { go(.song) })
                                 .transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .leading))
                                     .combined(with: .opacity))
                         case .song:
@@ -57,6 +57,12 @@ struct NewProjectFlow: View {
         // the two-column layout.
         .frame(minWidth: welcome ? nil : 760, minHeight: welcome ? nil : 640)
         #endif
+    }
+
+    private var radioAction: (() -> Void)? {
+        guard welcome else { return nil }
+        let session = session
+        return { session.openRadio() }
     }
 
     private func go(_ next: Step) {
@@ -162,6 +168,8 @@ private struct StyleStep: View {
     @Binding var draft: ProjectDraft
     let welcome: Bool
     let wide: Bool
+    /// First launch only: "Or just listen" opens the Radio instead of making a project.
+    var onRadio: (() -> Void)? = nil
     let next: () -> Void
 
     var body: some View {
@@ -201,6 +209,28 @@ private struct StyleStep: View {
                     }
                     .padding(.vertical, 2)
                 }
+            }
+
+            if let onRadio {
+                Button(action: onRadio) {
+                    HStack(spacing: LFBSpace.md) {
+                        Image(systemName: "dot.radiowaves.left.and.right")
+                            .font(.system(size: 18, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Or just listen: Radio").font(.lfbHeadline)
+                            Text("Endless lo-fi and bossa, written live as you listen.")
+                                .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundStyle(Color.lfbTextTertiary)
+                    }
+                    .padding(LFBSpace.md)
+                    .background(Color.lfbSurface, in: RoundedRectangle(cornerRadius: LFBRadius.card))
+                    .overlay(RoundedRectangle(cornerRadius: LFBRadius.card).strokeBorder(Color.lfbControlHairline))
+                    .contentShape(RoundedRectangle(cornerRadius: LFBRadius.card))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("first-launch-radio")
             }
         }
     }
@@ -274,8 +304,12 @@ private struct StyleCard: View {
 
 /// A small painting for each style: a dusk window for Lo-Fi, a sunny shore for Bossa Nova,
 /// with the four tracks' colors as bars along the bottom.
-private struct StyleArt: View {
+/// A small illustrated scene for a style (dusk and rain for lo-fi, sun and sea for bossa) with the
+/// four tracks as note bars. Also the Radio's cover and its lock-screen artwork.
+struct StyleArt: View {
     let style: MusicStyle
+    /// The four track bars in the corner (off where a title sits over the art, as on the Radio).
+    var showsTracks = true
 
     var body: some View {
         Canvas { ctx, size in
@@ -332,6 +366,7 @@ private struct StyleArt: View {
                 }
             }
             // the four tracks, as note bars
+            guard showsTracks else { return }
             let bars: [(TrackID, CGFloat)] = [(.piano, 0.5), (.guitar, 0.75), (.bass, 0.35), (.drums, 0.6)]
             let barW: CGFloat = 8, gap: CGFloat = 5
             for (i, (id, height)) in bars.enumerated() {

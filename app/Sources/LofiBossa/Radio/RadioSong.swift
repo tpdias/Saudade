@@ -101,3 +101,68 @@ enum RadioDrift {
         return [name(root + 7, mode), name(root + 5, mode), relative]
     }
 }
+
+// MARK: - Remembering the settings
+
+extension RadioSettings {
+    private static let defaultsKey = "radio.settings"
+
+    private struct Stored: Codable {
+        var mood: String
+        var style: MusicStyle
+        var background: BackgroundSound
+        var budget: RadioBudget
+    }
+
+    /// The settings the Radio had last time (the first mood, Balanced, if none).
+    static func saved(in defaults: UserDefaults = .standard) -> RadioSettings {
+        guard let data = defaults.data(forKey: defaultsKey),
+              let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return RadioSettings() }
+        var settings = RadioSettings(mood: ScenePreset.all.first { $0.name == stored.mood } ?? ScenePreset.all[0],
+                                     budget: stored.budget)
+        settings.style = stored.style
+        settings.background = stored.background
+        return settings
+    }
+
+    func save(in defaults: UserDefaults = .standard) {
+        let stored = Stored(mood: mood.name, style: style, background: background, budget: budget)
+        if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: Self.defaultsKey) }
+    }
+
+    /// Picks a mood: its style and background sound come with it.
+    mutating func choose(_ mood: ScenePreset) {
+        self.mood = mood
+        style = mood.style
+        background = mood.effects.background
+    }
+}
+
+// MARK: - Saving a song
+
+extension ProjectStore {
+    /// Keeps a Radio song as a project: its notes so far as the first version, with the mood's
+    /// feel, the song's key and tempo, and the station's background sound.
+    @discardableResult
+    func save(_ song: RadioSong, mood: ScenePreset, background: BackgroundSound) -> Project {
+        var draft = ProjectDraft()
+        draft.apply(mood)
+        draft.name = song.title
+        draft.style = song.style
+        draft.key = song.key
+        draft.tempo = song.tempo
+        draft.length = min(max(song.writtenSeconds.rounded(), 15), 180)   // the length slider's range
+        draft.background = background
+        var project = create(from: draft)
+        var snapshot = song.snapshot
+        snapshot.effects.background = background
+        if snapshot.tempo == nil { snapshot.tempo = song.tempo }
+        if snapshot.detectedKey == nil { snapshot.detectedKey = song.key }
+        let version = Version(number: 1, createdAt: Date(), kind: .fromRadio(song.title),
+                              changedTracks: Set(snapshot.trackIDs), snapshot: snapshot)
+        project.versions = [version]
+        project.currentVersionID = version.id
+        update(project)
+        return project
+    }
+}

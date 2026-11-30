@@ -90,6 +90,12 @@ final class RadioStation {
     @ObservationIgnored private var isPumping = false
     /// Bumped by `stop`, so work started before it is dropped when it finishes.
     @ObservationIgnored private var generation = 0
+    /// Bumped by `stop` and `skip`, so a render started before them is dropped.
+    @ObservationIgnored private var outputGeneration = 0
+    /// The song `skip` cut short; the writer stops extending it.
+    @ObservationIgnored private var skippedSongID: Int?
+    /// The generate or extend job running now, so `skip` can cancel it.
+    @ObservationIgnored private var job: Task<SongSnapshot, Error>?
 
     init(generator: any GeneratorClient, settings: RadioSettings = RadioSettings(),
          output: (any RadioOutput)? = nil, renderer: (any RadioRendering)? = nil,
@@ -152,6 +158,7 @@ final class RadioStation {
     func stop() {
         guard state != .idle else { return }
         generation += 1
+        outputGeneration += 1
         writer?.cancel()
         ticker?.cancel()
         writer = nil
@@ -178,6 +185,49 @@ final class RadioStation {
         }
     }
 
+    /// Starts the next song now. The current one fades out, what is queued of it is dropped,
+    /// the writer stops extending it (cancelling the job it is on), and the next song plays as
+    /// soon as its opening is rendered: at once if it was already written ahead, otherwise after
+    /// a short intro is written at full speed (the station shows "Tuning in" meanwhile).
+    func skip() async {
+        guard let current = currentSong, state != .idle, state != .tuningIn else { return }
+        let generation = generation
+        await output.fadeOut()
+        guard generation == self.generation, currentSong?.id == current.id else { return }
+        outputGeneration += 1
+        output.stop()
+        mixer.reset()
+        marks = []
+        scheduledSeconds = 0
+        renderingSeconds = 0
+        queue.removeAll { $0.songID <= current.id }
+        lastRealStretch = nil
+        lastAppendWasFiller = false
+        fillersInARow = 0
+        currentSong = nil
+        state = .tuningIn
+        if songs.keys.max() == current.id {   // the writer is still on it
+            skippedSongID = current.id
+            job?.cancel()
+        }
+        secondsAhead = aheadNow()
+        await pump()
+    }
+
+    /// Where in the current song playback is now (nil before the first song). Cheap: for
+    /// drawing the lanes every frame.
+    func songPosition() -> Double? {
+        let played = playedSeconds
+        guard let mark = marks.last(where: { $0.time <= played }) else { return nil }
+        return max(0, played - mark.time + mark.mark.songTime)
+    }
+
+    /// The song playing now with everything written of it so far (it may still be growing).
+    var songToSave: RadioSong? {
+        guard let current = currentSong else { return nil }
+        return songs[current.id] ?? current
+    }
+
     // MARK: Buffer
 
     private var playedSeconds: Double { output.playedSeconds }
@@ -201,7 +251,7 @@ final class RadioStation {
         guard state != .idle, !isPumping else { return }
         isPumping = true
         defer { isPumping = false }
-        let generation = generation
+        let generation = outputGeneration
         followPlayback()
         while audioAhead < timing.renderAhead, !queue.isEmpty {
             let stretch = queue.removeFirst()
@@ -211,7 +261,7 @@ final class RadioStation {
            audioAhead < timing.dryAt {
             await scheduleFiller(generation: generation)
         }
-        guard generation == self.generation else { return }
+        guard generation == outputGeneration else { return }
         followPlayback()
     }
 
@@ -242,15 +292,15 @@ final class RadioStation {
     private func renderAndSchedule(_ stretch: RadioStretch, isFiller: Bool, generation: Int) async -> Bool {
         let pcm: [[Float]]
         if !isFiller { renderingSeconds = stretch.duration }
-        defer { if !isFiller, generation == self.generation { renderingSeconds = 0 } }
+        defer { if !isFiller, generation == outputGeneration { renderingSeconds = 0 } }
         do {
             pcm = try await renderer.render(stretch.notes, tail: stretch.tail)
         } catch {
-            guard generation == self.generation else { return false }
+            guard generation == outputGeneration else { return false }
             lastError = error.localizedDescription
             return true
         }
-        guard generation == self.generation else { return false }
+        guard generation == outputGeneration else { return false }
         let body = Int(stretch.duration * renderer.sampleRate)
         let segment = mixer.append(pcm, bodyFrames: body,
                                    startsNewSong: stretch.startsSong || isFiller || lastAppendWasFiller,
@@ -318,10 +368,12 @@ final class RadioStation {
         while !Task.isCancelled, generation == self.generation {
             do {
                 try await waitUntilReady()
-                previous = try await writeSong(after: previous, generation: generation)
+                let wasSkipped = previous != nil && previous?.id == skippedSongID
+                previous = try await writeSong(after: previous, quickStart: wasSkipped, generation: generation)
             } catch {
                 if Task.isCancelled || generation != self.generation { return }
-                if !(error is CancellationError) { lastError = error.localizedDescription }
+                if error is CancellationError { continue }   // a skip cancelled the job: go straight on
+                lastError = error.localizedDescription
                 try? await Task.sleep(for: timing.retry)
             }
         }
@@ -346,7 +398,7 @@ final class RadioStation {
         try Task.checkCancellation()
     }
 
-    private func plan(after previous: RadioSong?) -> Plan {
+    private func plan(after previous: RadioSong?, quickStart: Bool) -> Plan {
         pacing = settings.budget.effective(under: conditions())
         let mood = settings.mood
         let sameMood = previous?.moodName == mood.name && previous?.style == settings.style
@@ -366,15 +418,15 @@ final class RadioStation {
                     busyness: Dictionary(uniqueKeysWithValues: tracks.map { ($0, busy) }),
                     noteLength: Dictionary(uniqueKeysWithValues: tracks.map { ($0, mood.noteLength) }),
                     music: MusicSettings(key: key, strictKey: false, tempo: tempo, groove: mood.groove, dynamics: mood.dynamics),
-                    isIntro: previous == nil)
+                    isIntro: previous == nil || quickStart)
     }
 
-    private func writeSong(after previous: RadioSong?, generation: Int) async throws -> RadioSong {
-        let plan = plan(after: previous)
+    private func writeSong(after previous: RadioSong?, quickStart: Bool = false, generation: Int) async throws -> RadioSong {
+        let plan = plan(after: previous, quickStart: quickStart)
         var song = plan.song
         let opening = plan.isIntro ? timing.intro : timing.opening
         try await waitForRoom(opening)
-        let first = try await generate(plan, length: opening)
+        let first = try await interruptible { try await self.generate(plan, length: opening) }
         guard generation == self.generation else { throw CancellationError() }
         song.snapshot = keepingMix(first, of: song.snapshot)
         songs[song.id] = song
@@ -382,12 +434,20 @@ final class RadioStation {
         lastError = nil
         queue.append(.cut(song.snapshot, songID: song.id, from: 0, to: song.writtenSeconds, startsSong: true))
 
-        while song.plannedLength - song.writtenSeconds >= 1 {
+        while song.plannedLength - song.writtenSeconds >= 1, skippedSongID != song.id {
             let step = min(timing.stretch, song.plannedLength - song.writtenSeconds)
             try await waitForRoom(step)
+            if skippedSongID == song.id { break }
             let before = song.writtenSeconds
-            let longer = try await extend(song.snapshot, by: step, plan)
+            let longer: SongSnapshot
+            do {
+                let current = song.snapshot
+                longer = try await interruptible { try await self.extend(current, by: step, plan) }
+            } catch where skippedSongID == song.id && generation == self.generation {
+                break   // skipped while it was being extended
+            }
             guard generation == self.generation else { throw CancellationError() }
+            if skippedSongID == song.id { break }
             guard longer.lengthSeconds > before + 0.5 else { break }   // the model can't go further
             song.snapshot = keepingMix(longer, of: song.snapshot)
             songs[song.id] = song
@@ -397,6 +457,14 @@ final class RadioStation {
         songLog.append(RadioSongSummary(id: song.id, key: song.key, tempo: song.tempo, length: song.writtenSeconds))
         if songLog.count > 50 { songLog.removeFirst(songLog.count - 50) }
         return song
+    }
+
+    /// Runs a generator job so that `skip` (through `job`) or stopping the writer can cancel it.
+    private func interruptible(_ work: @escaping @MainActor () async throws -> SongSnapshot) async throws -> SongSnapshot {
+        let task = Task { @MainActor in try await work() }
+        job = task
+        defer { if job == task { job = nil } }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
     /// The generator's notes with the station's mix (the mood's warmth, reverb and vinyl).
@@ -410,6 +478,9 @@ final class RadioStation {
         let seed = UInt32.random(in: 0...UInt32.max, using: &rng)
         let tracks = plan.song.snapshot.trackIDs
         if let paced = generator as? PacedGenerating {
+            // Someone is waiting for the music (first tune-in, or a skip): no resting between steps.
+            var pacing = pacing
+            if state == .tuningIn { pacing.busyShare = 1 }
             return try await paced.pacedGenerate(style: plan.song.style, length: length, seed: seed, tracks: tracks,
                                                  busyness: plan.busyness, noteLength: plan.noteLength,
                                                  music: plan.music, pacing: pacing)

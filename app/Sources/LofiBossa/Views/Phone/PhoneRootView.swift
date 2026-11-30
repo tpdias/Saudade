@@ -23,10 +23,19 @@ struct PhoneRootView: View {
                         ProgressView()
                     }
                 }
+                .navigationDestination(isPresented: radioIsOpen) {
+                    RadioView(station: session.radio)
+                }
         }
         .tint(Color.lfbAccent)
         .onAppear { PhoneOrientation.set(.portrait) }
         .onDisappear { PhoneOrientation.set(.all) }   // e.g. an iPad leaving narrow Split View
+    }
+
+    private var radioIsOpen: Binding<Bool> {
+        Binding(
+            get: { session.selection == .radio },
+            set: { open in if !open, session.selection == .radio { session.selection = .allProjects } })
     }
 
     private var projectIsOpen: Binding<Bool> {

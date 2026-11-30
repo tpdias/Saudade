@@ -338,4 +338,91 @@ final class RadioTests: XCTestCase {
         XCTAssertTrue(session.radio === radio)
         XCTAssertEqual(radio.state, .idle)
     }
+
+    // MARK: The Radio screen's actions (R3)
+
+    func testSkipStartsTheNextSongWithAShortIntro() async throws {
+        let (station, output, fake) = makeStation(budget: .eco)
+        try await tuneIn(station)
+        output.advance(5)
+        await settle(station)
+        let first = try XCTUnwrap(station.currentSong)
+        let positionBefore = try XCTUnwrap(station.songPosition())
+        XCTAssertEqual(positionBefore, 5, accuracy: 0.5, "the position follows playback")
+
+        await station.skip()
+        let deadline = Date().addingTimeInterval(5)
+        while station.currentSong == nil || station.currentSong?.id == first.id {
+            XCTAssertLessThan(Date(), deadline, "the next song never came")
+            if Date() > deadline { break }
+            await settle(station)
+        }
+        XCTAssertEqual(station.state, .playing)
+        XCTAssertGreaterThan(station.currentSong?.id ?? 0, first.id)
+        XCTAssertEqual(station.songPosition() ?? -1, 0, accuracy: 0.5, "the new song plays from its start")
+        XCTAssertEqual(fake.lastGenerateLength, 12, "after a skip the next song opens with the short intro")
+        XCTAssertTrue(station.songLog.contains { $0.id == first.id }, "the skipped song is logged as finished")
+        // Nothing of the skipped song is left to play.
+        XCTAssertFalse(output.segments.flatMap(\.marks).contains { $0.songID == first.id })
+        station.stop()
+    }
+
+    func testSaveSongMakesAProjectWithItsNotes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-radio-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProjectStore(root: folder)
+        let (station, _, _) = makeStation(budget: .eco)
+        try await tuneIn(station)
+        let song = try XCTUnwrap(station.songToSave)
+        let background = BackgroundSound(ambience: .rain, level: 0.3)
+        let project = store.save(song, mood: station.settings.mood, background: background)
+        XCTAssertEqual(project.name, song.title)
+        XCTAssertEqual(project.versions.count, 1)
+        XCTAssertEqual(project.currentSnapshot?.tracks.flatMap(\.notes).count, song.snapshot.tracks.flatMap(\.notes).count)
+        XCTAssertGreaterThan(project.currentSnapshot?.tracks.flatMap(\.notes).count ?? 0, 0)
+        XCTAssertEqual(project.currentSnapshot?.effects.background, background)
+        XCTAssertEqual(project.key, song.key)
+        XCTAssertEqual(project.tempo, song.tempo)
+        XCTAssertEqual(store.projects.first?.id, project.id)
+        if case .fromRadio(let title) = project.versions[0].kind { XCTAssertEqual(title, song.title) } else { XCTFail() }
+        station.stop()
+    }
+
+    func testRadioSettingsAreRemembered() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "lfb-radio-\(UUID().uuidString)"))
+        XCTAssertEqual(RadioSettings.saved(in: defaults), RadioSettings(), "first run: the first mood, Balanced")
+        var settings = RadioSettings()
+        settings.choose(ScenePreset.all[2])
+        settings.budget = .eco
+        settings.background.level = 0.8
+        settings.save(in: defaults)
+        let back = RadioSettings.saved(in: defaults)
+        XCTAssertEqual(back, settings)
+        XCTAssertEqual(back.style, ScenePreset.all[2].style, "choosing a mood brings its style")
+        XCTAssertEqual(back.background.ambience, ScenePreset.all[2].effects.background.ambience)
+    }
+
+    func testPlayingAProjectPausesTheRadioAndTheRadioPausesTheProject() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-owner-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProjectStore(root: folder)
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        var draft = ProjectDraft()
+        draft.length = 15
+        session.createProject(from: draft, generate: true)
+        let model = try XCTUnwrap(session.activeModel)
+        defer { model.teardown() }
+        for _ in 0..<400 where model.project.versions.isEmpty || model.isGeneratorBusy {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        model.play()
+        XCTAssertTrue(model.isPlaying)
+        session.playRadio()
+        XCTAssertFalse(model.isPlaying, "the Radio stops the project")
+        XCTAssertNotEqual(session.radio.state, .idle)
+        model.play()
+        XCTAssertEqual(session.radio.state, .paused, "the project pauses the Radio")
+        session.radio.stop()
+        model.pause()
+    }
 }
