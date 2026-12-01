@@ -29,7 +29,7 @@ struct AdaptiveRootView: View {
             #endif
             }
         }
-        .environment(\.lfbTheme, LFBTheme(session.activeModel?.project.style))
+        .environment(\.saudadeStyle, SaudadeStyle(session.activeModel?.project.style))
         .environment(\.noteClock, NoteClock { [weak session] in
             (session?.activeModel?.position ?? 0, session?.activeModel?.isPlaying ?? false)
         })

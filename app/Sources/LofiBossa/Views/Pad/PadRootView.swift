@@ -1,7 +1,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// iPad (and any regular-width iOS window): the Mac layout, touch-sized (docs/design/HANDOFF.md §4).
+/// iPad (and any regular-width iOS window): the Mac layout, touch-sized (docs/design/saudade).
 ///
 /// - **Sidebar** (300 pt): pinned beside the library; hidden while a project is open, and the
 ///   toolbar button then shows it as an overlay so the lanes keep their width.
@@ -14,6 +14,12 @@ struct PadRootView: View {
     @Environment(AppSession.self) private var session
     @State private var sidebarShown = true
     @State private var showShortcuts = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The sidebar slides in `dur-move`; under Reduce Motion it appears at once.
+    private var sidebarAnimation: Animation? {
+        SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)
+    }
 
     private var isProjectOpen: Bool {
         if case .project = session.selection { return true }
@@ -33,7 +39,7 @@ struct PadRootView: View {
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button {
-                                withAnimation(.snappy) { sidebarShown.toggle() }
+                                withAnimation(sidebarAnimation) { sidebarShown.toggle() }
                             } label: {
                                 Image(systemName: "sidebar.leading")
                             }
@@ -48,7 +54,7 @@ struct PadRootView: View {
             if sidebarShown && isProjectOpen {
                 ZStack(alignment: .leading) {
                     Color.black.opacity(0.18).ignoresSafeArea()
-                        .onTapGesture { withAnimation(.snappy) { sidebarShown = false } }
+                        .onTapGesture { withAnimation(sidebarAnimation) { sidebarShown = false } }
                         .accessibilityLabel("Close Projects")
                         .accessibilityAddTraits(.isButton)
                     sidebar(selection: $session.selection)
@@ -57,9 +63,9 @@ struct PadRootView: View {
                 .transition(.move(edge: .leading).combined(with: .opacity))
             }
         }
-        .background(Color.lfbWindow)
+        .background(Color.canvas)
         .onChange(of: session.selection) { _, _ in
-            withAnimation(.snappy) { sidebarShown = !isProjectOpen }
+            withAnimation(sidebarAnimation) { sidebarShown = !isProjectOpen }
         }
         .onAppear { sidebarShown = !isProjectOpen }
         .onReceive(NotificationCenter.default.publisher(for: .lfbShowShortcuts)) { _ in showShortcuts = true }
@@ -69,8 +75,8 @@ struct PadRootView: View {
     private func sidebar(selection: Binding<SidebarSelection>) -> some View {
         SidebarView(selection: selection)
             .scrollContentBackground(.hidden)
-            .background(Color.lfbSidebar.ignoresSafeArea())
-            .frame(width: LFBTouchSize.sidebarWidth)
+            .background(Color.sidebar.ignoresSafeArea())
+            .frame(width: SaudadeSize.Touch.sidebar)
     }
 
     @ViewBuilder private var detail: some View {
