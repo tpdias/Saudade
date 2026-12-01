@@ -201,8 +201,8 @@ struct PhoneSoundSheet: View {
                     }
                     .disabled(model.displayedSnapshot == nil)   // the background works before the first take
                     PhoneSectionHead(L("Background"))
-                    PhoneSoundTiles(background: Binding(get: { model.currentEffects.background },
-                                                        set: { model.setBackground($0) }))
+                    BackgroundSoundPicker(background: Binding(get: { model.currentEffects.background },
+                                                              set: { model.setBackground($0) }))
                 }
                 .phoneSheetPadding()
             }
@@ -216,59 +216,6 @@ struct PhoneSoundSheet: View {
             get: { effects[keyPath: key] },
             set: { var e = effects; e[keyPath: key] = $0; model.setEffects(e) }))
             .accessibilityIdentifier("effect-\(title)")
-    }
-}
-
-/// SoundTile (components/SoundTile), touch size: 72 × 60 tiles, `radius-tile`, 1 pt
-/// `control-stroke`, the 24 pt glyph; the label in `caption` under the tile, not inside. Selected
-/// fills with the style accent (glyph in on-accent) and the label turns `ink` semibold. One level
-/// slider under the grid.
-struct PhoneSoundTiles: View {
-    @Binding var background: BackgroundSound
-    @Environment(\.saudadeStyle) private var style
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: SaudadeSpace.s12)], spacing: SaudadeSpace.s12) {
-                ForEach(Ambience.allCases) { tile($0) }
-            }
-            if background.ambience != .none {
-                PhoneValueRow(title: L("Level"), value: $background.level)
-                    .accessibilityIdentifier("background-level")
-                    .transition(.opacity)
-            }
-        }
-        .animation(SaudadeMotion.animation(SaudadeMotion.easeOut(), reduceMotion: reduceMotion), value: background.ambience)
-    }
-
-    private func tile(_ ambience: Ambience) -> some View {
-        let isOn = background.ambience == ambience
-        let shape = RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous)
-        return Button {
-            background.ambience = ambience
-            if ambience != .none && background.level <= 0 { background.level = 0.5 }
-            PhoneHaptics.selection()
-        } label: {
-            VStack(spacing: SaudadeSpace.s4) {
-                Glyph(ambience.glyph, line: isOn ? style.onAccent : Color.ink2, accent: isOn ? style.onAccent : style.accent)
-                    .font(.system(size: 24))
-                    .frame(maxWidth: .infinity, minHeight: 60)
-                    .background(shape.fill(isOn ? style.accent : .clear))
-                    .overlay(shape.strokeBorder(isOn ? .clear : Color.controlStroke, lineWidth: SaudadeStroke.control))
-                    .contentShape(shape)
-                Text(ambience.title)
-                    .saudadeFont(.caption)
-                    .fontWeight(isOn ? .semibold : .medium)
-                    .foregroundStyle(isOn ? Color.ink : Color.ink2)
-                    .lineLimit(2).multilineTextAlignment(.center)
-            }
-        }
-        .buttonStyle(PhonePressStyle(scale: 0.97))
-        .accessibilityLabel(ambience.title)
-        .accessibilityHint(ambience.caption)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityIdentifier("background-\(ambience.rawValue)")
     }
 }
 
@@ -408,20 +355,8 @@ struct PhoneExportSheet: View {
                     }
                     .pickerStyle(.segmented)
                     .disabled(model.loopRange == nil)
-                    if format != .midi {
-                        PhoneSectionHead(L("Ends"))
-                        Toggle("Seamless Loop", isOn: $model.exportOptions.seamlessLoop)
-                            .saudadeFont(.body)
-                            .frame(minHeight: SaudadeSize.Phone.hit)
-                            .accessibilityHint("Folds the ring-out onto the start so the file repeats with no gap. Fades are off.")
-                            .accessibilityIdentifier("export-seamless-loop")
-                        HStack {
-                            fadePicker(L("Fade In"), selection: $model.exportOptions.fadeIn)
-                            Spacer()
-                            fadePicker(L("Fade Out"), selection: $model.exportOptions.fadeOut)
-                        }
-                        .disabled(model.exportOptions.seamlessLoop)
-                    }
+                    ExportOptionsSection(model: model, format: format)
+                        .padding(.top, SaudadeSpace.s8)
                     Button("Video Soundtrack…") { showVideo = true }
                         .buttonStyle(.saudadePlain)
                         .padding(.top, SaudadeSpace.s8)
@@ -469,19 +404,6 @@ struct PhoneExportSheet: View {
             .disabled(!model.canExport(range: range) || model.project.currentSnapshot == nil)
             .accessibilityIdentifier("export-go")
         }
-    }
-
-    private func fadePicker(_ title: String, selection: Binding<Double>) -> some View {
-        HStack(spacing: SaudadeSpace.s4) {
-            Text(title).saudadeFont(.body)
-            Picker(title, selection: selection) {
-                ForEach(ExportOptions.fadeChoices, id: \.self) { s in
-                    Text(s == 0 ? L("None") : "\(Int(s)) s").tag(s)
-                }
-            }
-            .labelsHidden()
-        }
-        .frame(minHeight: SaudadeSize.Phone.hit)
     }
 }
 

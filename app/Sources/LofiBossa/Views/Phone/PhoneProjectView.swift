@@ -284,8 +284,9 @@ struct PhoneStyleBand: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: SaudadeSpace.s12))
             : AnyLayout(HStackLayout(alignment: .bottom, spacing: SaudadeSpace.s16))
         return layout {
-            PhoneSleeve(tracks: model.displayedSnapshot?.trackIDs ?? TrackID.core)
+            SleeveArt(style: style)
                 .frame(width: SaudadeSize.Phone.sleeve, height: SaudadeSize.Phone.sleeve)
+                .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
                 .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
             VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
                 Button(action: onMeta) {
@@ -314,7 +315,7 @@ struct PhoneStyleBand: View {
 
     private var compactBand: some View {
         HStack(spacing: SaudadeSpace.s12) {
-            PhoneSleeve(tracks: model.displayedSnapshot?.trackIDs ?? TrackID.core)
+            RecordDisc(style: style)
                 .frame(width: 32, height: 32)
             Button(action: onTitle) {
                 Text(model.project.name).saudadeFont(.displayS).foregroundStyle(style.bandInk).lineLimit(1)
@@ -370,37 +371,26 @@ struct PhoneStatusLine: View {
         Group {
             switch model.status {
             case .starting:
-                line { ProgressView().controlSize(.small) } text: { Text("Starting…") }
+                StatusBanner(.neutral, "Starting…")
             case .offline:
-                line {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.statusCaution)
-                } text: {
-                    Text("Generator offline. Notes stay editable.")
-                } actions: {
-                    Button("Details", action: onDetails)
-                    Button("Restart") { Task { try? await model.generator.restart() } }.fontWeight(.semibold)
-                }
+                StatusBanner(.caution, "Generator offline. Notes stay editable.",
+                             action: .init("Restart", identifier: "restart-generator") {
+                                 Task { try? await model.generator.restart() }
+                             },
+                             secondaryAction: .init("Details", perform: onDetails))
             case .ready:
                 switch model.phase {
                 case .generating(let startedAt, _):
                     TimelineView(.periodic(from: startedAt, by: 1)) { timeline in
                         let elapsed = max(Int(timeline.date.timeIntervalSince(startedAt)), 0)
-                        line { ProgressView().controlSize(.small) } text: {
-                            Text("Writing a new take · \(elapsed) s").monospacedDigit()
-                        } actions: {
-                            Button("Cancel", action: model.cancelGenerate).fontWeight(.semibold)
-                        }
+                        StatusBanner(.working, Text("Writing a new take · \(elapsed) s").monospacedDigit(),
+                                     action: .init("Cancel", perform: model.cancelGenerate))
                     }
                     .accessibilityIdentifier("generating-banner")
                 case .failed(let message, let detail, let scope) where scope == nil:
-                    line {
-                        Image(systemName: "xmark.octagon.fill").foregroundStyle(Color.statusFailure)
-                    } text: {
-                        Text(message)
-                    } actions: {
-                        if detail != nil { Button("Details", action: onDetails) }
-                        Button("Try Again") { model.dismissError(); model.generate() }.fontWeight(.semibold)
-                    }
+                    StatusBanner(.failure, Text(message),
+                                 action: .init("Try Again") { model.dismissError(); model.generate() },
+                                 secondaryAction: detail != nil ? .init("Details", perform: onDetails) : nil)
                 default:
                     listening
                 }

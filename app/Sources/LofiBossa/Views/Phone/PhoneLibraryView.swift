@@ -73,16 +73,13 @@ struct PhoneLibraryView: View {
                 if projects.isEmpty {
                     emptyState
                 } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: SaudadeSpace.s12, alignment: .top),
-                                        GridItem(.flexible(), spacing: SaudadeSpace.s12, alignment: .top)],
-                              spacing: SaudadeSpace.s20) {
+                    LazyVGrid(columns: ProjectCard.columns, spacing: ProjectCard.rowSpacing) {
                         ForEach(projects) { project in
-                            Button { session.open(project) } label: {
-                                PhoneProjectCard(project: project, isTrashed: showTrash)
+                            ProjectCard(project: project, trashDaysLeft: showTrash ? project.trashDaysLeft : nil) {
+                                if showTrash { store.restoreFromTrash(project) } else { session.open(project) }
                             }
-                            .buttonStyle(PhonePressStyle(scale: 0.97))
-                            .disabled(showTrash)
                             .contextMenu { menu(for: project) }
+                            .accessibilityHint(showTrash ? "Recovers the song" : "Opens the song")
                             .accessibilityIdentifier("library-card")
                         }
                     }
@@ -96,9 +93,13 @@ struct PhoneLibraryView: View {
 
     @ViewBuilder private var emptyState: some View {
         if showTrash {
-            PhoneEmptyState(title: L("Nothing here"), message: L("Deleted songs stay here for 30 days."))
+            EmptyStateView(title: "Nothing deleted",
+                           message: "Songs you delete stay here for 30 days, then they're gone.",
+                           glyph: .system("trash"))
         } else {
-            PhoneEmptyState(title: L("Nothing called “\(query)”"), message: L("Try another name."))
+            EmptyStateView(title: Text("Nothing called “\(query)”"),
+                           message: Text("Check the spelling, or search for a style."),
+                           glyph: .system("magnifyingglass"))
         }
     }
 
@@ -141,79 +142,6 @@ struct PhoneLibraryView: View {
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { store.moveToTrash(project) }
         }
-    }
-}
-
-/// ProjectCard on iPhone (components/ProjectCard): the sleeve is the card, no frame. A square
-/// thumbnail of the four lanes on the project's stage (`radius-sleeve`), the name in `headline`
-/// and the liner-note line in 11 pt mono caps, `ink-3`: "LO-FI · 1:15 · 2 DAYS AGO". In Recently
-/// Deleted the date becomes the days left.
-struct PhoneProjectCard: View {
-    let project: Project
-    var isTrashed = false
-
-    private static let relative: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter(); f.unitsStyle = .short; return f
-    }()
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-            PhoneThumbnail(snapshot: project.current?.snapshot, duration: max(project.lengthSeconds, 1))
-                .padding(SaudadeSpace.s8)
-                .aspectRatio(1, contentMode: .fit)
-                .background(SaudadeStyle(project.style).stage, in: RoundedRectangle(cornerRadius: SaudadeRadius.sleeve))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(project.name).saudadeFont(.headline).foregroundStyle(.ink).lineLimit(2)
-                Text(meta)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced)).tracking(0.66)
-                    .textCase(.uppercase)
-                    .foregroundStyle(.ink3).lineLimit(2)
-            }
-        }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-
-    private var meta: String {
-        let when: String
-        if isTrashed, let deleted = project.deletedAt {
-            let left = max(30 - (Calendar.current.dateComponents([.day], from: deleted, to: .now).day ?? 0), 0)
-            when = L("\(left) days left")
-        } else {
-            when = Self.relative.localizedString(for: project.modifiedAt, relativeTo: .now)
-        }
-        return [project.style.title, formatTimecode(project.lengthSeconds), when].joined(separator: " · ")
-    }
-}
-
-/// The card thumbnail: one row per track, notes in the stage track colours.
-struct PhoneThumbnail: View {
-    let snapshot: SongSnapshot?
-    let duration: Double
-
-    var body: some View {
-        Canvas { ctx, size in
-            let tracks = snapshot?.tracks ?? []
-            let rows = max(tracks.count, 4)
-            let rowH = size.height / CGFloat(rows)
-            for r in 1..<rows {
-                ctx.fill(Path(CGRect(x: 0, y: CGFloat(r) * rowH, width: size.width, height: 0.5)), with: .color(Color.stageLine))
-            }
-            for (row, track) in tracks.enumerated() {
-                guard !track.notes.isEmpty else { continue }
-                let lo = track.notes.map(\.pitch).min() ?? 0
-                let span = Double(max((track.notes.map(\.pitch).max() ?? 0) - lo, 1))
-                let top = CGFloat(row) * rowH + 4, usable = max(rowH - 11, 1)
-                for n in track.notes {
-                    let x = CGFloat(n.start / duration) * size.width
-                    let w = max(CGFloat(n.duration / duration) * size.width, 2)
-                    let y = top + CGFloat(1 - Double(n.pitch - lo) / span) * usable
-                    ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: 3), cornerRadius: 1),
-                             with: .color(track.id.stageColor))
-                }
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
 
@@ -274,37 +202,44 @@ struct PhoneRadioCard: View {
     }
 }
 
-/// EmptyState (components/EmptyState), iPhone: a `display-m` headline and one sentence in
-/// `ink-2`, centred, max 320 pt. This is where help text lives.
-struct PhoneEmptyState<Actions: View>: View {
-    let title: String
-    let message: String
-    @ViewBuilder var actions: Actions
-
-    var body: some View {
-        VStack(spacing: SaudadeSpace.s8) {
-            Text(title).saudadeFont(.displayM).foregroundStyle(.ink).multilineTextAlignment(.center)
-            Text(message).saudadeFont(.body).foregroundStyle(.ink2).multilineTextAlignment(.center)
-            actions.padding(.top, SaudadeSpace.s12)
-        }
-        .frame(maxWidth: 320)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, SaudadeSpace.s48)
-    }
-}
-
-extension PhoneEmptyState where Actions == EmptyView {
-    init(title: String, message: String) { self.init(title: title, message: message) { EmptyView() } }
-}
-
-/// First launch: the New Project flow, full screen, with its welcome on the first step, on the
-/// Saudade canvas in the Lo-Fi style. Generate creates the first project, starts the take and
-/// pushes the project screen.
+/// First launch (an empty Library): the record, "No songs yet", Generate a Song and Start Radio,
+/// then the moods as full-width `MoodCard` rows. A mood opens the New Project flow on its song
+/// step with the mood filled in.
 struct PhoneFirstLaunchView: View {
+    @Environment(AppSession.self) private var session
+    @State private var mood: ScenePreset?
+
     var body: some View {
-        NewProjectFlow(welcome: true)
-            .background(Color.canvas)
-            .saudadeStyle(SaudadeStyle.lofi)
+        ScrollView {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s24) {
+                EmptyStateView(
+                    title: "No songs yet",
+                    message: "Pick a mood and Saudade writes piano, guitar, bass and drums for you. Or just listen to the Radio.",
+                    action: .init("Generate a Song", identifier: "first-launch-new") { session.newProject() },
+                    secondaryAction: .init("Start Radio", glyph: .radio, identifier: "first-launch-radio") {
+                        session.openRadio()
+                    })
+                VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                    Text("Start from a mood")
+                        .saudadeFont(.headline).foregroundStyle(Color.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(ScenePreset.all) { preset in
+                        MoodCard(mood: preset, layout: .row) { mood = preset }
+                    }
+                }
+            }
+            .padding(.horizontal, SaudadeSpace.s16)
+            .padding(.vertical, SaudadeSpace.s24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Color.canvas)
+        .sheet(item: $mood) { mood in
+            NewProjectFlow(mood: mood, onCancel: { self.mood = nil })
+                .environment(session)
+                .environment(session.store)
+        }
+        .onChange(of: session.selection) { _, _ in mood = nil }
+        .accessibilityIdentifier("first-launch")
     }
 }
 #endif

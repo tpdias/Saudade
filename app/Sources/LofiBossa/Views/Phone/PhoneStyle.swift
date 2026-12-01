@@ -223,46 +223,6 @@ struct PhoneValueRow: View {
     }
 }
 
-// MARK: - Sleeve
-
-/// The code-drawn sleeve (StyleBand "the code-drawn disc"): a dark record with faint grooves on
-/// the band colour, a `glow` ring label round a dark centre, and four note bars in the stage
-/// track colours. Nearly square (`radius-sleeve`), no text on it.
-struct PhoneSleeve: View {
-    var tracks: [TrackID] = TrackID.core
-    @Environment(\.saudadeStyle) private var style
-
-    var body: some View {
-        Canvas { ctx, size in
-            let side = min(size.width, size.height)
-            let rect = CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
-            ctx.fill(Path(rect), with: .color(style.stage))
-            let disc = rect.insetBy(dx: side * 0.08, dy: side * 0.08)
-            ctx.fill(Path(ellipseIn: disc), with: .color(Color.black.opacity(0.85)))
-            for k in 1...4 {
-                let inset = side * (0.04 + CGFloat(k) * 0.045)
-                ctx.stroke(Path(ellipseIn: disc.insetBy(dx: inset, dy: inset)),
-                           with: .color(Color.stageLine), lineWidth: 0.75)
-            }
-            let label = disc.insetBy(dx: disc.width * 0.3, dy: disc.height * 0.3)
-            ctx.stroke(Path(ellipseIn: label), with: .color(style.glow), lineWidth: max(side * 0.035, 1.5))
-            ctx.fill(Path(ellipseIn: label.insetBy(dx: side * 0.02, dy: side * 0.02)), with: .color(style.stage))
-            let bars = Array(tracks.prefix(4))
-            let barW = label.width * 0.1, gap = label.width * 0.06
-            let total = CGFloat(bars.count) * barW + CGFloat(max(bars.count - 1, 0)) * gap
-            let heights: [CGFloat] = [0.42, 0.62, 0.34, 0.52]
-            for (i, id) in bars.enumerated() {
-                let h = label.height * heights[i % heights.count]
-                let x = label.midX - total / 2 + CGFloat(i) * (barW + gap)
-                ctx.fill(Path(roundedRect: CGRect(x: x, y: label.midY - h / 2, width: barW, height: h), cornerRadius: barW / 2),
-                         with: .color(id.stageColor))
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve))
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Lanes
 
 /// Note bars for a lane on the stage, `thickness` tall, spread over the lane's height by pitch.
