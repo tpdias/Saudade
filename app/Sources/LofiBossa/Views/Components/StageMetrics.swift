@@ -69,3 +69,24 @@ private struct StageAppearance: ViewModifier {
             .environment(\.chromeColorScheme, chrome ?? scheme)
     }
 }
+
+private struct StillRenderKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Set by the ImageRenderer review pictures (`ProjectScreenRenderTests`): AppKit-backed views
+    /// (the scroll-wheel catcher, scroll views) draw as placeholders there, so they are left out
+    /// or replaced by plain stacks. Never set in the app.
+    var isStillRender: Bool {
+        get { self[StillRenderKey.self] }
+        set { self[StillRenderKey.self] = newValue }
+    }
+}
+
+/// A vertical ScrollView, or the plain content in a still render (see `isStillRender`).
+struct StillAwareScroll<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.isStillRender) private var isStillRender
+    var body: some View {
+        if isStillRender { content.frame(maxHeight: .infinity, alignment: .top).clipped() } else { ScrollView { content } }
+    }
+}

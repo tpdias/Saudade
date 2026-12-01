@@ -134,10 +134,10 @@ struct StageIconButtonStyle: ButtonStyle {
     var isOn = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, size: size, isOn: isOn)
+        StyledBody(configuration: configuration, size: size, isOn: isOn)
     }
 
-    private struct Body: View {
+    private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let size: CGFloat
         let isOn: Bool

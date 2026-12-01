@@ -19,7 +19,7 @@ struct WriteHead: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(reduceMotion ? .periodic(from: .now, by: 2) : .animation(minimumInterval: 1 / 30)) { tl in
+        TimelineView(.animation(minimumInterval: reduceMotion ? 2 : 1 / 30)) { tl in
             GeometryReader { geo in
                 let p = startedAt.map { WriteHead.estimate(elapsed: tl.date.timeIntervalSince($0), expected: expected) } ?? 0
                 let x = geo.size.width * (span.lowerBound + (span.upperBound - span.lowerBound) * CGFloat(p))

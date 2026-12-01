@@ -18,7 +18,7 @@ struct PadExportSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: LFBSpace.lg) {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
                 if let result = model.exportResult, task == nil {
                     finished(result)
                 } else if model.isExporting || task != nil {
@@ -28,9 +28,10 @@ struct PadExportSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(LFBSpace.xl)
+            .padding(SaudadeSpace.s24)
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
+            .background(Color.surface)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(model.exportResult == nil ? L("Cancel") : L("Done")) { cancelAndDismiss() }
@@ -46,17 +47,16 @@ struct PadExportSheet: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.lg) {
-            VStack(alignment: .leading, spacing: LFBSpace.sm) {
-                Text("Format").font(.system(size: 15, weight: .medium))
+        VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                SectionHead("Format")
                 Picker("Format", selection: $format) {
                     ForEach(ProjectViewModel.ExportFormat.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-                Text(format.note).font(.footnote).foregroundStyle(Color.lfbTextSecondary)
             }
-            VStack(alignment: .leading, spacing: LFBSpace.sm) {
-                Text("Range").font(.system(size: 15, weight: .medium))
+            VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                SectionHead("Range")
                 Picker("Range", selection: $range) {
                     ForEach(ProjectViewModel.ExportRange.allCases) { r in
                         Text(LocalizedStringKey(r.rawValue)).tag(r)
@@ -65,11 +65,11 @@ struct PadExportSheet: View {
                 .pickerStyle(.segmented).labelsHidden()
                 .disabled(!model.canExport(range: .loop))
                 if !model.canExport(range: .loop) {
-                    Text("Drag in the ruler to choose a loop range.").font(.footnote).foregroundStyle(Color.lfbTextSecondary)
+                    Text("No loop range").saudadeFont(.caption).foregroundStyle(Color.ink3)
                 }
             }
             ExportOptionsSection(model: model, format: format)
-            Button("Video soundtrack…") { showVideo = true }
+            Button("Video Soundtrack…") { showVideo = true }.buttonStyle(.saudadePlain)
             Button {
                 guard let url = model.chooseExportDestination(format: format) else { return }
                 let chosen = model.canExport(range: range) ? range : .whole
@@ -78,40 +78,40 @@ struct PadExportSheet: View {
                     task = nil
                 }
             } label: {
-                Text("Export").frame(maxWidth: .infinity, minHeight: 36)
+                Text("Export").frame(maxWidth: .infinity, minHeight: SaudadeSize.Touch.hit)
             }
-            .buttonStyle(LFBPrimaryButtonStyle())
+            .buttonStyle(.saudadePrimary)
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("export-confirm")
         }
     }
 
     private var exporting: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.md) {
-            Text("Rendering audio…").font(.lfbTitle)
+        VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
+            Text("Rendering…").saudadeFont(.displayS).foregroundStyle(Color.ink)
             ProgressView(value: model.exportProgress)
             Button("Cancel", role: .cancel) { cancelAndDismiss() }
         }
     }
 
     private func finished(_ result: (url: URL, seconds: Double, bytes: Int64)) -> some View {
-        VStack(alignment: .leading, spacing: LFBSpace.md) {
-            Label("Exported", systemImage: "checkmark.circle.fill").font(.lfbTitle).foregroundStyle(Color.lfbReady)
+        VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
+            Label("Exported", systemImage: "checkmark.circle.fill").saudadeFont(.displayS).foregroundStyle(Color.statusReady)
             Text("\(result.url.lastPathComponent) · \(formatTimecode(result.seconds)) · "
                  + ByteCountFormatter.string(fromByteCount: result.bytes, countStyle: .file))
-                .font(.system(size: 15)).foregroundStyle(Color.lfbTextSecondary)
+                .saudadeFont(.meta).foregroundStyle(Color.ink2)
             if savedToFiles {
-                Label("Saved to Files", systemImage: "folder").font(.footnote).foregroundStyle(Color.lfbTextSecondary)
+                Label("Saved to Files", systemImage: "folder").saudadeFont(.caption).foregroundStyle(Color.ink2)
             }
-            HStack(spacing: LFBSpace.md) {
+            HStack(spacing: SaudadeSpace.s16) {
                 ShareLink(item: result.url) {
-                    Label("Share…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity, minHeight: 36)
+                    Label("Share…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity, minHeight: SaudadeSize.Touch.hit)
                 }
-                .buttonStyle(LFBPrimaryButtonStyle())
+                .buttonStyle(.saudadePrimary)
                 Button { saveCopy = copyForFiles(result.url) } label: {
-                    Label("Save to Files", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 36)
+                    Label("Save to Files", systemImage: "folder").frame(maxWidth: .infinity, minHeight: SaudadeSize.Touch.hit)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.saudadeSecondary)
             }
         }
     }

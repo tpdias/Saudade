@@ -68,10 +68,10 @@ private struct SectionBarButtonStyle: ButtonStyle {
     var primary = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, height: height, primary: primary)
+        StyledBody(configuration: configuration, height: height, primary: primary)
     }
 
-    private struct Body: View {
+    private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let height: CGFloat
         let primary: Bool

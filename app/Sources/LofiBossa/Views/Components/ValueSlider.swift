@@ -133,7 +133,7 @@ struct SectionHead: View {
     let title: LocalizedStringKey
     init(_ title: LocalizedStringKey) { self.title = title }
     var body: some View {
-        Text(title).saudadeFont(.label).textCase(.uppercase).foregroundStyle(Color.ink3)
+        Text(title).textCase(.uppercase).saudadeFont(.label).foregroundStyle(Color.ink3)
             .accessibilityAddTraits(.isHeader)
     }
 }

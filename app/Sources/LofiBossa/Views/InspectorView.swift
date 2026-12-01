@@ -37,7 +37,7 @@ private struct SoundTab: View {
     }
 
     var body: some View {
-        ScrollView {
+        StillAwareScroll {
             VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionHead("Song")
@@ -124,7 +124,7 @@ private struct VersionsTab: View {
     }()
 
     var body: some View {
-        ScrollView {
+        StillAwareScroll {
             if model.project.versions.isEmpty {
                 Text("No versions yet")
                     .saudadeFont(.label).foregroundStyle(Color.ink2)
@@ -133,7 +133,7 @@ private struct VersionsTab: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(groups, id: \.day) { group in
                         Text(Self.dayFormatter.string(from: group.day))
-                            .saudadeFont(.label).textCase(.uppercase).foregroundStyle(Color.ink3)
+                            .textCase(.uppercase).saudadeFont(.label).foregroundStyle(Color.ink3)
                             .padding(.horizontal, SaudadeSpace.s16).padding(.top, SaudadeSpace.s12).padding(.bottom, SaudadeSpace.s4)
                         ForEach(group.versions) { version in
                             VersionRow(version: version, isCurrent: version.id == model.project.currentVersionID,

@@ -117,16 +117,18 @@ struct TimelineZoomGestures: ViewModifier {
     private var laneWidth: CGFloat { max(size.width - laneX, 1) }
     private var duration: Double { model.duration }
 
+    @Environment(\.isStillRender) private var isStillRender
+
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { size = $0 }
             .simultaneousGesture(pinch)
             #if os(macOS)
             .overlay {
-                SidewaysScrollCatcher { dx, precise in
+                if !isStillRender { SidewaysScrollCatcher { dx, precise in
                     let points = dx * (precise ? 1 : 8)
                     model.scrollTimeline(by: -Double(points / laneWidth) * model.timeline.visibleSeconds(duration: duration))
-                }
+                } }
             }
             #else
             .gesture(TwoFingerPan { state, x in

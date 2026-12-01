@@ -340,10 +340,10 @@ struct StageKeyToggleStyle: ToggleStyle {
     var size = CGSize(width: 24, height: 20)
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(configuration: configuration, kind: kind, size: size)
+        StyledBody(configuration: configuration, kind: kind, size: size)
     }
 
-    private struct Body: View {
+    private struct StyledBody: View {
         let configuration: Configuration
         let kind: Kind
         let size: CGSize

@@ -20,30 +20,33 @@ struct VideoSoundtrackSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: LFBSpace.lg) {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
                 HStack {
-                    Text("Video soundtrack").font(.lfbTitle)
+                    Text("Video Soundtrack").saudadeFont(.displayS).foregroundStyle(Color.ink)
                     Spacer()
-                    Button("Close") { stopPreview(); dismiss() }
+                    Button("Close") { stopPreview(); dismiss() }.buttonStyle(.saudadeSecondary).keyboardShortcut(.cancelAction)
                 }
                 if let info, let player {
                     VideoPlayer(player: player)
                         .frame(minHeight: 180, maxHeight: 260)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous))
                     Text("\(videoURL?.lastPathComponent ?? "Video") · \(formatTimecode(info.duration))"
                          + (info.hasAudio ? "" : " · no sound"))
-                        .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
+                        .saudadeFont(.meta).foregroundStyle(Color.ink2)
                     controls(info)
                 } else {
-                    Text("Choose a video from Files. The song is written to its length, and the music is mixed into a copy of it. Your original is not changed.")
-                        .font(.lfbBody).foregroundStyle(Color.lfbTextSecondary)
+                    Text("No video")
+                        .saudadeFont(.body).foregroundStyle(Color.ink3)
+                        .help("The music is mixed into a copy; the original is not changed.")
                 }
-                Button(videoURL == nil ? "Choose video…" : "Choose another video…") { picking = true }
+                Button(videoURL == nil ? "Choose Video…" : "Choose Another…") { picking = true }
+                    .buttonStyle(.saudadeSecondary)
                     .accessibilityIdentifier("video-choose")
                 footer
             }
-            .padding(LFBSpace.xl)
+            .padding(SaudadeSpace.s24)
         }
+        .background(Color.surface)
         #if os(macOS)
         .frame(width: 520, height: 600)
         #endif
@@ -55,29 +58,31 @@ struct VideoSoundtrackSheet: View {
 
     @ViewBuilder private func controls(_ info: VideoSoundtrack.Info) -> some View {
         let target = VideoSoundtrack.songLength(forVideo: info.duration)
-        VStack(alignment: .leading, spacing: LFBSpace.sm) {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
             HStack {
-                Button(previewing ? "Pause preview" : "Play with music") { togglePreview() }
+                Button(previewing ? "Pause" : "Play with Music") { togglePreview() }
                     .disabled(model.project.currentSnapshot == nil)
-                Button("Restart") { restartPreview() }
+                .buttonStyle(.saudadeSecondary)
+                Button("Restart") { restartPreview() }.buttonStyle(.saudadeSecondary)
             }
-            Text("The preview plays the song at its mixer levels next to the video's own sound.")
-                .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
 
-            Divider()
-            Button("Make the next song \(formatTimecode(target)) long") { model.setLength(target) }
-                .disabled(abs(model.project.lengthSeconds - target) < 0.5)
-            Text(lengthNote(info))
-                .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-
-            Divider()
+            SectionHead("Length").padding(.top, SaudadeSpace.s12)
             HStack {
-                Text("Music level")
-                Slider(value: Binding(get: { Double(options.musicVolume) }, set: { options.musicVolume = Float($0) }), in: 0...1)
+                Text(lengthNote(info)).saudadeFont(.meta).foregroundStyle(Color.ink2)
+                Spacer()
+                Button("Match \(formatTimecode(target))") { model.setLength(target) }
+                    .buttonStyle(.saudadeSecondary)
+                    .disabled(abs(model.project.lengthSeconds - target) < 0.5)
+                    .help("Sets the next song's length to fit the video")
             }
-            Toggle("Lower the music under the video's own sound", isOn: $options.duckUnderOriginal)
+
+            SectionHead("Mix").padding(.top, SaudadeSpace.s12)
+            ValueSlider(title: "Music", value: Binding(get: { Double(options.musicVolume) }, set: { options.musicVolume = Float($0) }),
+                        range: 0...1, defaultValue: Double(VideoSoundtrack.Options().musicVolume))
+            Toggle("Duck under video sound", isOn: $options.duckUnderOriginal)
+                .saudadeFont(.body)
                 .disabled(!info.hasAudio)
-            Picker("Fade out at the end", selection: $options.fadeOut) {
+            Picker("Fade out", selection: $options.fadeOut) {
                 ForEach([0.0, 1, 2, 4], id: \.self) { Text($0 == 0 ? "None" : "\(Int($0)) s").tag($0) }
             }
         }
@@ -86,36 +91,36 @@ struct VideoSoundtrackSheet: View {
     private func lengthNote(_ info: VideoSoundtrack.Info) -> String {
         let song = model.duration
         if song < info.duration - 0.5 {
-            return "The current song is \(formatTimecode(song)), shorter than the video, so it repeats. Generate a new song for a fit."
+            return "Song \(formatTimecode(song)) · repeats"
         } else if song > info.duration + 0.5 {
-            return "The current song is \(formatTimecode(song)); it is cut at the end of the video."
+            return "Song \(formatTimecode(song)) · cut at end"
         }
-        return "The current song is the same length as the video."
+        return "Song \(formatTimecode(song)) · fits"
     }
 
     @ViewBuilder private var footer: some View {
         switch stage {
         case .idle:
-            Button("Export video") { Task { await export() } }
-                .buttonStyle(.borderedProminent)
+            Button("Export Video") { Task { await export() } }
+                .buttonStyle(.saudadePrimary)
                 .disabled(videoURL == nil || model.project.currentSnapshot == nil)
                 .accessibilityIdentifier("video-export")
         case .working:
-            HStack { ProgressView(); Text("Mixing the music into the video…") }
+            HStack { ProgressView().controlSize(.small); Text("Mixing…").saudadeFont(.body).foregroundStyle(Color.ink2) }
         case .done(let url):
-            VStack(alignment: .leading, spacing: LFBSpace.sm) {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 Label("Exported \(url.lastPathComponent)", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Color.lfbReady)
+                    .saudadeFont(.body).foregroundStyle(Color.statusReady)
                 #if os(macOS)
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.saudadeSecondary)
                 #else
                 ShareLink("Share…", item: url)
                 #endif
             }
         case .failed(let message):
-            VStack(alignment: .leading, spacing: LFBSpace.sm) {
-                Text("Export failed. \(message)").foregroundStyle(Color.lfbFailure)
-                Button("Try again") { stage = .idle }
+            VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                Text("Export failed. \(message)").saudadeFont(.body).foregroundStyle(Color.statusFailure)
+                Button("Try Again") { stage = .idle }.buttonStyle(.saudadeSecondary)
             }
         }
     }
