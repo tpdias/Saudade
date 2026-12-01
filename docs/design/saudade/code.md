@@ -135,3 +135,59 @@ palette. When a screen is redesigned, replace its `lfb…` colours, `LFBSpace`/`
 approximate: `Color.lfbAccent` (and `lfbAccentWash`, `lfbOnAccent`, `lfbAccentText`) is always
 the Lo-Fi accent, and `Color.lfbPiano` etc. are the stage colours, which are low-contrast on the
 light canvas.
+
+## Shared components (`Views/Components`)
+
+Built for the Library and New Project, and meant to be reused by the iPhone, Radio and Project
+screens. Each is a plain `View` with a small init; the consumer adds context menus, extra
+accessibility actions and navigation.
+
+```swift
+// ProjectCard: sleeve (four lanes on the project's stage), name, liner-note line.
+LazyVGrid(columns: ProjectCard.columns, spacing: ProjectCard.rowSpacing) {   // 180–240 adaptive; 2 on iPhone
+    ForEach(projects) { p in
+        ProjectCard(project: p) { open(p) }
+            .contextMenu { … }                                // Open, Rename…, Duplicate, Export…, Delete
+    }
+}
+ProjectCard(project: p, trashDaysLeft: p.trashDaysLeft) { recover(p) }   // Recently Deleted
+ProjectCard.meta(for: p)          // "LO-FI · 1:15 · 2 DAYS" (uppercased by .cardMeta())
+ProjectSleeve(project: p)         // just the square thumbnail
+
+// MoodCard: a ScenePreset with art, display-face name and "LO-FI · 72 BPM · A MIN".
+MoodCard(mood: preset, isSelected: preset == chosen) { chosen = preset }   // 200 × 184
+MoodCard(mood: preset, layout: .row) { … }                                  // iPhone list, full width × 96
+MoodStrip(selected: chosen) { chosen = $0 }   // the five moods, horizontal, snapping (LibraryView.swift)
+
+// SoundTile and the picker (BackgroundSoundPicker.swift).
+BackgroundSoundPicker(background: $draft.background)     // 8 tiles + level slider
+SoundTile(ambience: .rain, isSelected: sel == .rain) { sel = .rain }
+BackgroundSoundSection(model: model)                     // "Sound" heading + picker, bound to a project
+
+// EmptyState: illustration slot, display-m headline, one sentence, one action (+ an optional quiet one).
+EmptyStateView(title: "No songs yet", message: "…",
+               action: .init("Generate a Song") { … },
+               secondaryAction: .init("Start Radio", glyph: .radio) { … })
+EmptyStateView(title: "An empty take", glyph: .trackPiano, onStage: true)   // stage-ink text on the stage
+// No `illustration:` / `glyph:` draws the record (RecordDisc) until the illustrated set ships.
+
+// Banner and toast (StatusBanner.swift).
+StatusBanner(.caution, "Generator offline. Notes stay editable.", action: .init("Restart") { … })
+StatusBanner(.failure, Text(message), action: .init("Try Again") { … }) { detailView }
+// Kinds: .caution, .failure, .ready (only after a recovery), .working (accent + spinner), .neutral (starting).
+@State private var toast: Toast?
+content.toast($toast)
+toast = Toast("Moved to Recently Deleted", action: .init("Undo") { … })   // 4 s, announced, haptic
+
+// Art.
+SleeveArt(style: .bossa)          // square: band colour + record. Fallback sleeve for moods and songs.
+RecordDisc(style: .lofi)          // the mark itself (also SaudadeMark)
+SaudadeWordmark(style: .displayM) // "Saudade" in Fraunces
+```
+
+`SaudadeAction(title, glyph:, identifier:, perform:)` is the one button type behind EmptyState,
+StatusBanner and Toast. The project banners in `Banner.swift` (`GeneratingBanner`,
+`StartingBanner`, `OfflineBanner`, `GenerationErrorBanner`) are built on `StatusBanner`;
+`GeneratorStatusPill` draws nothing when the generator is ready and only "Starting…" / "Offline"
+otherwise. `StyleArt` (the old painted scenes) stays for Radio's cover until Radio moves to
+`SleeveArt`.

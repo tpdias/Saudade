@@ -55,10 +55,8 @@ struct MoodCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(meta)
-                    .saudadeFont(.meta)
-                    .foregroundStyle(Color.ink3)
+                    .cardMeta()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, SaudadeSpace.s12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -74,8 +72,7 @@ struct MoodCard: View {
                     .saudadeFont(.displayM)
                     .foregroundStyle(Color.ink)
                 Text(meta)
-                    .saudadeFont(.meta)
-                    .foregroundStyle(Color.ink3)
+                    .cardMeta()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -92,11 +89,11 @@ struct MoodCard: View {
             }
     }
 
-    /// "LO-FI · 72 BPM · A MIN".
+    /// "LO-FI · 72 BPM · A MIN" ("BOSSA · …" for Bossa Nova).
     var meta: String { Self.meta(for: mood) }
 
     static func meta(for mood: ScenePreset) -> String {
-        [mood.style.title, L("\(Int(mood.tempo)) BPM"), shortKey(mood.key)].joined(separator: " · ")
+        [mood.style.shortTitle, L("\(Int(mood.tempo)) BPM"), shortKey(mood.key)].joined(separator: " · ")
     }
 
     /// "A minor" → "A min" (shown uppercase by the meta style).

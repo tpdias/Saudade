@@ -47,11 +47,11 @@ struct NewProjectFlow: View {
                     Group {
                         switch step {
                         case .style:
-                            StyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
+                            NewProjectStyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
                                       onMood: choose)
                                 .transition(stepTransition(edge: .leading))
                         case .song:
-                            SongStep(draft: $draft, wide: wide)
+                            NewProjectSongStep(draft: $draft, wide: wide)
                                 .transition(stepTransition(edge: .trailing))
                         }
                     }
@@ -186,7 +186,7 @@ private struct StepDots: View {
 
 // MARK: - Step 1: style
 
-private struct StyleStep: View {
+struct NewProjectStyleStep: View {
     @Binding var draft: ProjectDraft
     let mood: ScenePreset?
     let wide: Bool
@@ -333,7 +333,7 @@ private struct BandChoiceStyle: ButtonStyle {
 
 // MARK: - Step 2: the song's settings
 
-private struct SongStep: View {
+struct NewProjectSongStep: View {
     @Binding var draft: ProjectDraft
     let wide: Bool
 

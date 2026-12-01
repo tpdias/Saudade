@@ -43,8 +43,7 @@ struct ProjectCard: View {
                         .foregroundStyle(Color.ink)
                         .lineLimit(1)
                     Text(meta)
-                        .saudadeFont(.meta)
-                        .foregroundStyle(Color.ink3)
+                        .cardMeta()
                         .lineLimit(1)
                 }
                 .padding(.horizontal, SaudadeSpace.s2)
@@ -66,9 +65,21 @@ struct ProjectCard: View {
         if let days = trashDaysLeft {
             when = L("\(days) days left")
         } else {
-            when = relative.localizedString(for: project.modifiedAt, relativeTo: now)
+            when = age(of: project.modifiedAt, now: now)
         }
-        return [project.style.title, formatTimecode(project.lengthSeconds), when].joined(separator: " · ")
+        return [project.style.shortTitle, formatTimecode(project.lengthSeconds), when].joined(separator: " · ")
+    }
+
+    /// "Today", "1 day", "12 days", then the date ("Mar 4").
+    static func age(of date: Date, now: Date = .now) -> String {
+        let cal = Calendar.current
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ..<1: return L("Today")
+        case 1: return L("1 day")
+        case 2..<30: return L("\(days) days")
+        default: return date.formatted(.dateTime.month(.abbreviated).day())
+        }
     }
 
     private var spokenMeta: String {
@@ -76,13 +87,6 @@ struct ProjectCard: View {
             ?? Self.spokenRelative.localizedString(for: project.modifiedAt, relativeTo: .now)
         return [project.style.title, formatTimecode(project.lengthSeconds), when].joined(separator: ", ")
     }
-
-    private static let relative: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .short
-        f.dateTimeStyle = .named
-        return f
-    }()
 
     private static let spokenRelative: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
@@ -191,5 +195,30 @@ struct ProjectSleeve: View {
         .drawingGroup()       // the thumbnail is drawn once, as one layer
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+extension MusicStyle {
+    /// The compact name for meta lines on cards: "Lo-Fi", "Bossa".
+    var shortTitle: String { self == .lofi ? "Lo-Fi" : "Bossa" }
+}
+
+extension View {
+    /// The `meta` style at the cards' 11 pt (13 on iPhone, scaling with Dynamic Type): mono,
+    /// uppercase, +0.06 em, tabular. For ProjectCard and MoodCard, whose meta lines are tight.
+    func cardMeta() -> some View {
+        modifier(CardMetaModifier())
+    }
+}
+
+private struct CardMetaModifier: ViewModifier {
+    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = SaudadePlatform.current == .phone ? 13 : 11
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: SaudadePlatform.current == .mac ? 11 : size, weight: .medium, design: .monospaced))
+            .monospacedDigit()
+            .tracking(0.66)
+            .textCase(.uppercase)
+            .foregroundStyle(Color.ink3)
     }
 }
