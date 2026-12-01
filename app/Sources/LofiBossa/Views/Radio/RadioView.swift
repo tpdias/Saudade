@@ -7,7 +7,8 @@ import SwiftUI
 /// The unfolded Duo uses `DuoRadioView`, the player and settings on facing pages.
 struct RadioView: View {
     let station: RadioStation
-    @State private var showSettings = false
+    /// `--radio-settings` opens the settings sheet at launch (screenshots, UI tests).
+    @State private var showSettings = CommandLine.arguments.contains("--radio-settings")
 
     /// Below this width the settings move into a sheet.
     static let wideWidth: CGFloat = 820
@@ -188,7 +189,10 @@ struct RadioHeroBand: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var title: String { station.currentSong?.title ?? station.settings.mood.name }
+    /// "Rainy study · 3", never broken at the dot.
+    private var title: String {
+        (station.currentSong?.title ?? station.settings.mood.name).replacingOccurrences(of: " · ", with: "\u{00A0}·\u{00A0}")
+    }
 
     /// KEY · BPM · STYLE, the liner-note line.
     private var meta: String {
@@ -710,6 +714,11 @@ struct RadioMoodRow: View {
     @FocusState private var isFocused: Bool
     @State private var isHovered = false
 
+    /// "A MIN", the compact key of the liner-note line.
+    private var compactKey: String {
+        mood.key.replacingOccurrences(of: "minor", with: "min").replacingOccurrences(of: "major", with: "maj")
+    }
+
     var body: some View {
         let theme = SaudadeStyle(mood.style)
         let shape = RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous)
@@ -723,8 +732,9 @@ struct RadioMoodRow: View {
                 .frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: SaudadeSpace.s2) {
                     Text(LocalizedStringKey(mood.name)).saudadeFont(.displayS).foregroundStyle(Color.ink)
-                    Text("\(mood.style.title) · \(Int(mood.tempo)) BPM · \(mood.key)")
+                    Text("\(mood.style.title) · \(Int(mood.tempo)) BPM · \(compactKey)")
                         .saudadeFont(.meta).foregroundStyle(Color.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 if isSelected {
