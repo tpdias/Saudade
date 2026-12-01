@@ -274,7 +274,7 @@ struct RadioTransport: View {
                 HStack(spacing: SaudadeSpace.s12) {
                     playButton
                     nextButton
-                    statusText.padding(.leading, SaudadeSpace.s8)
+                    statusText.padding(.leading, SaudadeSpace.s8).layoutPriority(1)
                     Spacer(minLength: SaudadeSpace.s12)
                     saveButton
                     offButton
