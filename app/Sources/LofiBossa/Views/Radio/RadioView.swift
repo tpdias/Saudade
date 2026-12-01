@@ -98,9 +98,11 @@ struct RadioPlayerPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             RadioHeroBand(station: station, compact: compact)
+                .fixedSize(horizontal: false, vertical: true)   // the stage, not the band, takes spare height
             RadioLanes(station: station, compact: compact)
                 .frame(maxHeight: .infinity)
             RadioTransport(station: station, compact: compact, isSaved: isSaved, save: save)
+                .fixedSize(horizontal: false, vertical: true)
             if let saved { savedNote(saved) }
         }
         .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: saved?.id)
@@ -316,6 +318,7 @@ struct RadioTransport: View {
             Label(isSaved ? L("Saved") : L("Save"), systemImage: isSaved ? "bookmark.fill" : "bookmark")
         }
         .buttonStyle(RadioStageButtonStyle(showsTitle: true))
+        .fixedSize()
         .disabled(station.currentSong == nil)
         .accessibilityLabel("Save Song")
         .accessibilityHint("Keeps this song in your library, to edit and export")
@@ -328,6 +331,7 @@ struct RadioTransport: View {
                 Label("Turn Off", systemImage: "power")
             }
             .buttonStyle(RadioStageButtonStyle(showsTitle: true))
+            .fixedSize()
             .accessibilityHint("Stops the Radio and frees its memory")
             .accessibilityIdentifier("radio-off")
         }
@@ -342,7 +346,6 @@ struct RadioTransport: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("radio-status")
-                .fixedSize(horizontal: !compact, vertical: false)
             if let error = station.lastError, station.state == .tuningIn || station.state == .fallingBehind {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .saudadeFont(.caption)
@@ -359,10 +362,10 @@ struct RadioTransport: View {
         case .idle:
             if case .offline = session.generator.currentStatus { return session.generator.currentStatus.label }
             return L("Off")
-        case .tuningIn: return L("Writing the first bars")
+        case .tuningIn: return L("Writing…")
         case .playing: return L("Writing ahead · \(ahead) ready")
         case .paused: return L("\(ahead) ready")
-        case .fallingBehind: return L("Writing the next bars")
+        case .fallingBehind: return L("Writing…")
         }
     }
 }
