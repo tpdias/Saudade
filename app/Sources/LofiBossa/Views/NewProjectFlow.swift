@@ -1,23 +1,40 @@
 import SwiftUI
 
 /// Making a new project, in two steps, on every layout:
-/// 1. **Style**: Lo-Fi or Bossa Nova as two illustrated cards, or a scene preset that fills in
-///    everything at once.
-/// 2. **Your song**: name and length, the feel (busyness, note length, groove, dynamics), key and
-///    tempo, the background sound, and the seed.
+/// 1. **Style**: Lo-Fi or Bossa Nova as two style bands, or a mood (MoodCard) that fills in
+///    everything at once and skips to step 2.
+/// 2. **Your song**: name and length, style, feel, key and tempo, sound, and seed. Short labels
+///    only; what each setting does is in its `.help()` and accessibility hint.
 ///
-/// Shown as a sheet from `AdaptiveRootView` (New Project, ⌘N, the + buttons) and inline as the
-/// first-launch screen when the library is empty (`welcome`), where there is nothing to cancel.
-/// The accent follows the chosen style, as it does in the project.
+/// Shown as a sheet from `AdaptiveRootView` (New Project, ⌘N, the + buttons), from the first
+/// launch's moods (`mood`), and inline on the iPhone's first launch (`welcome`), where there is
+/// nothing to cancel. The accent follows the chosen style, as it does in the project.
 struct NewProjectFlow: View {
     var welcome = false
     var onCancel: (() -> Void)? = nil
 
     @Environment(AppSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var draft = ProjectDraft()
     @State private var step = Step.style
+    @State private var mood: ScenePreset?
 
     enum Step { case style, song }
+
+    init(welcome: Bool = false, onCancel: (() -> Void)? = nil) {
+        self.welcome = welcome
+        self.onCancel = onCancel
+    }
+
+    /// Starts on the song step with the mood's settings filled in.
+    init(mood: ScenePreset, onCancel: (() -> Void)? = nil) {
+        self.onCancel = onCancel
+        var draft = ProjectDraft()
+        draft.apply(mood)
+        _draft = State(initialValue: draft)
+        _step = State(initialValue: .song)
+        _mood = State(initialValue: mood)
+    }
 
     private var status: GeneratorStatus { session.generator.currentStatus }
 
@@ -25,33 +42,31 @@ struct NewProjectFlow: View {
         GeometryReader { geo in
             let wide = geo.size.width >= 680
             VStack(spacing: 0) {
-                header(wide: wide)
+                header
                 ScrollView {
                     Group {
                         switch step {
                         case .style:
-                            StyleStep(draft: $draft, welcome: welcome, wide: wide, onRadio: radioAction, next: { go(.song) })
-                                .transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .leading))
-                                    .combined(with: .opacity))
+                            StyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
+                                      onMood: choose)
+                                .transition(stepTransition(edge: .leading))
                         case .song:
                             SongStep(draft: $draft, wide: wide)
-                                .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing))
-                                    .combined(with: .opacity))
+                                .transition(stepTransition(edge: .trailing))
                         }
                     }
-                    .padding(.horizontal, wide ? LFBSpace.xl : LFBSpace.lg)
-                    .padding(.bottom, LFBSpace.xl)
-                    .frame(maxWidth: 920)
+                    .padding(.horizontal, SaudadeSpace.contentInset)
+                    .padding(.vertical, SaudadeSpace.s20)
+                    .frame(maxWidth: 920, alignment: .leading)
                     .frame(maxWidth: .infinity)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                Divider()
-                footer(wide: wide)
+                footer
             }
         }
-        .background(Color.lfbWindow)
-        .environment(\.lfbTheme, LFBTheme(draft.style))
-        .tint(LFBTheme(draft.style).accent)
+        .background(Color.canvas)
+        .saudadeStyle(draft.style)
+        .animation(SaudadeMotion.animation(SaudadeMotion.themeAnimation, reduceMotion: reduceMotion), value: draft.style)
         #if os(macOS)
         // A sheet takes its minimum size (the GeometryReader has no ideal one): wide enough for
         // the two-column layout.
@@ -65,73 +80,84 @@ struct NewProjectFlow: View {
         return { session.openRadio() }
     }
 
+    private func stepTransition(edge: Edge) -> AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: edge), removal: .move(edge: edge)).combined(with: .opacity)
+    }
+
     private func go(_ next: Step) {
-        withAnimation(.snappy(duration: 0.3)) { step = next }
+        withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) { step = next }
+    }
+
+    private func choose(_ preset: ScenePreset) {
+        draft.apply(preset)
+        mood = preset
+        go(.song)
     }
 
     // MARK: Header and footer
 
-    private func header(wide: Bool) -> some View {
-        HStack(spacing: LFBSpace.md) {
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s12) {
             if welcome && step == .style {
-                SaudadeMark(size: 28)
-                SaudadeWordmark(size: 20)
+                SaudadeMark(size: 28).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 6 }
+                SaudadeWordmark(style: .displayM)
             } else {
-                Text(step == .style ? "New Project" : "Your song")
-                    .font(.lfbTitle)
+                Text(step == .style ? "New Project" : "Your Song")
+                    .saudadeFont(.displayM)
+                    .foregroundStyle(Color.ink)
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer()
             StepDots(current: step == .style ? 0 : 1)
             if let onCancel {
                 Button("Cancel", action: onCancel)
-                    .buttonStyle(.plain).font(.lfbBodyMedium).foregroundStyle(Color.lfbTextSecondary)
+                    .buttonStyle(.saudadePlain)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("new-project-cancel")
             }
         }
-        .padding(.horizontal, wide ? LFBSpace.xl : LFBSpace.lg)
-        .padding(.vertical, LFBSpace.md)
+        .padding(.horizontal, SaudadeSpace.contentInset)
+        .padding(.top, SaudadeSpace.s20)
+        .padding(.bottom, SaudadeSpace.s8)
     }
 
-    private func footer(wide: Bool) -> some View {
-        HStack(spacing: LFBSpace.sm) {
+    private var footer: some View {
+        HStack(spacing: SaudadeSpace.s12) {
             if step == .song {
                 Button { go(.style) } label: { Label("Back", systemImage: "chevron.left") }
-                    .buttonStyle(LFBChipStyle(capsule: true))
+                    .buttonStyle(.saudadeSecondary)
                     .accessibilityIdentifier("new-project-back")
             }
-            if wide || step == .style {
-                GeneratorStatusPill(status: status)
-                    .frame(maxWidth: .infinity)
-            } else {
-                Spacer(minLength: 0)
-            }
+            Spacer(minLength: 0)
+            GeneratorStatusPill(status: status)
             switch step {
             case .style:
-                Button { go(.song) } label: { Label("Next", systemImage: "chevron.right").labelStyle(TrailingIconLabelStyle()) }
-                    .buttonStyle(LFBPrimaryButtonStyle(capsule: true))
+                Button("Next") { go(.song) }
+                    .buttonStyle(.saudadePrimary)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("new-project-next")
             case .song:
                 Button("Create Empty") { session.createProject(from: draft, generate: false) }
-                    .buttonStyle(LFBChipStyle(capsule: true))
+                    .buttonStyle(.saudadeSecondary)
+                    .help("Makes the project without writing any music yet")
                     .accessibilityHint("Makes the project without writing any music yet")
                     .accessibilityIdentifier("new-project-create")
                 Button { session.createProject(from: draft, generate: true) } label: {
                     Label("Generate", systemImage: "sparkles")
                 }
-                .buttonStyle(LFBPrimaryButtonStyle(capsule: true))
+                .buttonStyle(.saudadePrimary)
                 .disabled(!isReady)
                 .keyboardShortcut(.defaultAction)
+                .help("Makes the project and writes its first take")
                 .accessibilityHint("Makes the project and writes its first take")
                 .accessibilityInputLabels(["Generate", "Make music"])
                 .accessibilityIdentifier("new-project-generate")
             }
         }
-        .padding(.horizontal, wide ? LFBSpace.xl : LFBSpace.lg)
-        .padding(.vertical, LFBSpace.md)
-        .background(Color.lfbSurface.ignoresSafeArea(edges: .bottom))
+        .padding(.horizontal, SaudadeSpace.contentInset)
+        .padding(.vertical, SaudadeSpace.s12)
+        .background(Color.surface.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
     }
 
     private var isReady: Bool {
@@ -140,23 +166,19 @@ struct NewProjectFlow: View {
     }
 }
 
-private struct TrailingIconLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) { configuration.title; configuration.icon }
-    }
-}
-
 private struct StepDots: View {
     let current: Int
-    @Environment(\.lfbTheme) private var theme
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: SaudadeSpace.s4) {
             ForEach(0..<2) { i in
-                Capsule().fill(i == current ? theme.accent : Color.lfbControlHairline)
+                Capsule().fill(i == current ? style.accent : Color.controlStroke)
                     .frame(width: i == current ? 18 : 7, height: 7)
             }
         }
-        .animation(.snappy, value: current)
+        .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: current)
         .accessibilityElement()
         .accessibilityLabel(L("Step \(current + 1) of 2"))
     }
@@ -166,83 +188,63 @@ private struct StepDots: View {
 
 private struct StyleStep: View {
     @Binding var draft: ProjectDraft
-    let welcome: Bool
+    let mood: ScenePreset?
     let wide: Bool
-    /// First launch only: "Or just listen" opens the Radio instead of making a project.
+    /// iPhone first launch only: opens the Radio instead of making a project.
     var onRadio: (() -> Void)? = nil
     let next: () -> Void
+    let onMood: (ScenePreset) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.xl) {
-            VStack(alignment: .leading, spacing: LFBSpace.xs) {
-                Text(welcome ? "Make your first track" : "What are we making?")
-                    .font(.system(size: wide ? 30 : 26, weight: .bold, design: .rounded))
-                    .accessibilityAddTraits(.isHeader)
-                Text("Pick a style. The model writes piano, guitar, bass and drums in it, and you can mix, rework and export the song.")
-                    .font(.lfbBody).foregroundStyle(Color.lfbTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.top, LFBSpace.sm)
-
-            let layout = wide ? AnyLayout(HStackLayout(spacing: LFBSpace.lg)) : AnyLayout(VStackLayout(spacing: LFBSpace.md))
+        VStack(alignment: .leading, spacing: SaudadeSpace.s28) {
+            let layout = wide ? AnyLayout(HStackLayout(spacing: SaudadeSpace.s20))
+                              : AnyLayout(VStackLayout(spacing: SaudadeSpace.s16))
             layout {
                 ForEach(MusicStyle.allCases) { style in
-                    StyleCard(style: style, isSelected: draft.style == style, tall: wide) {
-                        withAnimation(.snappy) { draft.style = style }
+                    StyleBandChoice(style: style, isSelected: draft.style == style, wide: wide) {
+                        draft.style = style
                     }
                     .simultaneousGesture(TapGesture(count: 2).onEnded { draft.style = style; next() })
                 }
             }
 
-            VStack(alignment: .leading, spacing: LFBSpace.sm) {
-                Text("Or start from a scene").font(.lfbHeadline)
-                Text("A mood in one tap: style, tempo, key, feel and background sound, all set for you.")
-                    .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: LFBSpace.sm) {
-                        ForEach(ScenePreset.all) { preset in
-                            SceneCard(preset: preset) {
-                                draft.apply(preset)
-                                next()
-                            }
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
+            VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                Text("Start from a mood")
+                    .saudadeFont(.headline)
+                    .foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .help("A mood fills in the style, tempo, key, feel and sound.")
+                MoodStrip(selected: mood, onSelect: onMood)
+                    .padding(.horizontal, -SaudadeSpace.contentInset)
             }
 
             if let onRadio {
                 Button(action: onRadio) {
-                    HStack(spacing: LFBSpace.md) {
-                        Image(saudade: .radio)
-                            .font(.system(size: 20))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Or just listen: Radio").font(.lfbHeadline)
-                            Text("Endless lo-fi and bossa, written live as you listen.")
-                                .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").foregroundStyle(Color.lfbTextTertiary)
-                    }
-                    .padding(LFBSpace.md)
-                    .background(Color.lfbSurface, in: RoundedRectangle(cornerRadius: LFBRadius.card))
-                    .overlay(RoundedRectangle(cornerRadius: LFBRadius.card).strokeBorder(Color.lfbControlHairline))
-                    .contentShape(RoundedRectangle(cornerRadius: LFBRadius.card))
+                    Label { Text("Start Radio") } icon: { Image(saudade: .radio) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.saudadeSecondary)
+                .help("Endless lo-fi and bossa, written as you listen")
                 .accessibilityIdentifier("first-launch-radio")
             }
         }
     }
 }
 
-private struct StyleCard: View {
+/// One style as a band of its colour (components/StyleBand, small): the record as its sleeve,
+/// the style's liner-note line and its name in the display face. Selected gets the accent ring
+/// and a check.
+private struct StyleBandChoice: View {
     let style: MusicStyle
     let isSelected: Bool
-    let tall: Bool
+    let wide: Bool
     let action: () -> Void
 
-    private var theme: LFBTheme { LFBTheme(style) }
+    private var theme: SaudadeStyle { SaudadeStyle(style) }
+
+    /// Shown on the band in `meta` caps.
+    private var meta: String {
+        style == .lofi ? L("Night · Swung · Dusty keys") : L("Day · Syncopated · Nylon guitar")
+    }
 
     private var blurb: String {
         style == .lofi
@@ -250,165 +252,82 @@ private struct StyleCard: View {
             : L("Nylon guitar, grand piano, upright bass and light percussion, with an open, airy room.")
     }
 
-    private var tags: [String] {
-        style == .lofi ? [L("Slow and hazy"), L("Swung beats"), L("Jazzy chords")]
-                       : [L("Sunny"), L("Syncopated"), L("Brazilian swing")]
-    }
-
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                StyleArt(style: style)
-                    .frame(height: tall ? 170 : 120)
-                    .overlay(alignment: .topTrailing) {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.7))
-                            .shadow(color: .black.opacity(0.3), radius: 3)
-                            .padding(LFBSpace.md)
-                    }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(style.title).font(.system(size: 20, weight: .bold, design: .rounded))
-                    Text(blurb).font(.lfbBody).foregroundStyle(Color.lfbTextSecondary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
-                        ForEach(tags, id: \.self) { tag in
-                            Text(tag).font(.lfbCaption)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(theme.wash, in: Capsule())
-                                .foregroundStyle(theme.accent)
-                        }
-                    }
-                    .padding(.top, 2)
+            HStack(alignment: .bottom, spacing: SaudadeSpace.s16) {
+                SleeveArt(style: theme, discScale: 0.78)
+                    .frame(width: wide ? 112 : 80, height: wide ? 112 : 80)
+                    .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
+                    .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+                VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                    Spacer(minLength: 0)
+                    Text(meta)
+                        .saudadeFont(.meta)
+                        .foregroundStyle(theme.bandInk2)
+                        .lineLimit(2)
+                    Text(style.title)
+                        .saudadeFont(wide ? .displayXL : .displayL)
+                        .foregroundStyle(theme.bandInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .padding(LFBSpace.lg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Color.lfbSurface)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(isSelected ? theme.accent : Color.lfbControlHairline, lineWidth: isSelected ? 3 : 1))
-            .shadow(color: .black.opacity(isSelected ? 0.14 : 0.06), radius: isSelected ? 12 : 4, y: isSelected ? 6 : 2)
-            .scaleEffect(isSelected ? 1 : 0.985)
-            .contentShape(RoundedRectangle(cornerRadius: 18))
+            .padding(SaudadeSpace.s20)
+            .frame(maxWidth: .infinity, minHeight: wide ? 152 : 120, alignment: .leading)
+            .background(theme.band)
+            .overlay(alignment: .topTrailing) {
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(theme.onBandAction)
+                        .frame(width: 24, height: 24)
+                        .background(theme.bandAction, in: Circle())
+                        .padding(SaudadeSpace.s12)
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+        .buttonStyle(BandChoiceStyle(isSelected: isSelected, accent: theme.accent))
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(style.title)
         .accessibilityHint(blurb)
+        .help(blurb)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("style-\(style.rawValue)")
     }
 }
 
-/// A small painting for each style: a dusk window for Lo-Fi, a sunny shore for Bossa Nova,
-/// with the four tracks' colors as bars along the bottom.
-/// A small illustrated scene for a style (dusk and rain for lo-fi, sun and sea for bossa) with the
-/// four tracks as note bars. Also the Radio's cover and its lock-screen artwork.
-struct StyleArt: View {
-    let style: MusicStyle
-    /// The four track bars in the corner (off where a title sits over the art, as on the Radio).
-    var showsTracks = true
+/// The selection ring sits outside the band, on the canvas, so it reads on both band colours.
+private struct BandChoiceStyle: ButtonStyle {
+    let isSelected: Bool
+    let accent: Color
 
-    var body: some View {
-        Canvas { ctx, size in
-            let w = size.width, h = size.height
-            let rect = CGRect(origin: .zero, size: size)
-            switch style {
-            case .lofi:
-                ctx.fill(Path(rect), with: .linearGradient(
-                    Gradient(colors: [Color(hex: "#241640"), Color(hex: "#5B3A9E"), Color(hex: "#E08A5A")]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
-                // stars
-                for i in 0..<14 {
-                    let x = CGFloat((i * 73) % 100) / 100 * w
-                    let y = CGFloat((i * 37) % 45) / 100 * h
-                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 2, height: 2)), with: .color(.white.opacity(0.7)))
-                }
-                // a low, striped sun
-                let r = min(w, h) * 0.34
-                let sun = CGRect(x: w * 0.62 - r, y: h * 0.78 - r, width: 2 * r, height: 2 * r)
-                var stripes = ctx
-                stripes.clip(to: Path(ellipseIn: sun))
-                stripes.fill(Path(sun), with: .linearGradient(
-                    Gradient(colors: [Color(hex: "#FFD27A"), Color(hex: "#F0784A")]),
-                    startPoint: CGPoint(x: 0, y: sun.minY), endPoint: CGPoint(x: 0, y: sun.maxY)))
-                for k in 0..<5 {
-                    let y = sun.midY + CGFloat(k) * r * 0.2
-                    stripes.fill(Path(CGRect(x: sun.minX, y: y, width: sun.width, height: r * 0.06 + CGFloat(k) * 1.5)),
-                                 with: .color(Color(hex: "#5B3A9E").opacity(0.85)))
-                }
-                // rain on the window
-                for i in 0..<18 {
-                    let x = CGFloat((i * 53) % 100) / 100 * w
-                    let y = CGFloat((i * 29) % 70) / 100 * h
-                    var p = Path(); p.move(to: CGPoint(x: x, y: y)); p.addLine(to: CGPoint(x: x - 3, y: y + 10))
-                    ctx.stroke(p, with: .color(.white.opacity(0.25)), lineWidth: 1)
-                }
-            case .bossa:
-                ctx.fill(Path(rect), with: .linearGradient(
-                    Gradient(colors: [Color(hex: "#7FD3CC"), Color(hex: "#F6E3B4")]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 0.7)))
-                let r = min(w, h) * 0.2
-                ctx.fill(Path(ellipseIn: CGRect(x: w * 0.25 - r, y: h * 0.2, width: 2 * r, height: 2 * r)),
-                         with: .color(Color(hex: "#FFC94D")))
-                // the sea, in three waves
-                for k in 0..<3 {
-                    let top = h * (0.55 + CGFloat(k) * 0.1)
-                    var p = Path()
-                    p.move(to: CGPoint(x: 0, y: top))
-                    stride(from: 0, through: w, by: 4).forEach { x in
-                        p.addLine(to: CGPoint(x: x, y: top + sin(x / w * .pi * 4 + CGFloat(k)) * 4))
-                    }
-                    p.addLine(to: CGPoint(x: w, y: h)); p.addLine(to: CGPoint(x: 0, y: h)); p.closeSubpath()
-                    ctx.fill(p, with: .color([Color(hex: "#2FA39B"), Color(hex: "#0B7A78"), Color(hex: "#085F5D")][k]))
-                }
-            }
-            // the four tracks, as note bars
-            guard showsTracks else { return }
-            let bars: [(TrackID, CGFloat)] = [(.piano, 0.5), (.guitar, 0.75), (.bass, 0.35), (.drums, 0.6)]
-            let barW: CGFloat = 8, gap: CGFloat = 5
-            for (i, (id, height)) in bars.enumerated() {
-                let bh = h * 0.28 * height
-                let x = LFBSpace.lg + CGFloat(i) * (barW + gap)
-                ctx.fill(Path(roundedRect: CGRect(x: x, y: h - LFBSpace.md - bh, width: barW, height: bh), cornerRadius: 3),
-                         with: .color(id.color))
-            }
-        }
-        .accessibilityHidden(true)
+    func makeBody(configuration: Configuration) -> some View {
+        BandBody(configuration: configuration, isSelected: isSelected, accent: accent)
     }
-}
 
-private struct SceneCard: View {
-    let preset: ScenePreset
-    let action: () -> Void
+    private struct BandBody: View {
+        let configuration: Configuration
+        let isSelected: Bool
+        let accent: Color
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Glyph(preset.glyph, accent: LFBTheme(preset.style).accent)
-                        .frame(width: 20)
-                    Text(LocalizedStringKey(preset.name)).font(.lfbHeadline)
+        var body: some View {
+            let ring = RoundedRectangle(cornerRadius: SaudadeRadius.card + 3, style: .continuous)
+            configuration.label
+                .padding(3)
+                .overlay {
+                    if isSelected { ring.strokeBorder(accent, lineWidth: SaudadeStroke.playhead) }
                 }
-                Text(LocalizedStringKey(preset.blurb)).font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Text("\(preset.style.title) · \(Int(preset.tempo)) BPM")
-                    .font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-            }
-            .padding(LFBSpace.md)
-            .frame(width: 190, height: 112, alignment: .topLeading)
-            .background(Color.lfbSurface, in: RoundedRectangle(cornerRadius: LFBRadius.card))
-            .overlay(RoundedRectangle(cornerRadius: LFBRadius.card).strokeBorder(Color.lfbControlHairline))
-            .contentShape(RoundedRectangle(cornerRadius: LFBRadius.card))
+                .contentShape(ring)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+                .saudadeFocusRing(isFocused, cornerRadius: SaudadeRadius.card + 3)
+                .focusEffectDisabled()
+                .animation(SaudadeMotion.press, value: configuration.isPressed)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Fills in every setting for this mood")
-        .accessibilityIdentifier("scene-\(preset.id)")
     }
 }
 
@@ -419,171 +338,220 @@ private struct SongStep: View {
     let wide: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.lg) {
-            HStack(spacing: LFBSpace.sm) {
-                StyleBadge(style: draft.style)
-                Text("Everything here can be changed later in the project.")
-                    .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
+        if wide {
+            HStack(alignment: .top, spacing: SaudadeSpace.s48) {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s24) { song; keyAndTempo; seed }
+                VStack(alignment: .leading, spacing: SaudadeSpace.s24) { feel; sound }
             }
-            .padding(.top, LFBSpace.sm)
-            if wide {
-                HStack(alignment: .top, spacing: LFBSpace.lg) {
-                    VStack(spacing: LFBSpace.lg) { song; keyAndTempo; seed }
-                    VStack(spacing: LFBSpace.lg) { feel; background }
-                }
-            } else {
-                VStack(spacing: LFBSpace.lg) { song; feel; keyAndTempo; background; seed }
-            }
+        } else {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s24) { song; feel; keyAndTempo; sound; seed }
         }
     }
 
     private var song: some View {
-        SetupCard(title: "Song", symbol: "music.note") {
-            TextField("Untitled", text: $draft.name, prompt: Text("Name (optional)"))
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Name")
-                .accessibilityIdentifier("new-project-name")
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text("Length").font(.lfbBodyMedium)
-                    Spacer()
-                    Text(formatTimecode(draft.length)).font(.lfbBodyMedium).monospacedDigit()
-                }
+        SettingsGroup("Song") {
+            SettingRow("Name") {
+                TextField("Name", text: $draft.name, prompt: Text("Untitled"))
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Name")
+                    .accessibilityIdentifier("new-project-name")
+            }
+            .help("Leave it empty for a numbered name")
+            SettingRow("Length") {
                 Slider(value: $draft.length, in: ProjectDraft.lengthRange, step: 15)
                     .accessibilityLabel("Length").accessibilityValue(formatTimecode(draft.length))
+                    .accessibilityHint("Shorter songs are written faster")
                     .accessibilityIdentifier("new-project-length")
-                Text("Shorter songs are written faster.").font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
+                Readout(formatTimecode(draft.length))
+            }
+            .help("Shorter songs are written faster")
+            SettingRow("Style") {
+                Picker("Style", selection: $draft.style) {
+                    ForEach(MusicStyle.allCases) { style in
+                        Label {
+                            Text(style.title)
+                        } icon: {
+                            Image(systemName: "circle.fill")
+                                .foregroundStyle(SaudadeStyle(style).accent)
+                        }
+                        .tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityIdentifier("new-project-style")
             }
         }
     }
 
     private var feel: some View {
-        SetupCard(title: "Feel", symbol: "slider.horizontal.3") {
-            SetupSlider(title: "Busyness", low: "Sparse", high: "Busy", id: "busyness", value: $draft.busyness)
-            SetupSlider(title: "Note length", low: "Short", high: "Long", id: "noteLength", value: $draft.noteLength)
-            SetupSlider(title: "Groove", low: "Loose", high: "Tight", id: "groove", value: $draft.groove)
-            SetupSlider(title: "Dynamics", low: "Flat", high: "Expressive", id: "dynamics", value: $draft.dynamics)
+        SettingsGroup("Feel") {
+            FeelRow(title: "Busyness", low: "Sparse", high: "Busy", id: "busyness", value: $draft.busyness)
+            FeelRow(title: "Note Length", low: "Short", high: "Long", id: "noteLength", value: $draft.noteLength)
+            FeelRow(title: "Groove", low: "Loose", high: "Tight", id: "groove", value: $draft.groove)
+            FeelRow(title: "Dynamics", low: "Flat", high: "Expressive", id: "dynamics", value: $draft.dynamics)
         }
     }
 
     private var keyAndTempo: some View {
-        SetupCard(title: "Key and tempo", symbol: "metronome") {
-            HStack {
-                Text("Key").font(.lfbBodyMedium)
-                Spacer()
+        SettingsGroup("Key and Tempo") {
+            SettingRow("Key") {
                 Picker("Key", selection: $draft.key) {
                     Text("Auto").tag(String?.none)
                     Divider()
                     ForEach(MusicKey.names, id: \.self) { Text(MusicKey.display($0)).tag(Optional($0)) }
                 }
                 .pickerStyle(.menu).labelsHidden().fixedSize()
+                .accessibilityLabel("Key")
                 .accessibilityIdentifier("new-project-key")
+                Spacer(minLength: 0)
+                if draft.key != nil {
+                    Toggle("In Key Only", isOn: $draft.strictKey)
+                        .checkboxToggleStyle()
+                        .saudadeFont(.label)
+                        .help("Only notes in the key")
+                        .accessibilityHint("Only notes in the key")
+                }
             }
-            if draft.key != nil {
-                Toggle("Only notes in the key", isOn: $draft.strictKey)
-                    .checkboxToggleStyle().font(.lfbBody)
-            } else {
-                Text("Auto: the model picks one, and it's detected from what it writes.")
-                    .font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Divider()
-            HStack {
-                Text("Tempo").font(.lfbBodyMedium)
-                Spacer()
+            .help("Auto lets the model pick a key and detects it from what it writes")
+            SettingRow("Tempo") {
                 Toggle("Auto", isOn: Binding(get: { draft.tempo == nil }, set: { draft.tempo = $0 ? nil : 84 }))
-                    .checkboxToggleStyle().font(.lfbCaption)
+                    .checkboxToggleStyle()
+                    .saudadeFont(.label)
+                    .fixedSize()
+                    .help("Auto detects the tempo from the song")
                     .accessibilityIdentifier("new-project-tempo-auto")
-            }
-            if let bpm = draft.tempo {
-                HStack(spacing: LFBSpace.sm) {
+                if let bpm = draft.tempo {
                     Slider(value: Binding(get: { bpm }, set: { draft.tempo = $0.rounded() }), in: Project.tempoRange, step: 1)
                         .accessibilityLabel("Tempo").accessibilityValue("\(Int(bpm)) beats per minute")
-                    Text("\(Int(bpm)) BPM").font(.lfbBodyMedium).monospacedDigit().frame(minWidth: 64, alignment: .trailing)
+                    Readout(L("\(Int(bpm)) BPM"), minWidth: 64)
+                } else {
+                    Spacer(minLength: 0)
                 }
-            } else {
-                Text("Detected from the song").font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
             }
         }
     }
 
-    private var background: some View {
-        SetupCard(title: "Background", symbol: "cloud.rain") {
-            Text("A bed of sound under the music while it plays.")
-                .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
+    private var sound: some View {
+        SettingsGroup("Sound", help: "A bed of sound under the music while it plays") {
             BackgroundSoundPicker(background: $draft.background)
         }
     }
 
     private var seed: some View {
-        SetupCard(title: "Seed", symbol: "dice") {
+        SettingsGroup("Seed", help: "The same seed and settings write the same song, so a take can be made again") {
             Picker("Seed", selection: Binding(
                 get: { draft.seed == nil },
                 set: { draft.seed = $0 ? nil : (draft.seed ?? UInt32.random(in: 1...999_999)) })) {
-                Text("New each time").tag(true)
+                Text("New Each Time").tag(true)
                 Text("Fixed").tag(false)
             }
             .pickerStyle(.segmented).labelsHidden()
+            .fixedSize()
+            .help("New Each Time rolls a seed on every Generate. Each take shows its seed.")
             .accessibilityIdentifier("new-project-seed-mode")
             if let seed = draft.seed {
-                HStack(spacing: LFBSpace.sm) {
+                HStack(spacing: SaudadeSpace.s8) {
                     TextField("Seed", value: Binding(get: { seed }, set: { draft.seed = $0 }),
                               format: .number.grouping(.never))
-                        .textFieldStyle(.roundedBorder).monospacedDigit()
+                        .textFieldStyle(.roundedBorder)
+                        .font(.saudade(.readout))
+                        .frame(maxWidth: 160)
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
                         .accessibilityIdentifier("new-project-seed")
-                    Button { draft.seed = UInt32.random(in: 1...999_999) } label: { Image(systemName: "dice") }
-                        .buttonStyle(LFBChipStyle(capsule: true))
-                        .accessibilityLabel("Roll a new seed")
+                    Button { draft.seed = UInt32.random(in: 1...999_999) } label: {
+                        Label("Roll", systemImage: "dice")
+                    }
+                    .buttonStyle(.saudadeSecondary)
+                    .help("Roll a new seed")
+                    .accessibilityLabel("Roll a new seed")
                 }
-                Text("The same seed and settings write the same song, so a take can be made again.")
-                    .font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("Every Generate rolls a new seed. Each take shows its seed, so a favorite can be pinned later.")
-                    .font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 }
 
-private struct StyleBadge: View {
-    let style: MusicStyle
-    var body: some View {
-        let theme = LFBTheme(style)
-        Label(style.title, systemImage: style == .lofi ? "moon.stars" : "sun.max")
-            .font(.lfbBodyMedium)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(theme.wash, in: Capsule())
-            .foregroundStyle(theme.accent)
-    }
-}
-
-private struct SetupCard<Content: View>: View {
+/// A group of settings: a `headline` heading over its rows, a hairline above. No card.
+private struct SettingsGroup<Content: View>: View {
     let title: LocalizedStringKey
-    let symbol: String
+    var help: LocalizedStringKey?
     @ViewBuilder var content: Content
-    @Environment(\.lfbTheme) private var theme
+
+    init(_ title: LocalizedStringKey, help: LocalizedStringKey? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.help = help
+        self.content = content()
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.md) {
-            Label { Text(title).font(.lfbHeadline) } icon: {
-                Image(systemName: symbol).foregroundStyle(theme.accent)
-            }
-            .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+            Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
+            Text(title)
+                .saudadeFont(.headline)
+                .foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+                .modifier(OptionalHelp(text: help))
             content
         }
-        .padding(LFBSpace.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.lfbSurface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.lfbHairline))
     }
 }
 
-private struct SetupSlider: View {
+private struct OptionalHelp: ViewModifier {
+    let text: LocalizedStringKey?
+    func body(content: Content) -> some View {
+        if let text { content.help(text).accessibilityHint(text) } else { content }
+    }
+}
+
+/// Label on the left (`label`, `ink-2`), controls on the right.
+private struct SettingRow<Content: View>: View {
+    let title: LocalizedStringKey
+    @ViewBuilder var content: Content
+
+    init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SaudadeSpace.s12) {
+                label.frame(width: 92, alignment: .leading)
+                content
+            }
+            VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                label
+                HStack(spacing: SaudadeSpace.s12) { content }
+            }
+        }
+    }
+
+    private var label: some View {
+        Text(title).saudadeFont(.label).foregroundStyle(Color.ink2)
+    }
+}
+
+/// A number on the right, in mono, tabular.
+private struct Readout: View {
+    let text: String
+    var minWidth: CGFloat = 40
+    init(_ text: String, minWidth: CGFloat = 40) {
+        self.text = text
+        self.minWidth = minWidth
+    }
+    var body: some View {
+        Text(verbatim: text)
+            .saudadeFont(.readout)
+            .foregroundStyle(Color.ink)
+            .frame(minWidth: minWidth, alignment: .trailing)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct FeelRow: View {
     let title: LocalizedStringKey
     let low: LocalizedStringKey
     let high: LocalizedStringKey
@@ -591,16 +559,13 @@ private struct SetupSlider: View {
     @Binding var value: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.lfbBodyMedium)
-            HStack(spacing: LFBSpace.sm) {
-                Text(low).font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                Slider(value: $value, in: 0...1)
-                    .accessibilityLabel(title)
-                    .accessibilityValue("\(Int(value * 100)) percent, \(low) to \(high)")
-                    .accessibilityIdentifier("new-project-\(id)")
-                Text(high).font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-            }
+        SettingRow(title) {
+            Slider(value: $value, in: 0...1)
+                .accessibilityLabel(title)
+                .accessibilityValue(Text("\(Int((value * 100).rounded())) percent, \(Text(low)) to \(Text(high))"))
+                .accessibilityIdentifier("new-project-\(id)")
+            Readout("\(Int((value * 100).rounded()))")
         }
+        .help(Text("\(Text(low)) to \(Text(high))"))
     }
 }

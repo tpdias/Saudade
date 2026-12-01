@@ -205,28 +205,28 @@ struct ShortcutsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Keyboard Shortcuts").font(.lfbTitle)
+                Text("Keyboard Shortcuts").saudadeFont(.displayM).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
-            .padding(LFBSpace.lg)
+            .padding(SaudadeSpace.s20)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: LFBSpace.lg) {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
                     ForEach(KeyboardShortcuts.groups) { group in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(group.title).font(.lfbHeadline)
+                            Text(group.title).saudadeFont(.headline).accessibilityAddTraits(.isHeader)
                             ForEach(group.items) { item in
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text(item.keys).font(.system(.body, design: .monospaced))
+                                    Text(item.keys).saudadeFont(.readout).foregroundStyle(Color.ink)
                                         .frame(width: 170, alignment: .leading)
-                                    Text(item.what).foregroundStyle(Color.lfbTextSecondary)
+                                    Text(item.what).saudadeFont(.body).foregroundStyle(Color.ink2)
                                 }
                             }
                         }
                     }
                 }
-                .padding(LFBSpace.lg)
+                .padding(SaudadeSpace.s20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

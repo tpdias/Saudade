@@ -8,8 +8,8 @@ enum SidebarSelection: Hashable {
     case project(Project.ID)
 }
 
-/// Sidebar: All Projects (with count), Recently Deleted, a "Recent" list of six, and
-/// New Project pinned to the bottom.
+/// The system sidebar: All Projects (with its count), Radio (with its glyph, moving while it
+/// plays), Recently Deleted, then the six most recent songs. New Project sits at the bottom.
 struct SidebarView: View {
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
@@ -21,11 +21,13 @@ struct SidebarView: View {
                 Label("All Projects", systemImage: "square.grid.2x2")
                     .badge(store.active.count)
                     .tag(SidebarSelection.allProjects)
-                Label("Recently Deleted", systemImage: "trash")
-                    .badge(store.trashed.isEmpty ? 0 : store.trashed.count)
-                    .tag(SidebarSelection.recentlyDeleted)
+                    .accessibilityIdentifier("sidebar-library")
                 RadioSidebarLabel()
                     .tag(SidebarSelection.radio)
+                Label("Recently Deleted", systemImage: "trash")
+                    .badge(store.trashed.count)
+                    .tag(SidebarSelection.recentlyDeleted)
+                    .accessibilityIdentifier("sidebar-trash")
             }
             if !store.recent.isEmpty {
                 Section("Recent") {
@@ -33,23 +35,27 @@ struct SidebarView: View {
                         Label(project.name, systemImage: "music.note")
                             .lineLimit(1)
                             .tag(SidebarSelection.project(project.id))
+                            .help(ProjectCard.meta(for: project))
                     }
                 }
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
                 session.newProject()
             } label: {
-                Label("New Project", systemImage: "plus").frame(maxWidth: .infinity)
+                Label("New Project", systemImage: "plus")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(LFBPrimaryButtonStyle())
-            .controlSize(.regular)
-            .padding(LFBSpace.sm)
+            .buttonStyle(.saudadePlain)
+            .padding(.horizontal, SaudadeSpace.s8)
+            .padding(.vertical, SaudadeSpace.s8)
+            .accessibilityIdentifier("sidebar-new-project")
         }
-        .navigationSplitViewColumnWidth(min: 190, ideal: LFBSize.sidebarWidth, max: 280)
+        .navigationSplitViewColumnWidth(min: 190, ideal: SaudadeSize.sidebar, max: 280)
     }
+
     /// iOS lists only take an optional selection; the Mac keeps its non-optional one.
     #if os(macOS)
     private var listSelection: Binding<SidebarSelection> { $selection }
@@ -60,11 +66,13 @@ struct SidebarView: View {
     #endif
 }
 
-/// Project library grid, and the same component filtered to Recently Deleted.
+/// The Library (Mac and iPad): a `display-l` title, then the ProjectCards in an adaptive grid,
+/// with search and sort in the toolbar. The same view lists Recently Deleted.
 struct LibraryGridView: View {
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
     let isTrash: Bool
+    /// Unused: the generator's state is quiet in the Library. Kept for the existing call sites.
     var status: GeneratorStatus = .starting
     var onOpen: (Project) -> Void
 
@@ -73,10 +81,12 @@ struct LibraryGridView: View {
         var id: String { rawValue }
     }
 
-    @State private var sort: Sort = .lastEdited
+    @AppStorage("library.sort") private var sort: Sort = .lastEdited
     @State private var query = ""
-    @State private var renamingID: Project.ID?
+    @State private var renaming: Project?
+    @State private var draftName = ""
     @State private var pendingPermanentDelete: Project?
+    @State private var toast: Toast?
 
     private var projects: [Project] {
         let base = isTrash ? store.trashed : store.active
@@ -88,160 +98,284 @@ struct LibraryGridView: View {
         }
     }
 
+    private var title: LocalizedStringKey { isTrash ? "Recently Deleted" : "All Projects" }
+
     var body: some View {
         Group {
             if !isTrash && store.active.isEmpty {
-                FirstLaunchView(status: status, onCreated: onOpen)
+                FirstLaunchView()
             } else {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: LFBSpace.lg)], spacing: LFBSpace.lg) {
-                        ForEach(projects) { project in
-                            ProjectCard(project: project, isTrash: isTrash, isRenaming: renamingID == project.id,
-                                       onOpen: { onOpen(project) },
-                                       onRename: { renamingID = project.id },
-                                       onCommitRename: { name in store.rename(project, to: name); renamingID = nil },
-                                       onDuplicate: { store.duplicate(project) },
-                                       onCopySeed: { copySeed(of: project) },
-                                       onDelete: { store.moveToTrash(project) },
-                                       onRestore: { store.restoreFromTrash(project) },
-                                       onPermanentlyDelete: { pendingPermanentDelete = project })
-                        }
-                    }
-                    .padding(LFBSpace.xl)
-                }
-                .background(Color.lfbWindow)
+                grid
             }
         }
+        .background(Color.canvas)
+        .navigationTitle(title)
+        .modifier(HiddenToolbarTitle())
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(isTrash ? L("Recently Deleted") : L("All Projects")).font(.lfbTitle)
-                    if !isTrash {
-                        Text(LFBSize.isTouch ? L("\(store.active.count) projects · saved automatically on this device") : L("\(store.active.count) projects · saved automatically on this Mac"))
-                            .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-                    }
-                }
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                if !isTrash {
-                    Picker("Sort", selection: $sort) {
-                        ForEach(Sort.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
-                    }
-                    .pickerStyle(.menu)
-                    Button {
-                        session.newProject()
-                    } label: {
-                        Label("New Project", systemImage: "plus")
-                    }
-                    .keyboardShortcut("n")
-                }
-            }
-        }
-        .alert("Delete Permanently?", isPresented: Binding(get: { pendingPermanentDelete != nil },
-                                                             set: { if !$0 { pendingPermanentDelete = nil } })) {
+        .toolbar { toolbar }
+        .toast($toast)
+        .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $draftName)
+                .accessibilityIdentifier("library-rename-field")
             Button("Cancel", role: .cancel) {}
-            Button("Delete Permanently", role: .destructive) {
+            Button("Rename") {
+                let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let p = renaming, !name.isEmpty { store.rename(p, to: name) }
+            }
+            .keyboardShortcut(.defaultAction)
+        }
+        .alert("Delete Now?", isPresented: Binding(get: { pendingPermanentDelete != nil },
+                                                   set: { if !$0 { pendingPermanentDelete = nil } })) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete Now", role: .destructive) {
                 if let p = pendingPermanentDelete { store.permanentlyDelete(p) }
             }
         } message: {
-            Text("“\(pendingPermanentDelete?.name ?? "")” and all its versions will be deleted. This cannot be undone.")
+            Text("“\(pendingPermanentDelete?.name ?? "")” and all its takes will be deleted. This can't be undone.")
         }
+    }
+
+    // MARK: Grid
+
+    private var grid: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s24) {
+                header
+                if projects.isEmpty {
+                    emptyState
+                        .frame(minHeight: 360)
+                } else {
+                    LazyVGrid(columns: ProjectCard.columns, alignment: .leading, spacing: ProjectCard.rowSpacing) {
+                        ForEach(projects) { project in
+                            card(project)
+                        }
+                    }
+                }
+            }
+            .padding(SaudadeSpace.contentInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityIdentifier(isTrash ? "library-trash" : "library-grid")
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+            Text(title)
+                .saudadeFont(.displayL)
+                .foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+                .help(isTrash ? "Deleted songs stay here for 30 days." : "Saved automatically on this device.")
+            Text(countLine)
+                .saudadeFont(.meta)
+                .foregroundStyle(Color.ink3)
+        }
+    }
+
+    private var countLine: String {
+        let n = (isTrash ? store.trashed : store.active).count
+        return n == 1 ? L("1 song") : L("\(n) songs")
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        if !query.isEmpty {
+            EmptyStateView(title: Text("Nothing called “\(query)”"),
+                           message: Text("Check the spelling, or search for a style."),
+                           glyph: .system("magnifyingglass"))
+        } else {
+            EmptyStateView(title: "Nothing deleted",
+                           message: "Songs you delete stay here for 30 days, then they're gone.",
+                           glyph: .system("trash"))
+        }
+    }
+
+    private func card(_ project: Project) -> some View {
+        ProjectCard(project: project, trashDaysLeft: isTrash ? project.trashDaysLeft : nil) {
+            if isTrash { recover(project) } else { onOpen(project) }
+        }
+        .contextMenu { menu(for: project) }
+        .accessibilityHint(isTrash ? "Recovers the song" : "Opens the song")
+        .modifier(CardActions(isTrash: isTrash, project: project,
+                              onRename: { beginRename(project) },
+                              onDuplicate: { store.duplicate(project) },
+                              onDelete: { delete(project) },
+                              onRecover: { recover(project) },
+                              onDeleteNow: { pendingPermanentDelete = project }))
+        .accessibilityIdentifier("project-card")
+    }
+
+    @ViewBuilder private func menu(for project: Project) -> some View {
+        if isTrash {
+            Button("Recover") { recover(project) }
+            Divider()
+            Button("Delete Now", role: .destructive) { pendingPermanentDelete = project }
+        } else {
+            Button("Open") { onOpen(project) }
+            Button("Rename…") { beginRename(project) }
+            Button("Duplicate") { store.duplicate(project) }
+            Divider()
+            Button("Export…") { onOpen(project) }
+            Button("Copy Seed") { copySeed(of: project) }
+            Divider()
+            Button("Delete", role: .destructive) { delete(project) }
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            if !isTrash {
+                Menu {
+                    Picker("Sort By", selection: $sort) {
+                        ForEach(Sort.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+                .help("Sort")
+                .accessibilityIdentifier("library-sort")
+                Button {
+                    session.newProject()
+                } label: {
+                    Label("New Project", systemImage: "plus")
+                }
+                .help("New Project")
+                .accessibilityIdentifier("library-new-project")
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private func beginRename(_ project: Project) {
+        draftName = project.name
+        renaming = project
+    }
+
+    private func delete(_ project: Project) {
+        store.moveToTrash(project)
+        toast = Toast(L("Moved to Recently Deleted"),
+                      action: .init("Undo", identifier: "toast-undo") { [store] in
+                          if let p = store.trashed.first(where: { $0.id == project.id }) { store.restoreFromTrash(p) }
+                      })
+    }
+
+    private func recover(_ project: Project) {
+        store.restoreFromTrash(project)
+        toast = Toast(L("Recovered “\(project.name)”"))
     }
 
     private func copySeed(of project: Project) {
         guard let seed = project.current?.snapshot.seed else { return }
         Pasteboard.copy(String(seed))
+        toast = Toast(L("Seed copied"))
     }
 }
 
-private struct ProjectCard: View {
-    let project: Project
+/// VoiceOver actions on a card, matching its context menu.
+private struct CardActions: ViewModifier {
     let isTrash: Bool
-    let isRenaming: Bool
-    let onOpen: () -> Void
+    let project: Project
     let onRename: () -> Void
-    let onCommitRename: (String) -> Void
     let onDuplicate: () -> Void
-    let onCopySeed: () -> Void
     let onDelete: () -> Void
-    let onRestore: () -> Void
-    let onPermanentlyDelete: () -> Void
+    let onRecover: () -> Void
+    let onDeleteNow: () -> Void
 
-    @State private var draftName = ""
-    @FocusState private var nameFieldFocused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.sm) {
-            thumbnail
-                .frame(height: LFBSize.libraryCardThumbHeight)
-                .frame(maxWidth: .infinity)
-                .background(Color.lfbWell, in: RoundedRectangle(cornerRadius: LFBRadius.card))
-            if isRenaming {
-                TextField("Name", text: $draftName, onCommit: { onCommitRename(draftName) })
-                    .textFieldStyle(.plain).font(.lfbHeadline)
-                    .focused($nameFieldFocused)
-                    .onAppear { draftName = project.name; nameFieldFocused = true }
-            } else {
-                Text(project.name).font(.lfbHeadline).lineLimit(1)
-            }
-            Text(project.subtitle).font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary).lineLimit(1)
-        }
-        .padding(LFBSpace.md)
-        .background(Color.lfbSurface, in: RoundedRectangle(cornerRadius: LFBRadius.card))
-        .contentShape(Rectangle())
-        .onTapGesture(count: LFBSize.isTouch ? 1 : 2, perform: onOpen)   // a tap opens on touch
-        .contextMenu { contextMenuItems }
-        .accessibilityElement(children: isRenaming ? .contain : .ignore)
-        .accessibilityLabel(project.name)
-        .accessibilityValue(project.subtitle)
-        .accessibilityAddTraits(isRenaming ? [] : .isButton)
-        .accessibilityHint(isTrash ? "Opens the actions for this deleted project" : "Opens the project")
-        .accessibilityAction { if !isTrash { onOpen() } }
-        .accessibilityAction(named: "Put back") { if isTrash { onRestore() } }
-        .accessibilityAction(named: "Rename") { if !isTrash { onRename() } }
-        .accessibilityAction(named: "Duplicate") { if !isTrash { onDuplicate() } }
-        .accessibilityAction(named: "Copy seed") { if !isTrash { onCopySeed() } }
-        .accessibilityAction(named: "Delete") { if isTrash { onPermanentlyDelete() } else { onDelete() } }
-    }
-
-    private var thumbnail: some View {
-        HStack(spacing: 3) {
-            ForEach(project.current?.snapshot.trackIDs ?? TrackID.core) { id in
-                GeometryReader { geo in
-                    NoteLaneView(notes: project.current?.snapshot.track(id).notes ?? [],
-                                duration: max(project.lengthSeconds, 1), color: id.color)
-                }
-            }
-        }
-        .padding(LFBSpace.sm)
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var contextMenuItems: some View {
+    func body(content: Content) -> some View {
         if isTrash {
-            Button("Put Back", action: onRestore)
-            Divider()
-            Button("Delete Permanently", role: .destructive, action: onPermanentlyDelete)
+            content
+                .accessibilityAction(named: "Recover", onRecover)
+                .accessibilityAction(named: "Delete Now", onDeleteNow)
         } else {
-            Button("Open") { onOpen() }
-            Button("Rename") { onRename() }
-            Button("Duplicate") { onDuplicate() }.keyboardShortcut("d")
-            Divider()
-            Button("Export…") { onOpen() }.keyboardShortcut("e")
-            Button("Copy Seed") { onCopySeed() }
-            Divider()
-            Button("Delete", role: .destructive) { onDelete() }
+            content
+                .accessibilityAction(named: "Rename", onRename)
+                .accessibilityAction(named: "Duplicate", onDuplicate)
+                .accessibilityAction(named: "Delete", onDelete)
         }
     }
 }
 
-/// No projects yet: the New Project flow fills the window, with a welcome on its first step
-/// and nothing to cancel.
+/// The band carries the title on the Library page, so the Mac toolbar doesn't repeat it.
+private struct HiddenToolbarTitle: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if #available(macOS 15.0, *) {
+            content.toolbar(removing: .title)
+        } else {
+            content
+        }
+        #else
+        content.toolbarTitleDisplayMode(.inline).navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+
+// MARK: - First launch
+
+/// An empty Library: the record, "No songs yet", one sentence, Generate a Song and Start Radio,
+/// then the moods. A mood opens the New Project flow on its song step with the mood filled in.
 struct FirstLaunchView: View {
+    /// The arguments are unused; kept for the existing call sites (the Duo library).
     init(status: GeneratorStatus = .starting, onCreated: @escaping (Project) -> Void = { _ in }) {}
 
+    @Environment(AppSession.self) private var session
+    @State private var mood: ScenePreset?
+
     var body: some View {
-        NewProjectFlow(welcome: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s28) {
+                EmptyStateView(
+                    title: "No songs yet",
+                    message: "Pick a mood and Saudade writes piano, guitar, bass and drums for you. Or just listen to the Radio.",
+                    action: .init("Generate a Song", identifier: "first-launch-new") { session.newProject() },
+                    secondaryAction: .init("Start Radio", glyph: .radio, identifier: "first-launch-radio") {
+                        session.openRadio()
+                    })
+                .frame(minHeight: 360)
+                VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                    Text("Start from a mood")
+                        .saudadeFont(.headline)
+                        .foregroundStyle(Color.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, SaudadeSpace.contentInset)
+                    MoodStrip { mood = $0 }
+                }
+            }
+            .padding(.vertical, SaudadeSpace.contentInset)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Color.canvas)
+        .sheet(item: $mood) { mood in
+            NewProjectFlow(mood: mood, onCancel: { self.mood = nil })
+                .environment(session)
+                .environment(session.store)
+                #if os(iOS)
+                .presentationSizing(.page)
+                #endif
+        }
+        .onChange(of: session.selection) { _, _ in mood = nil }
+        .accessibilityIdentifier("first-launch")
+    }
+}
+
+/// The five moods as MoodCards in a horizontal strip that snaps to cards.
+struct MoodStrip: View {
+    var selected: ScenePreset? = nil
+    let onSelect: (ScenePreset) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: SaudadeSpace.s12) {
+                ForEach(ScenePreset.all) { mood in
+                    MoodCard(mood: mood, isSelected: mood == selected) { onSelect(mood) }
+                }
+            }
+            .scrollTargetLayout()
+            .padding(.horizontal, SaudadeSpace.contentInset)
+            .padding(.vertical, SaudadeSpace.s8)   // room for the focus ring and hover shadow
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollClipDisabled()
     }
 }
