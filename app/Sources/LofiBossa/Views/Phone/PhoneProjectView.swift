@@ -264,6 +264,7 @@ struct PhoneStyleBand: View {
     let compact: Bool
     var onTitle: () -> Void
     var onMeta: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var style: SaudadeStyle { SaudadeStyle(model.project.style) }
 
     var body: some View {
@@ -276,15 +277,20 @@ struct PhoneStyleBand: View {
         .animation(SaudadeMotion.themeAnimation, value: style)
     }
 
+    /// At accessibility sizes the sleeve sits above the text, so the meta line and name get the
+    /// full width and wrap instead of truncating.
     private var fullBand: some View {
-        HStack(alignment: .bottom, spacing: SaudadeSpace.s16) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: SaudadeSpace.s12))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: SaudadeSpace.s16))
+        return layout {
             PhoneSleeve(tracks: model.displayedSnapshot?.trackIDs ?? TrackID.core)
                 .frame(width: SaudadeSize.Phone.sleeve, height: SaudadeSize.Phone.sleeve)
                 .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
             VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
                 Button(action: onMeta) {
                     Text(meta).saudadeFont(.meta).foregroundStyle(style.bandInk2)
-                        .lineLimit(2).multilineTextAlignment(.leading)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
                         .frame(minHeight: 28, alignment: .bottomLeading)
                 }
                 .buttonStyle(.plain)

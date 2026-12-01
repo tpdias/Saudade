@@ -57,8 +57,22 @@ struct PhoneTrackCard: View {
 
     // MARK: Header
 
+    /// At accessibility sizes the name and instrument get the full width and the keys move to a
+    /// row of their own underneath, so nothing has to truncate.
     private var header: some View {
-        HStack(spacing: 0) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
+            titleButton
+            HStack(spacing: 0) { controls }
+        }
+        .padding(.leading, SaudadeSpace.s12)
+        .padding(.trailing, SaudadeSpace.s4)
+        .frame(minHeight: SaudadeSize.Phone.trackCardHeader)
+    }
+
+    private var titleButton: some View {
             Button(action: onOpenTrack) { title }
                 .buttonStyle(.plain)
                 .contextMenu { moreItems }
@@ -67,7 +81,9 @@ struct PhoneTrackCard: View {
                 .accessibilityHint("Shows instrument, volume and effects")
                 .accessibilityAction(named: "Edit Notes") { model.openEditor(for: id) }
                 .accessibilityAction(named: isRewriting ? L("Stop Rewriting") : L("Rewrite")) { rewriteOrStop() }
+    }
 
+    @ViewBuilder private var controls: some View {
             Toggle(isOn: binding.isMuted) { Text("M").accessibilityHidden(true) }
                 .toggleStyle(PhoneStageKeyStyle(onFill: .stageInk, onInk: style.stage))
                 .accessibilityLabel("Mute \(id.title)")
@@ -85,10 +101,6 @@ struct PhoneTrackCard: View {
             }
             .accessibilityLabel("More for \(id.title)")
             .accessibilityIdentifier("track-more-\(id.rawValue)")
-        }
-        .padding(.leading, SaudadeSpace.s12)
-        .padding(.trailing, SaudadeSpace.s4)
-        .frame(minHeight: SaudadeSize.Phone.trackCardHeader)
     }
 
     private var title: some View {
@@ -110,7 +122,7 @@ struct PhoneTrackCard: View {
                     }
                 }
                 Text(localizedName(track.instrument)).saudadeFont(.label).foregroundStyle(Color.stageInk2)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             }
             Spacer(minLength: 0)
         }
@@ -169,7 +181,7 @@ struct PhoneTrackCard: View {
                     .allowsHitTesting(false)
                 if hasSong && !model.isGenerating {
                     Rectangle().fill(Color.playhead).frame(width: SaudadeStroke.playhead)
-                        .offset(x: CGFloat(min(model.position / duration, 1)) * w - 1)
+                        .offset(x: min(max(CGFloat(model.position / duration) * w - 1, 0), w - SaudadeStroke.playhead))
                         .accessibilityHidden(true)
                 }
                 if model.isGenerating { SweepView(color: id.stageColor) }
