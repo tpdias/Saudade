@@ -96,6 +96,8 @@ final class RadioStation {
     @ObservationIgnored private var skippedSongID: Int?
     /// The generate or extend job running now, so `skip` can cancel it.
     @ObservationIgnored private var job: Task<SongSnapshot, Error>?
+    /// The seconds the writer is waiting to fit within the budget, while it waits (tests).
+    @ObservationIgnored private var roomWanted: Double?
 
     init(generator: any GeneratorClient, settings: RadioSettings = RadioSettings(),
          output: (any RadioOutput)? = nil, renderer: (any RadioRendering)? = nil,
@@ -395,10 +397,24 @@ final class RadioStation {
 
     /// Waits until `seconds` more fit within the budget's ahead time.
     private func waitForRoom(_ seconds: Double) async throws {
-        while aheadNow() + seconds > pacing.budget.aheadSeconds + 0.001 {
+        roomWanted = seconds
+        defer { roomWanted = nil }
+        while hasNoRoom(for: seconds) {
             try await Task.sleep(for: timing.wait)
         }
         try Task.checkCancellation()
+    }
+
+    private func hasNoRoom(for seconds: Double) -> Bool {
+        aheadNow() + seconds > pacing.budget.aheadSeconds + 0.001
+    }
+
+    /// True while the writer is waiting for the buffer to drain and there is still no room:
+    /// nothing will happen until playback moves on. Lets tests wait for the writer to settle
+    /// instead of sleeping a fixed time.
+    var isWriterWaitingForRoom: Bool {
+        guard let roomWanted else { return false }
+        return hasNoRoom(for: roomWanted)
     }
 
     private func plan(after previous: RadioSong?, quickStart: Bool) -> Plan {
