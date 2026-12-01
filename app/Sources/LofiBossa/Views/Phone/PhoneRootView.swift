@@ -27,7 +27,7 @@ struct PhoneRootView: View {
                     RadioView(station: session.radio)
                 }
         }
-        .tint(Color.lfbAccent)
+        .tint(Color.lofiAccent)
         .onAppear { PhoneOrientation.set(.portrait) }
         .onDisappear { PhoneOrientation.set(.all) }   // e.g. an iPad leaving narrow Split View
     }

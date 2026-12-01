@@ -1,14 +1,46 @@
 import SwiftUI
 
 #if os(iOS)
-// The iPhone sheets (HANDOFF §5.4): Track, Sound, Versions, Export, and the generator log.
-// Each one is presented by PhoneProjectView with a grabber and background interaction up to the
-// medium detent, so playing and scrubbing keep working while the sheet is up.
+// The iPhone sheets (components/Sheet): Track, Sound, Versions, Export, Next Take and the
+// generator's Details. System sheets with medium and large detents and background interaction up
+// to medium, so the song keeps playing and the transport stays usable. Title in `display-s`,
+// Done on the right, no subtitle sentence; explanations live in accessibility hints.
+
+/// A tappable row in a sheet: SF Symbol, title, optional detail and chevron. 44 pt, hairline
+/// under it.
+struct PhoneSheetRow: View {
+    let symbol: String
+    let title: String
+    var detail: String? = nil
+    var chevron = false
+    var tint: Color = .ink
+
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s12) {
+            Image(systemName: symbol).foregroundStyle(tint == .ink ? Color.ink2 : tint).frame(width: 24)
+            Text(title).saudadeFont(.body).foregroundStyle(tint)
+            Spacer(minLength: SaudadeSpace.s8)
+            if let detail { Text(detail).saudadeFont(.label).foregroundStyle(.ink3) }
+            if chevron {
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.ink3)
+            }
+        }
+        .frame(minHeight: SaudadeSize.Phone.hit)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
+        .contentShape(Rectangle())
+    }
+}
+
+private extension View {
+    /// Sheet content margins: 16 pt sides, room at the bottom.
+    func phoneSheetPadding() -> some View {
+        padding(.horizontal, SaudadeSpace.s16).padding(.bottom, SaudadeSpace.s28)
+    }
+}
 
 // MARK: - Track
 
-/// Instrument list, volume, Mute / Solo / Lock, the track's own effects and generation settings,
-/// Edit notes and Rewrite (artboard "iPhone · track sheet").
+/// Instrument, volume, Mute / Solo / Lock, the track's effects, Edit Notes, Rewrite and Remove.
 struct PhoneTrackSheet: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
@@ -18,116 +50,90 @@ struct PhoneTrackSheet: View {
     private var track: Track { model.displayedSnapshot?.track(id) ?? Track(id: id, instrument: id.defaultInstrument) }
     private var binding: Binding<Track> { phoneTrackBinding(model, id) }
     private var hasSong: Bool { model.displayedSnapshot != nil }
+    private var isRewriting: Bool { model.rewritingTrack == id }
 
     var body: some View {
-        NavigationStack {
+        PhoneSheetScaffold(title: id.title) {
+            Glyph(id.glyph, line: id.inkColor, accent: id.inkColor).font(.system(size: 20))
+        } content: {
             ScrollView {
-                VStack(spacing: LFBSpace.md) {
-                    PhoneSheetHeader(title: LocalizedStringKey(id.title), leading: AnyView(TrackGlyph(id: id, size: 34)))
-                    PhoneList {
-                        ForEach(id.instruments, id: \.name) { option in
-                            Button { binding.wrappedValue.instrument = option.name } label: {
-                                HStack {
-                                    Text(localizedName(option.name)).foregroundStyle(Color.lfbText)
-                                    Spacer()
-                                    if option.name == track.instrument {
-                                        Image(systemName: "checkmark").foregroundStyle(Color.lfbAccentText)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(option.name == track.instrument ? .isSelected : [])
-                        }
-                    }
-                    PhoneList {
-                        HStack(spacing: 12) {
-                            Image(systemName: "speaker.wave.2").foregroundStyle(Color.lfbTextSecondary)
-                            Slider(value: binding.volume, in: 0...1).tint(id.color).accessibilityLabel("Volume")
-                            Text("\(Int(track.volume * 100))").monospacedDigit().foregroundStyle(Color.lfbTextTertiary)
-                                .frame(width: 30, alignment: .trailing)
-                        }
-                        HStack(spacing: 8) {
-                            Button("Mute") { binding.wrappedValue.isMuted.toggle() }
-                                .buttonStyle(PhoneKeyStyle(isOn: track.isMuted, size: CGSize(width: 96, height: 36)))
-                                .frame(maxWidth: .infinity)
-                            Button("Solo") { binding.wrappedValue.isSoloed.toggle() }
-                                .buttonStyle(PhoneKeyStyle(isOn: track.isSoloed, onFill: .lfbAccent, onText: .lfbOnAccent,
-                                                           size: CGSize(width: 96, height: 36)))
-                                .frame(maxWidth: .infinity)
-                            Button { binding.wrappedValue.isLocked.toggle() } label: {
-                                Label("Lock", systemImage: track.isLocked ? "lock.fill" : "lock.open")
-                            }
-                            .buttonStyle(PhoneKeyStyle(isOn: track.isLocked, onFill: id.color, onText: .lfbWindow,
-                                                       size: CGSize(width: 96, height: 36)))
-                            .frame(maxWidth: .infinity)
-                            .accessibilityHint("A locked track stays as it is on the next take; the others are written around it")
-                        }
-                    }
-                    PhoneList {
-                        NavigationLink {
-                            PhoneTrackEffectsPage(model: model, id: id)
-                        } label: {
-                            row("slider.horizontal.3", "Effects and generation",
-                                detail: track.effects.isNeutral && track.busyness == nil && track.noteLength == nil ? nil : "Adjusted",
-                                chevron: true)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    PhoneList {
-                        Button(action: onEditNotes) { row("pencil", "Edit notes", chevron: true) }
-                            .buttonStyle(.plain).disabled(!hasSong)
-                            .accessibilityIdentifier("edit-notes")
+                VStack(alignment: .leading, spacing: 0) {
+                    PhoneSectionHead(L("Instrument"))
+                    ForEach(id.instruments, id: \.name) { option in
                         Button {
-                            if model.rewritingTrack == id { model.cancelRewrite() } else { model.rewrite(id); dismiss() }
+                            binding.wrappedValue.instrument = option.name
+                            PhoneHaptics.selection()
                         } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: model.rewritingTrack == id ? "stop.fill" : "arrow.triangle.2.circlepath")
-                                    .foregroundStyle(Color.lfbTextSecondary).frame(width: 22)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(model.rewritingTrack == id ? L("Stop rewriting") : L("Rewrite this part"))
-                                    Text("Fits it to the other parts · about 5 s").font(.system(size: 14))
-                                        .foregroundStyle(Color.lfbTextTertiary)
-                                }
+                            HStack {
+                                Text(localizedName(option.name)).saudadeFont(.body).foregroundStyle(.ink)
                                 Spacer()
+                                if option.name == track.instrument {
+                                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(id.inkColor)
+                                }
                             }
-                            .padding(.vertical, 6)
+                            .frame(minHeight: SaudadeSize.Phone.hit)
+                            .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(model.rewritingTrack != id && (model.isGeneratorBusy || !hasSong || model.status != .ready))
-                        if !id.isCore && model.canChangeTracks {
-                            Button(role: .destructive) { model.removeTrack(id); dismiss() } label: {
-                                row("trash", "Remove \(id.title)", tint: .lfbFailure)
-                            }
-                            .buttonStyle(.plain)
+                        .accessibilityAddTraits(option.name == track.instrument ? .isSelected : [])
+                    }
+
+                    PhoneSectionHead(L("Level"))
+                    PhoneValueRow(title: L("Volume"), value: binding.volume, tint: id.inkColor)
+                    HStack(spacing: SaudadeSpace.s8) {
+                        toggle(L("Mute"), "speaker.slash", binding.isMuted)
+                        toggle(L("Solo"), "headphones", binding.isSoloed)
+                        toggle(L("Lock"), "lock", binding.isLocked)
+                            .accessibilityHint("A locked track stays as it is on the next take")
+                    }
+                    .padding(.top, SaudadeSpace.s8)
+
+                    PhoneSectionHead(L("Notes"))
+                    NavigationLink {
+                        PhoneTrackEffectsPage(model: model, id: id)
+                    } label: {
+                        PhoneSheetRow(symbol: "slider.horizontal.3", title: L("Effects"),
+                                      detail: track.effects.isNeutral && track.busyness == nil && track.noteLength == nil ? nil : L("Adjusted"),
+                                      chevron: true)
+                    }
+                    .buttonStyle(.plain)
+                    Button(action: onEditNotes) { PhoneSheetRow(symbol: "pianokeys", title: L("Edit Notes"), chevron: true) }
+                        .buttonStyle(.plain).disabled(!hasSong)
+                        .accessibilityIdentifier("edit-notes")
+                    Button {
+                        if isRewriting { model.cancelRewrite() } else { model.rewrite(id); dismiss() }
+                    } label: {
+                        PhoneSheetRow(symbol: isRewriting ? "stop" : "arrow.triangle.2.circlepath",
+                                      title: isRewriting ? L("Stop Rewriting") : L("Rewrite"))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!isRewriting && (model.isGeneratorBusy || !hasSong || model.status != .ready))
+                    .accessibilityHint("Writes this part again to fit the others, in about 5 seconds")
+                    if !id.isCore && model.canChangeTracks {
+                        Button(role: .destructive) { model.removeTrack(id); dismiss() } label: {
+                            PhoneSheetRow(symbol: "trash", title: L("Remove \(id.title)"), tint: .statusFailure)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
-                .font(.system(size: 16))
-                .padding(.horizontal, LFBSpace.lg)
-                .padding(.bottom, LFBSpace.xl)
+                .phoneSheetPadding()
             }
-            .background(Color.lfbRaised)
-            .toolbar(.hidden, for: .navigationBar)
         }
+        .saudadeStyle(model.project.style)
     }
 
-    private func row(_ symbol: String, _ title: LocalizedStringKey, detail: LocalizedStringKey? = nil, chevron: Bool = false,
-                     tint: Color = .lfbText) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(tint == .lfbText ? Color.lfbTextSecondary : tint).frame(width: 22)
-            Text(title).foregroundStyle(tint)
-            Spacer()
-            if let detail { Text(detail).foregroundStyle(Color.lfbTextTertiary).font(.system(size: 14)) }
-            if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.lfbTextTertiary) }
+    private func toggle(_ title: String, _ symbol: String, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 36)
         }
-        .contentShape(Rectangle())
+        .toggleStyle(.button)
+        .buttonBorderShape(.roundedRectangle(radius: SaudadeRadius.tile))
+        .onChange(of: isOn.wrappedValue) { PhoneHaptics.light() }
     }
 }
 
-/// The track's own effects (warmth, grit, echo, reverb, pan) and its busyness and note length,
-/// the touch counterpart of the Mac's per-track effects popover.
+/// The track's own effects (warmth, grit, echo, reverb, pan) and its busyness and note length.
 struct PhoneTrackEffectsPage: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
@@ -135,53 +141,36 @@ struct PhoneTrackEffectsPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: LFBSpace.md) {
-                HStack {
-                    Spacer()
-                    Button("Reset") { model.resetTrackEffects(for: id) }.buttonStyle(PhoneChipStyle())
+            VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                PhoneSectionHead(title: L("Effects")) {
+                    Button("Reset") { model.resetTrackEffects(for: id) }.buttonStyle(.saudadePlain).controlSize(.small)
                 }
-                card("Warmth", "Softens the highs", "thermometer.sun", track.effects.warmth)
-                card("Grit", "Crunchy, worn-tape texture", "circle.grid.cross", track.effects.grit)
-                card("Echo", "Repeats that fade away", "dot.radiowaves.left.and.right", track.effects.echo)
-                card("Reverb", "Space around this part", "waveform.path.ecg", track.effects.reverb)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Pan").font(.lfbBodyMedium)
-                    HStack {
-                        Text("L").foregroundStyle(Color.lfbTextTertiary)
-                        Slider(value: track.effects.pan, in: -1...1).tint(id.color).accessibilityLabel("Pan")
-                        Text("R").foregroundStyle(Color.lfbTextTertiary)
-                    }
-                }
-                Divider()
-                override("Busyness", low: "Sparse", high: "Busy", value: track.busyness, song: model.project.songBusyness)
-                override("Note length", low: "Short", high: "Long", value: track.noteLength, song: model.project.songNoteLength)
-                Text("Busyness and note length apply to this track's next rewrite or take.")
-                    .font(.system(size: 13)).foregroundStyle(Color.lfbTextTertiary)
+                PhoneValueRow(title: L("Warmth"), value: track.effects.warmth, tint: id.inkColor)
+                PhoneValueRow(title: L("Grit"), value: track.effects.grit, tint: id.inkColor)
+                PhoneValueRow(title: L("Echo"), value: track.effects.echo, tint: id.inkColor)
+                PhoneValueRow(title: L("Reverb"), value: track.effects.reverb, tint: id.inkColor)
+                PhoneValueRow(title: L("Pan"), value: track.effects.pan, range: -1...1, tint: id.inkColor,
+                              format: { v in v.magnitude < 0.02 ? "C" : (v < 0 ? "L\(Int(-v * 100))" : "R\(Int(v * 100))") })
+                PhoneSectionHead(L("Next Rewrite"))
+                override(L("Busyness"), value: track.busyness, song: model.project.songBusyness)
+                override(L("Note Length"), value: track.noteLength, song: model.project.songNoteLength)
             }
-            .padding(.horizontal, LFBSpace.lg)
-            .padding(.bottom, LFBSpace.xl)
+            .phoneSheetPadding()
         }
-        .background(Color.lfbRaised)
-        .navigationTitle("\(id.title) effects")
+        .background(Color.surface)
+        .navigationTitle(L("\(id.title) Effects"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func card(_ title: LocalizedStringKey, _ caption: LocalizedStringKey, _ symbol: String, _ amount: Binding<Double>) -> some View {
-        EffectCard(title: title, caption: caption, symbol: symbol, amount: amount)
-            .frame(height: LFBTouchSize.effectCardHeight)
-    }
-
-    private func override(_ title: LocalizedStringKey, low: LocalizedStringKey, high: LocalizedStringKey, value: Binding<Double?>, song: Double) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func override(_ title: String, value: Binding<Double?>, song: Double) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             Toggle(isOn: Binding(get: { value.wrappedValue == nil }, set: { value.wrappedValue = $0 ? nil : song })) {
-                Text(title).font(.lfbBodyMedium)
-                Text("Same as song").font(.system(size: 12)).foregroundStyle(Color.lfbTextTertiary)
+                Text(L("\(title): Same as Song")).saudadeFont(.body)
             }
-            HStack {
-                Text(low).font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                Slider(value: Binding(get: { value.wrappedValue ?? song }, set: { value.wrappedValue = $0 }), in: 0...1)
-                    .tint(id.color).accessibilityLabel(title)
-                Text(high).font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
+            .frame(minHeight: SaudadeSize.Phone.hit)
+            if value.wrappedValue != nil {
+                PhoneValueRow(title: title, value: Binding(get: { value.wrappedValue ?? song }, set: { value.wrappedValue = $0 }),
+                              tint: id.inkColor)
             }
         }
     }
@@ -189,54 +178,55 @@ struct PhoneTrackEffectsPage: View {
 
 // MARK: - Sound
 
-/// The three master effect cards (76 pt, the whole card is the slider), Reset, and the
-/// background sound.
+/// The master mix (Warmth, Reverb, Vinyl) as value rows, and the background sound as a grid of
+/// SoundTiles with one level slider under it.
 struct PhoneSoundSheet: View {
     @Bindable var model: ProjectViewModel
     private var effects: MixEffects { model.currentEffects }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: LFBSpace.md) {
-                PhoneSheetHeader(title: "Sound") {
-                    Button("Reset", action: model.resetEffectsToStyleDefault)
-                        .buttonStyle(PhoneChipStyle())
-                        .disabled(model.effectsAreAtStyleDefault)
+        PhoneSheetScaffold(title: L("Sound")) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                    PhoneSectionHead(title: L("Mix")) {
+                        Button("Reset", action: model.resetEffectsToStyleDefault)
+                            .buttonStyle(.saudadePlain).controlSize(.small)
+                            .disabled(model.effectsAreAtStyleDefault)
+                            .accessibilityHint("Returns to the \(model.project.style.title) defaults")
+                    }
+                    Group {
+                        row(L("Warmth"), \.warmth)
+                        row(L("Reverb"), \.reverb)
+                        row(L("Vinyl"), \.vinyl)
+                    }
+                    .disabled(model.displayedSnapshot == nil)   // the background works before the first take
+                    PhoneSectionHead(L("Background"))
+                    BackgroundSoundPicker(background: Binding(get: { model.currentEffects.background },
+                                                              set: { model.setBackground($0) }))
                 }
-                card("Warmth", "Softens the highs", "sun.max", \.warmth)
-                card("Reverb", "Room around the band", "dot.radiowaves.left.and.right", \.reverb)
-                card("Vinyl", "Hiss and crackle", "record.circle", \.vinyl)
-                Text(model.effectsAreAtStyleDefault ? "Drag anywhere on a card. \(model.project.style.title) defaults. Reset returns to them." : "Drag anywhere on a card. \(model.project.style.title) defaults, adjusted. Reset returns to them.")
-                    .font(.system(size: 13)).foregroundStyle(Color.lfbTextTertiary)
-                    .padding(.horizontal, 4)
-                BackgroundSoundSection(model: model, minimumTileWidth: 76)
-                    .padding(.top, LFBSpace.sm)
+                .phoneSheetPadding()
             }
-            .padding(.horizontal, LFBSpace.lg)
-            .padding(.bottom, LFBSpace.xl)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .saudadeStyle(model.project.style)
     }
 
-    private func card(_ title: LocalizedStringKey, _ caption: LocalizedStringKey, _ symbol: String, _ key: WritableKeyPath<MixEffects, Double>) -> some View {
-        EffectCard(title: title, caption: caption, symbol: symbol, amount: Binding(
+    private func row(_ title: String, _ key: WritableKeyPath<MixEffects, Double>) -> some View {
+        PhoneValueRow(title: title, value: Binding(
             get: { effects[keyPath: key] },
             set: { var e = effects; e[keyPath: key] = $0; model.setEffects(e) }))
-            .frame(height: LFBTouchSize.effectCardHeight)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .disabled(model.displayedSnapshot == nil)   // the background works before the first take
+            .accessibilityIdentifier("effect-\(title)")
     }
 }
 
 // MARK: - Versions
 
-/// The listening banner and the version list. Each row: change bars, title, "Version N · time",
-/// badges and a 40 pt listen button that becomes Stop while listening. Swipe a row to Keep it.
+/// The version list: change bars, title, "Version N · time", Kept / Current / Listening tags and
+/// a listen button. Swipe a row to Keep it (the hint says so).
 struct PhoneVersionsSheet: View {
     @Bindable var model: ProjectViewModel
 
     private var versions: [Version] { model.project.versions.sorted { $0.number > $1.number } }
-    private var todayCount: Int { versions.filter { Calendar.current.isDateInToday($0.createdAt) }.count }
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter(); f.dateStyle = .none; f.timeStyle = .short; return f
@@ -246,82 +236,76 @@ struct PhoneVersionsSheet: View {
     }()
 
     var body: some View {
-        VStack(spacing: 0) {
-            PhoneSheetHeader(title: "Versions") {
-                if todayCount > 0 {
-                    Text("\(todayCount) today").font(.system(size: 13)).foregroundStyle(Color.lfbTextSecondary)
-                }
-            }
-            .padding(.horizontal, LFBSpace.lg)
-            if let version = model.listeningVersion {
-                PhoneListeningBanner(model: model, version: version)
-                    .padding(.horizontal, -LFBSpace.lg + LFBSpace.lg)
-            }
-            if versions.isEmpty {
-                ContentUnavailableView("No versions yet", systemImage: "clock.arrow.circlepath",
-                                       description: Text("Generate a take to start the history."))
-                Spacer()
-            } else {
-                List {
-                    ForEach(versions) { version in
-                        row(version)
-                            .listRowBackground(version.id == model.listeningVersionID ? Color.lfbHairline : Color.clear)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 12))
-                            .listRowSeparator(.hidden)
-                            .swipeActions(edge: .trailing) {
-                                Button { model.toggleKept(version) } label: {
-                                    Label(version.isKept ? L("Unkeep") : L("Keep"), systemImage: version.isKept ? "star.slash" : "star")
-                                }
-                                .tint(Color.lfbGuitar)
-                            }
+        PhoneSheetScaffold(title: L("Versions")) {
+            VStack(spacing: 0) {
+                PhoneStatusLine(model: model, onDetails: {})
+                if versions.isEmpty {
+                    ContentUnavailableView {
+                        Text("No versions yet").saudadeFont(.displayM)
+                    } description: {
+                        Text("Generate a take to start the history.")
                     }
-                    Text("Swipe a version for Keep. Restoring adds a new version on top.")
-                        .font(.system(size: 13)).foregroundStyle(Color.lfbTextTertiary)
-                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    Spacer()
+                } else {
+                    List {
+                        ForEach(versions) { version in
+                            row(version)
+                                .listRowBackground(version.id == model.listeningVersionID ? Color.surfaceSunk : Color.clear)
+                                .listRowInsets(EdgeInsets(top: 0, leading: SaudadeSpace.s16, bottom: 0, trailing: SaudadeSpace.s8))
+                                .listRowSeparatorTint(Color.hairline)
+                                .swipeActions(edge: .trailing) {
+                                    Button { model.toggleKept(version) } label: {
+                                        Label(version.isKept ? L("Unkeep") : L("Keep"), systemImage: version.isKept ? "star.slash" : "star")
+                                    }
+                                    .tint(Color.trackGuitarInk)
+                                }
+                        }
+                    }
+                    .listStyle(.plain)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
             }
         }
+        .saudadeStyle(model.project.style)
     }
 
     private func row(_ version: Version) -> some View {
         let isCurrent = version.id == model.project.currentVersionID
         let isListening = version.id == model.listeningVersionID
-        return HStack(spacing: 10) {
+        return HStack(spacing: SaudadeSpace.s12) {
             HStack(spacing: 2) {
                 ForEach(version.snapshot.trackIDs) { id in
                     RoundedRectangle(cornerRadius: 1.5)
-                        .fill(version.changedTracks.contains(id) ? id.color : Color.lfbControlHairline)
+                        .fill(version.changedTracks.contains(id) ? id.inkColor : Color.hairline)
                         .frame(width: 4, height: 22)
                 }
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(version.kind.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
-                Text("Version \(version.number) · \(Self.dayLabel(version.createdAt))")
-                    .font(.system(size: 12)).foregroundStyle(Color.lfbTextTertiary).monospacedDigit()
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(version.kind.title).saudadeFont(.body).foregroundStyle(.ink).lineLimit(2)
+                Text(L("Version \(version.number) · \(Self.dayLabel(version.createdAt))"))
+                    .saudadeFont(.meta).foregroundStyle(.ink3)
+                HStack(spacing: SaudadeSpace.s4) {
+                    if version.isKept { tag(L("Kept"), symbol: "star.fill") }
+                    if isCurrent { tag(L("Current"), symbol: nil) }
+                    if isListening { tag(L("Listening"), symbol: "headphones") }
+                }
             }
-            Spacer(minLength: 4)
-            if version.isKept {
-                Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(Color.lfbGuitarInk)
-                    .accessibilityLabel("Kept")
-            }
-            if isCurrent { badge("Current", accent: false) }
-            if isListening { badge("Listening", accent: true) }
+            Spacer(minLength: SaudadeSpace.s4)
             Button {
                 if isListening { model.backToCurrentVersion() } else { model.listen(to: version) }
+                PhoneHaptics.light()
             } label: {
-                Image(systemName: isListening ? "stop.fill" : "play.fill").font(.system(size: 13))
-                    .frame(width: 40, height: 40)
-                    .background(Color.lfbWell, in: Circle())
-                    .frame(width: 44, height: 44)
+                Image(systemName: isListening ? "stop.fill" : "play.fill").font(.system(size: 15))
+                    .frame(width: SaudadeSize.Phone.hit, height: SaudadeSize.Phone.hit)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.lfbText)
-            .accessibilityLabel(isListening ? L("Stop listening") : L("Listen to version \(version.number)"))
+            .buttonStyle(.saudadePlain)
+            .accessibilityLabel(isListening ? L("Stop Listening") : L("Listen to version \(version.number)"))
             .accessibilityIdentifier("version-play-\(version.number)")
         }
+        .padding(.vertical, SaudadeSpace.s8)
         .accessibilityElement(children: .contain)
+        .accessibilityHint("Swipe left to keep this version")
     }
 
     private static func dayLabel(_ date: Date) -> String {
@@ -329,17 +313,22 @@ struct PhoneVersionsSheet: View {
             : "\(dayFormatter.string(from: date)) \(timeFormatter.string(from: date))"
     }
 
-    private func badge(_ text: LocalizedStringKey, accent: Bool) -> some View {
-        Text(text).font(.system(size: 10.5, weight: .semibold))
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(accent ? Color.lfbAccentWash : Color.lfbHairline, in: Capsule())
-            .foregroundStyle(accent ? Color.lfbAccentText : Color.lfbTextSecondary)
+    /// A tag (never a capsule): `caption` on `surface-sunk`, `radius-sleeve`.
+    private func tag(_ text: String, symbol: String?) -> some View {
+        HStack(spacing: 3) {
+            if let symbol { Image(systemName: symbol).imageScale(.small) }
+            Text(text)
+        }
+        .saudadeFont(.caption)
+        .foregroundStyle(.ink2)
+        .padding(.horizontal, 6).padding(.vertical, 1)
+        .background(Color.surfaceSunk, in: RoundedRectangle(cornerRadius: SaudadeRadius.sleeve))
     }
 }
 
 // MARK: - Export
 
-/// Format and range, then a determinate render, then Share… and Save to Files (HANDOFF §5.4, §8).
+/// Format and range, fades, then Export; when it's done, Share… and Save to Files.
 struct PhoneExportSheet: View {
     @Bindable var model: ProjectViewModel
     @State private var format: ProjectViewModel.ExportFormat = .m4a
@@ -349,63 +338,110 @@ struct PhoneExportSheet: View {
     @State private var showVideo = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                PhoneSheetHeader(title: "Export")
-                Picker("Format", selection: $format) {
-                    ForEach([ProjectViewModel.ExportFormat.wav, .m4a, .midi, .stems]) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Picker("Range", selection: $range) {
-                    Text("Whole song · \(formatTimecode(model.duration))").tag(ProjectViewModel.ExportRange.whole)
-                    Text(model.loopRange.map { L("Loop · \(formatTimecode($0.upperBound - $0.lowerBound))") } ?? L("Loop"))
-                        .tag(ProjectViewModel.ExportRange.loop)
-                }
-                .pickerStyle(.segmented)
-                .disabled(model.loopRange == nil)
-                Text(format.note).font(.system(size: 13)).foregroundStyle(Color.lfbTextTertiary).padding(.horizontal, 4)
-                ExportOptionsSection(model: model, format: format)
-                Button("Video soundtrack…") { showVideo = true }
+        PhoneSheetScaffold(title: L("Export")) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                    PhoneSectionHead(L("Format"))
+                    Picker("Format", selection: $format) {
+                        ForEach([ProjectViewModel.ExportFormat.wav, .m4a, .midi, .stems]) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityHint(format.note)
+                    PhoneSectionHead(L("Range"))
+                    Picker("Range", selection: $range) {
+                        Text(L("Song · \(formatTimecode(model.duration))")).tag(ProjectViewModel.ExportRange.whole)
+                        Text(model.loopRange.map { L("Loop · \(formatTimecode($0.upperBound - $0.lowerBound))") } ?? L("Loop"))
+                            .tag(ProjectViewModel.ExportRange.loop)
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(model.loopRange == nil)
+                    ExportOptionsSection(model: model, format: format)
+                        .padding(.top, SaudadeSpace.s8)
+                    Button("Video Soundtrack…") { showVideo = true }
+                        .buttonStyle(.saudadePlain)
+                        .padding(.top, SaudadeSpace.s8)
 
-                if model.isExporting {
-                    VStack(alignment: .leading, spacing: 8) {
-                        PhoneIndeterminateBar()
-                        Text("Rendering audio…").font(.system(size: 13)).foregroundStyle(Color.lfbTextSecondary)
-                    }
-                } else if exportedHere, let result = model.exportResult {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.lfbReady)
-                        (Text("Exported").fontWeight(.semibold) + Text(verbatim: " ")
-                         + Text(verbatim: "\(result.url.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: result.bytes, countStyle: .file))")
-                            .foregroundStyle(Color.lfbTextSecondary))
-                            .font(.system(size: 14))
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.lfbSurface, in: RoundedRectangle(cornerRadius: 16))
-                    ShareLink(item: result.url) { Label("Share…", systemImage: "square.and.arrow.up") }
-                        .buttonStyle(PhoneBigButtonStyle())
-                    Button("Save to Files") { savingToFiles = true }
-                        .buttonStyle(PhoneBigButtonStyle(secondary: true))
-                        .fileMover(isPresented: $savingToFiles, file: result.url) { _ in }
-                } else {
-                    Button("Export") {
-                        guard let url = model.chooseExportDestination(format: format) else { return }
-                        exportedHere = true
-                        Task { await model.export(format: format, range: range, to: url) }
-                    }
-                    .buttonStyle(PhoneBigButtonStyle())
-                    .disabled(!model.canExport(range: range) || model.project.currentSnapshot == nil)
-                    .accessibilityIdentifier("export-go")
+                    result.padding(.top, SaudadeSpace.s20)
                 }
+                .phoneSheetPadding()
             }
-            .padding(.horizontal, LFBSpace.lg)
-            .padding(.bottom, LFBSpace.xl)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .onChange(of: format) { exportedHere = false }
-        .onChange(of: range) { exportedHere = false }
+        .onChange(of: format) { exportedHere = false; PhoneHaptics.selection() }
+        .onChange(of: range) { exportedHere = false; PhoneHaptics.selection() }
         .sheet(isPresented: $showVideo) { VideoSoundtrackSheet(model: model) }
+        .saudadeStyle(model.project.style)
+    }
+
+    @ViewBuilder private var result: some View {
+        if model.isExporting {
+            HStack(spacing: SaudadeSpace.s8) {
+                ProgressView().controlSize(.small)
+                Text("Rendering…").saudadeFont(.label).foregroundStyle(.ink2)
+            }
+            .frame(minHeight: SaudadeSize.Phone.hit)
+        } else if exportedHere, let result = model.exportResult {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                HStack(spacing: SaudadeSpace.s8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.statusReady)
+                    Text("Exported").saudadeFont(.headline).foregroundStyle(.ink)
+                    Text(verbatim: "\(result.url.lastPathComponent) · \(ByteCountFormatter.string(fromByteCount: result.bytes, countStyle: .file))")
+                        .saudadeFont(.label).foregroundStyle(.ink2).lineLimit(1).truncationMode(.middle)
+                }
+                ShareLink(item: result.url) { Label("Share…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }
+                    .buttonStyle(.saudadePrimary)
+                Button { savingToFiles = true } label: { Text("Save to Files").frame(maxWidth: .infinity) }
+                    .buttonStyle(.saudadeSecondary)
+                    .fileMover(isPresented: $savingToFiles, file: result.url) { _ in }
+            }
+        } else {
+            Button {
+                guard let url = model.chooseExportDestination(format: format) else { return }
+                exportedHere = true
+                Task { await model.export(format: format, range: range, to: url) }
+            } label: { Text("Export").frame(maxWidth: .infinity) }
+            .buttonStyle(.saudadePrimary)
+            .disabled(!model.canExport(range: range) || model.project.currentSnapshot == nil)
+            .accessibilityIdentifier("export-go")
+        }
+    }
+}
+
+// MARK: - Next Take
+
+/// The recipe for the next take: style, length, seed, model, key and the song settings. Opened
+/// from the band's liner-note line or More › Next Take.
+struct PhoneNextTakeSheet: View {
+    @Bindable var model: ProjectViewModel
+
+    var body: some View {
+        PhoneSheetScaffold(title: L("Next Take")) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                    PhoneSectionHead(L("Style"))
+                    Picker("Style", selection: Binding(get: { model.project.style }, set: { model.setStyle($0) })) {
+                        ForEach(MusicStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: model.project.style) { PhoneHaptics.selection() }
+                    PhoneLengthControl(model: model)
+                    PhoneSectionHead(L("Seed"))
+                    PhoneSeedControls(model: model)
+                    PhoneSectionHead(L("Model"))
+                    Picker("Model", selection: Binding(get: { model.project.model }, set: { model.setModel($0) })) {
+                        ForEach(NoteModel.allCases) { choice in
+                            Text(choice.title).tag(choice)
+                                .disabled(choice == .fineTuned && !model.hasFinetunedForStyle)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    PhoneSectionHead(L("Song"))
+                    PhoneSongSettings(model: model)
+                }
+                .phoneSheetPadding()
+            }
+        }
+        .saudadeStyle(model.project.style)
     }
 }
 
@@ -427,22 +463,26 @@ struct PhoneLogSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.md) {
-            PhoneSheetHeader(title: "Details") {
-                Button("Copy") { Pasteboard.copy(text) }.buttonStyle(PhoneChipStyle())
+        PhoneSheetScaffold(title: L("Details")) {
+            Button("Copy") { Pasteboard.copy(text) }
+        } content: {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                ScrollView {
+                    Text(text).font(.system(.footnote, design: .monospaced)).foregroundStyle(.ink2)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, SaudadeSpace.s12)
+                }
+                if case .offline = model.status {
+                    Button { Task { try? await model.generator.restart() } } label: {
+                        Text("Restart").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.saudadePrimary)
+                }
             }
-            ScrollView {
-                Text(text).font(.system(size: 13, design: .monospaced)).foregroundStyle(Color.lfbTextSecondary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if case .offline = model.status {
-                Button("Restart") { Task { try? await model.generator.restart() } }
-                    .buttonStyle(PhoneBigButtonStyle())
-            }
+            .phoneSheetPadding()
         }
-        .padding(.horizontal, LFBSpace.lg)
-        .padding(.bottom, LFBSpace.lg)
+        .saudadeStyle(model.project.style)
     }
 }
 #endif
