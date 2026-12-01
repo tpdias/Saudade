@@ -24,7 +24,11 @@ struct StyleBand<Actions: View>: View {
 
     var body: some View {
         HStack(alignment: isCompact ? .center : .bottom, spacing: isCompact ? SaudadeSpace.s12 : SaudadeSpace.s24) {
-            SleeveArt(style: style, size: isCompact ? SaudadeSize.sleeveCompact : SaudadeSize.sleeveSize())
+            let sleeve = isCompact ? SaudadeSize.sleeveCompact : SaudadeSize.sleeveSize()
+            SleeveArt(style: style)
+                .frame(width: sleeve, height: sleeve)
+                .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
+                .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
             Group {
                 if isCompact {
                     HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s12) {
@@ -70,44 +74,6 @@ struct StyleBand<Actions: View>: View {
         } else {
             Text(verbatim: title).accessibilityAddTraits(.isHeader)
         }
-    }
-}
-
-/// The code-drawn record sleeve: a dark disc with faint grooves on the band colour, a glow ring
-/// label and the four note bars in the stage track colours. Square, `radius-sleeve`, lifted by
-/// `shadow-sleeve`. Decorative.
-struct SleeveArt: View {
-    var style: SaudadeStyle
-    var size: CGFloat
-
-    var body: some View {
-        Canvas { ctx, s in
-            let side = min(s.width, s.height)
-            let c = CGPoint(x: s.width / 2, y: s.height / 2)
-            func circle(_ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)) }
-            ctx.fill(Path(CGRect(origin: .zero, size: s)), with: .color(style.band))
-            let disc = side * 0.38
-            ctx.fill(circle(disc), with: .color(style.stage))
-            for i in 0..<6 {
-                ctx.stroke(circle(disc * (0.5 + 0.085 * CGFloat(i))), with: .color(.white.opacity(0.07)),
-                           lineWidth: max(side * 0.004, 0.5))
-            }
-            let label = disc * 0.36
-            ctx.fill(circle(label), with: .color(style.transport))
-            ctx.stroke(circle(label), with: .color(style.glow), lineWidth: max(side * 0.02, 1))
-            let heights: [CGFloat] = [0.09, 0.14, 0.07, 0.11]
-            let bar = max(side * 0.022, 1.2), gap = bar * 0.7
-            let x0 = c.x - (4 * bar + 3 * gap) / 2
-            for (i, track) in TrackID.core.enumerated() {
-                let h = side * heights[i]
-                let r = CGRect(x: x0 + CGFloat(i) * (bar + gap), y: c.y - h / 2, width: bar, height: h)
-                ctx.fill(Path(roundedRect: r, cornerRadius: bar / 2), with: .color(track.stageColor))
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
-        .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
-        .accessibilityHidden(true)
     }
 }
 
