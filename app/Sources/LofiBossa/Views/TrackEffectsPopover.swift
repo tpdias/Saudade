@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Per-track effects, opened from the FX button on a track row. The same EffectCard used for
-/// the master effects in the inspector, so "drag the card" feels the same at both levels.
+/// Per-track effects, opened from the effects button on a track tag: five Knobs in a row like a
+/// channel strip (Warmth, Grit, Echo, Reverb, Pan), then the track's own busyness and note length.
 struct TrackEffectsPopover: View {
     let track: TrackID
     @Binding var effects: TrackEffects
@@ -14,81 +14,48 @@ struct TrackEffectsPopover: View {
     var onReset: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.md) {
-            HStack(spacing: LFBSpace.sm) {
-                TrackGlyph(id: track, size: 22)
-                Text("\(track.title) effects").font(.lfbHeadline)
+        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+            HStack(spacing: SaudadeSpace.s8) {
+                TrackGlyph(id: track, size: 20)
+                Text(track.title).saudadeFont(.displayS).foregroundStyle(Color.ink)
                 Spacer()
-                Button("Reset", action: onReset)
-                    .buttonStyle(.plain).font(.lfbCaption).foregroundStyle(Color.lfbAccentText)
+                Button("Reset", action: onReset).buttonStyle(.saudadePlain).controlSize(.small)
+                    .disabled(effects.isNeutral && busyness == nil && noteLength == nil)
+                    .accessibilityHint("Puts this track's effects back to the style's defaults")
             }
-            EffectCard(title: "Warmth", caption: "Softens the highs", symbol: "thermometer.sun", amount: $effects.warmth)
-            EffectCard(title: "Grit", caption: "Crunchy, worn-tape texture", symbol: "circle.grid.cross", amount: $effects.grit)
-            EffectCard(title: "Echo", caption: "Repeats that fade away", symbol: "dot.radiowaves.left.and.right", amount: $effects.echo)
-            EffectCard(title: "Reverb", caption: "Space around this part", symbol: "waveform.path.ecg", amount: $effects.reverb)
-
-            VStack(alignment: .leading, spacing: LFBSpace.xs) {
-                HStack {
-                    Text("Pan").font(.lfbBodyMedium)
-                    Spacer()
-                    Text(panLabel).font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-                }
-                HStack(spacing: LFBSpace.sm) {
-                    Text("L").font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                    Slider(value: $effects.pan, in: -1...1).tint(track.color)
-                    Text("R").font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                }
+            HStack(alignment: .top, spacing: SaudadeSpace.s4) {
+                Knob(title: "Warmth", value: $effects.warmth)
+                Knob(title: "Grit", value: $effects.grit)
+                Knob(title: "Echo", value: $effects.echo)
+                Knob(title: "Reverb", value: $effects.reverb)
+                Knob(title: "Pan", value: $effects.pan, range: -1...1, bipolar: true, format: Self.pan)
             }
-
-            Divider()
-            VStack(alignment: .leading, spacing: LFBSpace.xs) {
-                HStack {
-                    Text("Busyness").font(.lfbBodyMedium)
-                    Spacer()
-                    Toggle("Same as song", isOn: Binding(
-                        get: { busyness == nil },
-                        set: { busyness = $0 ? nil : songBusyness }))
-                        .checkboxToggleStyle().font(.lfbCaption)
-                }
-                HStack(spacing: LFBSpace.sm) {
-                    Text("Sparse").font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                    Slider(value: Binding(get: { busyness ?? songBusyness }, set: { busyness = $0 }), in: 0...1)
-                        .tint(track.color)
-                    Text("Busy").font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                }
-                Text("How many of the model's notes this track keeps on the next rewrite or take.")
-                    .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Divider()
-            VStack(alignment: .leading, spacing: LFBSpace.xs) {
-                HStack {
-                    Text("Note length").font(.lfbBodyMedium)
-                    Spacer()
-                    Toggle("Same as song", isOn: Binding(
-                        get: { noteLength == nil },
-                        set: { noteLength = $0 ? nil : songNoteLength }))
-                        .checkboxToggleStyle().font(.lfbCaption)
-                }
-                HStack(spacing: LFBSpace.sm) {
-                    Text("Short").font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                    Slider(value: Binding(get: { noteLength ?? songNoteLength }, set: { noteLength = $0 }), in: 0...1)
-                        .tint(track.color)
-                    Text("Long").font(.lfbCaption).foregroundStyle(Color.lfbTextTertiary)
-                }
-                Text("How long this track's new notes are, on the next rewrite or take.")
-                    .font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            .help("Drag up or down; Shift for fine steps; double-click resets")
+            VStack(spacing: 0) {
+                follow("Busyness", value: $busyness, song: songBusyness,
+                       help: "How many of the model's notes this track keeps on the next rewrite or take")
+                follow("Note length", value: $noteLength, song: songNoteLength,
+                       help: "How long this track's new notes are on the next rewrite or take")
             }
         }
-        .padding(LFBSpace.md)
-        .frame(width: 280)
+        .padding(SaudadeSpace.s16)
+        .frame(width: SaudadePlatform.current.isTouch ? 360 : 312)
     }
 
-    private var panLabel: String {
-        let percent = Int((abs(effects.pan) * 100).rounded())
-        if percent == 0 { return L("Center") }
-        return effects.pan < 0 ? L("Left \(percent)") : L("Right \(percent)")
+    private func follow(_ title: LocalizedStringKey, value: Binding<Double?>, song: Double, help: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ValueSlider(title: title, value: Binding(get: { value.wrappedValue ?? song }, set: { value.wrappedValue = $0 }),
+                        defaultValue: song, help: help)
+            Toggle("Same as song", isOn: Binding(get: { value.wrappedValue == nil },
+                                                 set: { value.wrappedValue = $0 ? nil : song }))
+                .saudadeFont(.caption)
+                .padding(.vertical, SaudadeSpace.s4)
+        }
+    }
+
+    static func pan(_ v: Double) -> String {
+        let percent = Int((abs(v) * 100).rounded())
+        if percent == 0 { return "C" }
+        return v < 0 ? "L\(percent)" : "R\(percent)"
     }
 }

@@ -39,7 +39,7 @@ struct RootView: View {
                 ProjectStageView(model: model, showInspector: $showInspector)
                     .inspector(isPresented: $showInspector) {
                         InspectorView(model: model)
-                            .inspectorColumnWidth(min: 240, ideal: LFBSize.inspectorWidth, max: 340)
+                            .inspectorColumnWidth(min: 240, ideal: SaudadeSize.inspector, max: 340)
                     }
                     .id(id)   // fresh toolbar/focus state when switching projects
             } else {
