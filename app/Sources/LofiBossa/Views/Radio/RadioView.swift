@@ -570,44 +570,23 @@ struct RadioLane: View {
 
 // MARK: - Sleeve
 
-/// The Radio's sleeve, drawn in code: a dark record with faint grooves on the style's stage,
-/// a glow ring for a label and the four note bars in the track colours (the app icon's disc).
-/// Also the lock-screen artwork.
+/// The Radio's sleeve: the shared `RecordDisc` on the style's dark stage, so it stands off the
+/// hero band (the shared `SleeveArt` sits on the band colour, which would melt into it). Also the
+/// lock-screen artwork.
 struct RadioSleeve: View {
     let style: MusicStyle
 
     var body: some View {
         let theme = SaudadeStyle(style)
-        Canvas { ctx, size in
-            let side = min(size.width, size.height)
-            let rect = CGRect(origin: .zero, size: size)
-            ctx.fill(Path(roundedRect: rect, cornerRadius: SaudadeRadius.sleeve), with: .color(theme.stage))
-            // A faint wash of the band from the top corner, so Lo-Fi and Bossa sleeves differ at a glance.
-            ctx.fill(Path(roundedRect: rect, cornerRadius: SaudadeRadius.sleeve),
-                     with: .linearGradient(Gradient(colors: [theme.glow.opacity(0.28), .clear]),
-                                           startPoint: .zero, endPoint: CGPoint(x: size.width * 0.7, y: size.height)))
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            func circle(_ r: CGFloat) -> Path {
-                Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height) * 0.84
+            ZStack {
+                theme.stage
+                LinearGradient(colors: [theme.glow.opacity(0.28), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+                RecordDisc(style: theme, grooves: d >= 48)
+                    .frame(width: d, height: d)
             }
-            let disc = side * 0.42
-            ctx.fill(circle(disc), with: .color(Color(red: 0.04, green: 0.035, blue: 0.07)))
-            var r = disc - side * 0.04
-            while r > side * 0.17 {
-                ctx.stroke(circle(r), with: .color(.white.opacity(0.07)), lineWidth: max(side / 240, 0.5))
-                r -= side * 0.035
-            }
-            let label = side * 0.15
-            ctx.fill(circle(label), with: .color(theme.glow))
-            ctx.fill(circle(label - max(side * 0.02, 1.5)), with: .color(Color(red: 0.06, green: 0.05, blue: 0.1)))
-            let heights: [CGFloat] = [0.5, 0.9, 0.38, 0.7]
-            let barW = side * 0.022, gap = side * 0.014
-            let total = 4 * barW + 3 * gap
-            for (i, track) in TrackID.core.enumerated() {
-                let h = label * 1.1 * heights[i]
-                let bar = CGRect(x: center.x - total / 2 + CGFloat(i) * (barW + gap), y: center.y - h / 2, width: barW, height: h)
-                ctx.fill(Path(roundedRect: bar, cornerRadius: barW / 2), with: .color(track.stageColor))
-            }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve))
         .accessibilityHidden(true)
@@ -643,9 +622,9 @@ struct RadioSettingsPanel: View {
                 .accessibilityIdentifier("radio-style")
             }
             section("Background") {
-                BackgroundSoundPicker(background: settings.background,
-                                      minimumTileWidth: SaudadePlatform.current.isTouch ? 84 : 72)
+                BackgroundSoundPicker(background: settings.background)
             }
+            .help("A bed of sound under the music")
             section("Budget") {
                 VStack(spacing: 0) {
                     ForEach(RadioBudget.allCases) { budget in

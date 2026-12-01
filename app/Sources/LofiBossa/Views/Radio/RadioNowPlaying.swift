@@ -48,7 +48,7 @@ final class RadioNowPlaying {
         let style = station.currentSong?.style ?? station.settings.style
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: station.currentSong?.title ?? L("Tuning in…"),
-            MPMediaItemPropertyArtist: L("\(LFBBrand.name) Radio"),
+            MPMediaItemPropertyArtist: L("\(SaudadeBrand.name) Radio"),
             MPMediaItemPropertyAlbumTitle: "\(station.settings.mood.name) · \(style.title)",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: station.state == .paused ? 0.0 : 1.0,
