@@ -1,22 +1,31 @@
 import SwiftUI
 
 #if os(iOS)
-/// A compact track card (HANDOFF §5.3, `.m-card`): header (tile, name and instrument, rewrite,
-/// M, S) over a full-width lane with the loop range, playhead and write head.
+/// iPhone's TrackCard (docs/design/saudade/components/TrackCard): a stage-coloured card per
+/// instrument, header on top, lane below. The one place tracks are cards, because on a phone
+/// each track is a thing you tap into.
 ///
-/// - Tap the name: track sheet. Long press the header: Instrument, Lock, Edit notes, Rewrite.
-/// - Tap the lane to seek; long press then drag in the lane to set the loop range.
-/// - States as on the Mac row: selected, muted, soloed, silenced by a solo, locked, rewriting,
-///   empty. VoiceOver reads the card as one element with custom actions (HANDOFF §10).
+/// - Header 44: glyph, shape cue, name (`headline`) and instrument (`label`, `stage-ink-2`); on
+///   the right Mute, Solo and More, each a 44 × 44 target. Mute and Solo are toggles; Lock,
+///   Instrument, Edit Notes and Rewrite are in More. Tap the name for the Track sheet.
+/// - Lane 96 with 8 pt notes. Tap to seek; long press then drag to set the loop range (the
+///   medium haptic marks the long press).
+/// - Muted: lane at 28%, M filled in `stage-ink`. Soloed: S filled in `glow`. Silenced by
+///   another solo: the whole card at 55%.
+/// - Dynamic Type: the header grows; the lane height stays; at accessibility sizes the
+///   instrument moves under the name.
 struct PhoneTrackCard: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
+    /// The Duo's outer display: a shorter lane.
     var isShort = false
     var isSelected = false
     var onOpenTrack: () -> Void
 
     @State private var loopAnchor: Double?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var track: Track { model.displayedSnapshot?.track(id) ?? Track(id: id, instrument: id.defaultInstrument) }
     private var binding: Binding<Track> { phoneTrackBinding(model, id) }
@@ -25,90 +34,107 @@ struct PhoneTrackCard: View {
     private var duration: Double { max(model.duration, 1) }
     private var isEmpty: Bool { track.notes.isEmpty && !isRewriting }
     private var hasSong: Bool { model.displayedSnapshot != nil }
-    private var keySize: CGSize { isShort ? CGSize(width: 36, height: 32) : LFBPhoneSize.keyMS }
+    private var laneHeight: CGFloat { isShort ? 64 : SaudadeSize.Phone.trackCardLane }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isShort ? 4 : 6) {
+        VStack(alignment: .leading, spacing: 0) {
             header
             lane
         }
-        .padding(isShort ? EdgeInsets(top: 6, leading: 10, bottom: 8, trailing: 10)
-                         : EdgeInsets(top: 8, leading: 12, bottom: 12, trailing: 12))
-        .background(Color.lfbSurface, in: RoundedRectangle(cornerRadius: isShort ? 16 : LFBPhoneSize.cardRadius))
-        .overlay(RoundedRectangle(cornerRadius: isShort ? 16 : LFBPhoneSize.cardRadius)
-            .strokeBorder(isSelected ? id.color : Color.lfbHairline, lineWidth: isSelected ? 2.5 : 0.5))
-        .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+        .background(style.stage, in: shape)
+        .overlay {
+            if isSelected {
+                shape.strokeBorder(style.glow, lineWidth: SaudadeStroke.playhead)
+            } else if contrast == .increased {
+                shape.strokeBorder(Color.stageLineStrong, lineWidth: 1)
+            }
+        }
         .opacity(isDimmed ? 0.55 : 1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(accessibilityValue)
-        .accessibilityHint("Shows instrument, volume and note editing")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onOpenTrack() }
-        .accessibilityAction(named: track.isMuted ? L("Unmute") : L("Mute")) { binding.wrappedValue.isMuted.toggle() }
-        .accessibilityAction(named: track.isSoloed ? L("Unsolo") : L("Solo")) { binding.wrappedValue.isSoloed.toggle() }
-        .accessibilityAction(named: isRewriting ? L("Stop rewriting") : L("Rewrite")) { rewriteOrStop() }
-        .accessibilityAction(named: track.isLocked ? L("Unlock") : L("Lock")) { binding.wrappedValue.isLocked.toggle() }
-        .accessibilityAction(named: "Edit notes") { model.openEditor(for: id) }
-        .accessibilityAction(named: "Change instrument") { onOpenTrack() }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("track-card-\(id.rawValue)")
     }
 
     // MARK: Header
 
     private var header: some View {
-        HStack(spacing: 6) {
-            Button(action: onOpenTrack) {
-                HStack(spacing: 8) {
-                    TrackGlyph(id: id, size: isShort ? 30 : 34)
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 4) {
-                            Text(id.title).font(.system(size: 16, weight: .semibold, design: .rounded)).lineLimit(1)
-                            if track.isLocked {
-                                Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(id.ink)
-                            }
-                        }
-                        if !typeSize.isAccessibilitySize {
-                            Text(localizedName(track.instrument)).font(.system(size: 12)).foregroundStyle(Color.lfbTextTertiary).lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .opacity(track.isMuted ? 0.5 : 1)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .frame(minHeight: LFBPhoneSize.minHitTarget)
-            .contextMenu { contextMenu }
+        HStack(spacing: 0) {
+            Button(action: onOpenTrack) { title }
+                .buttonStyle(.plain)
+                .contextMenu { moreItems }
+                .accessibilityLabel("\(id.title), \(localizedName(track.instrument))")
+                .accessibilityValue(statusValue)
+                .accessibilityHint("Shows instrument, volume and effects")
+                .accessibilityAction(named: "Edit Notes") { model.openEditor(for: id) }
+                .accessibilityAction(named: isRewriting ? L("Stop Rewriting") : L("Rewrite")) { rewriteOrStop() }
 
-            Button(action: rewriteOrStop) {
-                Image(systemName: isRewriting ? "stop.fill" : "arrow.triangle.2.circlepath")
-                    .font(.system(size: 15, weight: .semibold))
+            Toggle(isOn: binding.isMuted) { Text("M").accessibilityHidden(true) }
+                .toggleStyle(PhoneStageKeyStyle(onFill: .stageInk, onInk: style.stage))
+                .accessibilityLabel("Mute \(id.title)")
+                .accessibilityIdentifier("mute-\(id.rawValue)")
+            Toggle(isOn: binding.isSoloed) { Text("S").accessibilityHidden(true) }
+                .toggleStyle(PhoneStageKeyStyle(onFill: style.glow, onInk: style.onGlow))
+                .accessibilityLabel("Solo \(id.title)")
+                .accessibilityIdentifier("solo-\(id.rawValue)")
+            Menu { moreItems } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(Color.stageInk2)
+                    .frame(width: SaudadeSize.Phone.hit, height: SaudadeSize.Phone.hit)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PhoneKeyStyle(size: keySize))
-            .disabled(!isRewriting && (model.isGeneratorBusy || !hasSong || model.status != .ready || model.isListeningToPastVersion))
-
-            Button("M") { binding.wrappedValue.isMuted.toggle() }
-                .buttonStyle(PhoneKeyStyle(isOn: track.isMuted, onFill: .lfbText, onText: .lfbWindow, size: keySize))
-            Button("S") { binding.wrappedValue.isSoloed.toggle() }
-                .buttonStyle(PhoneKeyStyle(isOn: track.isSoloed, onFill: .lfbAccent, onText: .lfbOnAccent, size: keySize))
+            .accessibilityLabel("More for \(id.title)")
+            .accessibilityIdentifier("track-more-\(id.rawValue)")
         }
-        .frame(height: isShort ? 36 : LFBPhoneSize.cardHeader)
+        .padding(.leading, SaudadeSpace.s12)
+        .padding(.trailing, SaudadeSpace.s4)
+        .frame(minHeight: SaudadeSize.Phone.trackCardHeader)
     }
 
-    @ViewBuilder private var contextMenu: some View {
-        Picker("Instrument", selection: binding.instrument) {
+    private var title: some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            Glyph(id.glyph, line: .stageInk, accent: id.stageColor)
+                .font(.system(size: 20))
+                .frame(width: 24)
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8))
+            layout {
+                HStack(spacing: SaudadeSpace.s4) {
+                    TrackShapeCue(track: id, onStage: true)
+                    Text(id.title).saudadeFont(.headline).foregroundStyle(Color.stageInk)
+                        .lineLimit(2)
+                    if track.isLocked {
+                        Image(systemName: "lock.fill").font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.stageInk2)
+                    }
+                }
+                Text(localizedName(track.instrument)).saudadeFont(.label).foregroundStyle(Color.stageInk2)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, minHeight: SaudadeSize.Phone.hit, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var moreItems: some View {
+        Toggle(isOn: binding.isLocked) {
+            Label("Lock for Next Take", systemImage: "lock")
+        }
+        Picker(selection: binding.instrument) {
             ForEach(id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
+        } label: {
+            Label("Instrument", systemImage: "pianokeys.inverse")
         }
         .pickerStyle(.menu)
-        Button(track.isLocked ? L("Unlock") : L("Lock for Next Take"), systemImage: track.isLocked ? "lock.open" : "lock") {
-            binding.wrappedValue.isLocked.toggle()
-        }
+        Divider()
         Button("Edit Notes", systemImage: "pianokeys") { model.openEditor(for: id) }
             .disabled(!hasSong)
-        Button("Rewrite This Part", systemImage: "arrow.triangle.2.circlepath") { model.rewrite(id) }
-            .disabled(model.isGeneratorBusy || !hasSong || model.status != .ready)
+        Button(isRewriting ? L("Stop Rewriting") : L("Rewrite"),
+               systemImage: isRewriting ? "stop" : "arrow.triangle.2.circlepath", action: rewriteOrStop)
+            .disabled(!isRewriting && (model.isGeneratorBusy || !hasSong || model.status != .ready || model.isListeningToPastVersion))
+        Button("Track Settings", systemImage: "slider.horizontal.3", action: onOpenTrack)
     }
 
     private func rewriteOrStop() {
@@ -121,66 +147,94 @@ struct PhoneTrackCard: View {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .topLeading) {
-                Color.lfbWell
-                if !hasSong || isEmpty { PhoneHatch(color: id.color) }
+                if !hasSong || isEmpty { PhoneHatch(color: .stageLine) }
                 if model.isLoopEnabled || loopAnchor != nil, let range = model.loopRange {
-                    Rectangle().fill(Color.lfbAccentWash)
-                        .overlay(alignment: .leading) { Rectangle().fill(Color.lfbAccent).frame(width: 1.5) }
-                        .overlay(alignment: .trailing) { Rectangle().fill(Color.lfbAccent).frame(width: 1.5) }
+                    Rectangle().fill(style.glow.opacity(0.14))
+                        .overlay(alignment: .leading) { Rectangle().fill(style.glow).frame(width: SaudadeStroke.playhead) }
+                        .overlay(alignment: .trailing) { Rectangle().fill(style.glow).frame(width: SaudadeStroke.playhead) }
                         .frame(width: max(CGFloat((range.upperBound - range.lowerBound) / duration) * w, 2))
                         .offset(x: CGFloat(range.lowerBound / duration) * w)
                 }
-                NoteLaneView(notes: track.notes, duration: duration,
-                             color: track.isMuted ? .lfbTextTertiary : id.color,
-                             glows: !track.isMuted, isDrums: id == .drums)
-                    .padding(.vertical, -3)   // NoteLaneView pads 10; the card lane wants 7
-                    .opacity(isRewriting && model.rewritingRange == nil ? 0.2 : (track.isMuted ? 0.45 : 1))
+                PhoneLaneNotes(notes: track.notes, duration: duration, color: id.stageColor,
+                               thickness: isShort ? 6 : SaudadeSize.Touch.note)
+                    .overlay {
+                        if !track.isMuted {
+                            NoteGlowLayer(notes: track.notes, color: id.stageColor, isDrums: id == .drums) { n, size in
+                                PhoneLaneGeometry.rect(for: n, in: track.notes, size: size, duration: duration,
+                                                       thickness: isShort ? 6 : SaudadeSize.Touch.note)
+                            }
+                        }
+                    }
+                    .opacity(isRewriting && model.rewritingRange == nil ? 0.2 : (track.isMuted ? 0.28 : 1))
                     .allowsHitTesting(false)
                 if hasSong && !model.isGenerating {
-                    Rectangle().fill(Color.lfbText).frame(width: 2)
+                    Rectangle().fill(Color.playhead).frame(width: SaudadeStroke.playhead)
                         .offset(x: CGFloat(min(model.position / duration, 1)) * w - 1)
+                        .accessibilityHidden(true)
                 }
-                if model.isGenerating { SweepView(color: id.color) }
+                if model.isGenerating { SweepView(color: id.stageColor) }
                 overlayPill
                     .frame(width: w, height: geo.size.height)
             }
             .contentShape(Rectangle())
             .gesture(laneGesture(width: w))
         }
-        .frame(minHeight: 24)
-        .clipShape(RoundedRectangle(cornerRadius: LFBPhoneSize.laneRadius))
+        .frame(height: laneHeight)
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: SaudadeRadius.card, bottomTrailingRadius: SaudadeRadius.card,
+                                          style: .continuous))
+        .accessibilityElement()
+        .accessibilityLabel(L("\(id.title) lane, \(track.notes.count) notes"))
+        .accessibilityValue(L("Playhead at \(formatTimecode(model.position))"))
+        .accessibilityAdjustableAction { direction in
+            model.nudgePlayhead(by: direction == .increment ? 5 : -5)
+        }
     }
 
     @ViewBuilder private var overlayPill: some View {
         if isRewriting {
             if let range = model.rewritingRange {
                 GeometryReader { geo in
-                    SweepView(color: id.color)
+                    SweepView(color: id.stageColor)
                         .frame(width: CGFloat((range.upperBound - range.lowerBound) / duration) * geo.size.width)
                         .offset(x: CGFloat(range.lowerBound / duration) * geo.size.width)
                 }
             } else {
-                SweepView(color: id.color)
+                SweepView(color: id.stageColor)
             }
-            RewritePill(text: "Rewriting this track…", action: model.cancelRewrite)
-                .font(.system(size: 13))
+            stagePill {
+                ProgressView().controlSize(.small).tint(.stageInk)
+                Text("Rewriting…")
+                Button("Stop", action: model.cancelRewrite).fontWeight(.semibold).foregroundStyle(style.glow)
+            }
         } else if hasSong && isEmpty && !model.isGenerating {
-            EmptyLane(trackName: id.rawValue, action: { model.rewrite(id) })
-                .disabled(model.isGeneratorBusy || model.status != .ready)
-        } else if case .failed(let message, _, let scope) = model.phase, scope == id {
-            HStack(spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.lfbFailure)
-                Text(message).lineLimit(1)
-                Button("Try again") { model.dismissError(); model.rewrite(id) }
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.lfbAccentText)
+            stagePill {
+                Text("No notes")
+                Button("Write", action: { model.rewrite(id) }).fontWeight(.semibold).foregroundStyle(style.glow)
+                    .disabled(model.isGeneratorBusy || model.status != .ready)
             }
-            .font(.system(size: 12))
-            .padding(.horizontal, 10).frame(height: 28)
-            .background(Color.lfbRaised, in: Capsule())
+        } else if case .failed(let message, _, let scope) = model.phase, scope == id {
+            stagePill {
+                Image(systemName: "xmark.octagon.fill").foregroundStyle(Color.statusFailure)
+                Text(message).lineLimit(1)
+                Button("Try Again") { model.dismissError(); model.rewrite(id) }
+                    .fontWeight(.semibold).foregroundStyle(style.glow)
+            }
         }
     }
 
-    /// Tap seeks; long press then drag sets the loop range (HANDOFF §5.3).
+    private func stagePill<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: SaudadeSpace.s8) { content() }
+            .saudadeFont(.caption)
+            .foregroundStyle(Color.stageInk)
+            .buttonStyle(.plain)
+            .padding(.horizontal, SaudadeSpace.s12)
+            .frame(minHeight: 32)
+            .background(style.transport, in: RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous)
+                .strokeBorder(Color.stageLine, lineWidth: SaudadeStroke.hairline))
+    }
+
+    /// Tap seeks; long press then drag sets the loop range.
     private func laneGesture(width: CGFloat) -> some Gesture {
         let seconds: (CGFloat) -> Double = { x in min(max(Double(x / max(width, 1)) * duration, 0), duration) }
         let loopDrag = LongPressGesture(minimumDuration: 0.35)
@@ -189,7 +243,7 @@ struct PhoneTrackCard: View {
                 guard case .second(true, let drag?) = value else { return }
                 if loopAnchor == nil {
                     loopAnchor = seconds(drag.startLocation.x)
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    PhoneHaptics.medium()
                 }
                 let a = loopAnchor ?? 0, b = seconds(drag.location.x)
                 let lo = min(a, b), hi = max(a, b)
@@ -202,195 +256,133 @@ struct PhoneTrackCard: View {
         })
     }
 
-    // MARK: Accessibility
-
-    private var accessibilityLabel: String { "\(id.title) track, \(track.instrument)" }
-    private var accessibilityValue: String {
+    private var statusValue: String {
         var parts: [String] = []
-        if track.isMuted { parts.append("muted") }
-        if track.isSoloed { parts.append("soloed") }
-        if isDimmed { parts.append("silenced by another solo") }
-        if track.isLocked { parts.append("locked") }
-        if isRewriting { parts.append("rewriting") }
-        if hasSong && isEmpty { parts.append("no notes") }
+        if isDimmed { parts.append(L("silenced by another solo")) }
+        if track.isLocked { parts.append(L("locked")) }
+        if isRewriting { parts.append(L("rewriting")) }
+        if hasSong && isEmpty { parts.append(L("no notes")) }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Diagonal hatching for a lane with no notes.
+struct PhoneHatch: View {
+    let color: Color
+    var body: some View {
+        Canvas { ctx, size in
+            var x: CGFloat = -size.height
+            while x < size.width {
+                var path = Path()
+                path.move(to: CGPoint(x: x, y: size.height))
+                path.addLine(to: CGPoint(x: x + size.height, y: 0))
+                ctx.stroke(path, with: .color(color), lineWidth: 1)
+                x += 10
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
 // MARK: - Floating transport
 
-/// The floating transport (HANDOFF §5.2, `.m-tp`): scrubber with the playhead knob and the loop
-/// range, the time row, then Sound · back to start · play · loop · Versions.
-/// Drag the knob to scrub; drag anywhere else on the scrubber to set the loop range; tap to seek.
+/// The floating glass transport (components/Transport, iPhone): 64 pt, `radius-card`, system
+/// glass tinted with the transport colour so it reads as the end of the stage. Back to start,
+/// the 56 pt play disc and Loop on the left; the time (`timecode`, current in `stage-ink`,
+/// duration in `stage-ink-2`); Sound and Versions on the right. No generator state when all is
+/// well. At accessibility sizes the time shows the current time only.
 struct PhoneTransport: View {
     @Bindable var model: ProjectViewModel
-    var isShort = false
     var onSound: () -> Void
     var onVersions: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var hasSong: Bool { model.displayedSnapshot != nil }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous) }
 
     var body: some View {
-        VStack(spacing: 2) {
-            PhoneScrubber(model: model)
-                .frame(height: 28)
-                .disabled(!hasSong)
-            if !isShort {
-                HStack {
-                    Text(formatTimecode(model.position))
-                    Spacer()
-                    if let range = model.loopRange {
-                        Button { model.clearLoop() } label: {
-                            HStack(spacing: 3) {
-                                Text("Loop \(formatTimecode(range.lowerBound)) – \(formatTimecode(range.upperBound))")
-                                Image(systemName: "xmark.circle.fill")
-                            }
-                            .foregroundStyle(model.isLoopEnabled ? Color.lfbAccentText : Color.lfbTextTertiary)
-                            .frame(minHeight: 22)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear loop \(formatTimecode(range.lowerBound)) to \(formatTimecode(range.upperBound))")
-                    }
-                    Spacer()
-                    Text(formatTimecode(model.duration))
-                }
-                .font(.system(size: 12)).monospacedDigit()
-                .foregroundStyle(Color.lfbTextTertiary)
-                .padding(.top, -4)
+        HStack(spacing: SaudadeSpace.s4) {
+            Button { model.seek(to: model.loopRange?.lowerBound ?? 0) } label: {
+                Image(systemName: "backward.end.fill")
             }
-            HStack {
-                paneButton("Sound", "slider.horizontal.3", action: onSound)
-                    .accessibilityIdentifier("sound")
-                Spacer()
-                Button { model.seek(to: model.loopRange?.lowerBound ?? 0) } label: {
-                    Image(systemName: "backward.end.fill").font(.system(size: 20))
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain).foregroundStyle(Color.lfbTextSecondary)
-                .disabled(!hasSong)
-                .accessibilityLabel("Back to start")
-                Spacer()
-                Button(action: model.togglePlay) {
-                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color.lfbWindow)
-                        .frame(width: isShort ? LFBPhoneSize.playButtonShort : LFBPhoneSize.playButton,
-                               height: isShort ? LFBPhoneSize.playButtonShort : LFBPhoneSize.playButton)
-                        .background(Color.lfbText, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!hasSong)
-                .opacity(hasSong ? 1 : 0.35)
-                .accessibilityLabel(model.isPlaying ? L("Pause") : L("Play"))
-                .accessibilityIdentifier("play")
-                Spacer()
-                Button(action: model.toggleLoop) {
-                    Image(systemName: "repeat").font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(model.isLoopEnabled ? Color.lfbAccentText : Color.lfbTextSecondary)
-                        .frame(width: 44, height: 44)
-                        .background(model.isLoopEnabled ? Color.lfbAccentWash : .clear, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(model.loopRange == nil)
-                .opacity(model.loopRange == nil ? 0.4 : 1)
-                .accessibilityLabel("Loop the selected range")
-                .accessibilityValue(model.isLoopEnabled ? L("On") : L("Off"))
-                Spacer()
-                paneButton("Versions", "clock.arrow.circlepath", action: onVersions)
-                    .accessibilityIdentifier("versions")
+            .buttonStyle(PhoneStageIconStyle())
+            .disabled(!hasSong)
+            .accessibilityLabel("Back to Start")
+
+            Button {
+                model.togglePlay()
+                PhoneHaptics.light()
+            } label: {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
             }
+            .buttonStyle(.saudadePlayDisc)
+            .disabled(!hasSong)
+            .opacity(hasSong ? 1 : 0.4)
+            .accessibilityLabel(model.isPlaying ? L("Pause") : L("Play"))
+            .accessibilityIdentifier("play")
+
+            Button {
+                model.toggleLoop()
+                PhoneHaptics.selection()
+            } label: {
+                Image(systemName: "repeat")
+            }
+            .buttonStyle(PhoneStageIconStyle(isOn: model.isLoopEnabled))
+            .disabled(model.loopRange == nil)
+            .contextMenu {
+                if model.loopRange != nil {
+                    Button("Clear Loop", systemImage: "xmark", action: model.clearLoop)
+                }
+            }
+            .accessibilityLabel("Loop")
+            .accessibilityValue(model.isLoopEnabled ? L("On") : L("Off"))
+            .accessibilityAddTraits(model.isLoopEnabled ? .isSelected : [])
+
+            time
+                .padding(.leading, SaudadeSpace.s4)
+            Spacer(minLength: 0)
+
+            Button(action: onSound) { Image(systemName: "slider.horizontal.3") }
+                .buttonStyle(PhoneStageIconStyle())
+                .accessibilityLabel("Sound")
+                .accessibilityIdentifier("sound")
+            Button(action: onVersions) { Image(systemName: "clock.arrow.circlepath") }
+                .buttonStyle(PhoneStageIconStyle())
+                .accessibilityLabel("Versions")
+                .accessibilityIdentifier("versions")
         }
-        .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-        .background(Color.lfbRaised, in: RoundedRectangle(cornerRadius: LFBPhoneSize.transportRadius))
-        .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
-        .overlay(RoundedRectangle(cornerRadius: LFBPhoneSize.transportRadius).strokeBorder(Color.lfbHairline, lineWidth: 0.5))
+        .padding(.horizontal, SaudadeSpace.s4)
+        .frame(minHeight: SaudadeSize.Phone.transport)
+        .glassEffect(.regular.tint(style.transport.opacity(0.82)), in: shape)
+        .overlay { if contrast == .increased { shape.strokeBorder(Color.stageLineStrong, lineWidth: 1.5) } }
+        .environment(\.colorScheme, .dark)   // the transport continues the stage: dark in every appearance
     }
 
-    private func paneButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 1) {
-                Image(systemName: symbol).font(.system(size: 20))
-                if !isShort && !typeSize.isAccessibilitySize {
-                    Text(title).font(.system(size: 11, weight: .medium))
-                }
+    private var time: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(formatTimecode(model.position))
+                .saudadeFont(.timecode)
+                .foregroundStyle(Color.stageInk)
+                .monospacedDigit()
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            if !typeSize.isAccessibilitySize {
+                Text(formatTimecode(model.duration))
+                    .saudadeFont(.meta)
+                    .foregroundStyle(Color.stageInk2)
+                    .monospacedDigit()
             }
-            .foregroundStyle(Color.lfbTextSecondary)
-            .frame(width: isShort ? 48 : 64, height: 48)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-    }
-}
-
-/// The transport's scrubber: track, played part, loop range and the playhead knob.
-struct PhoneScrubber: View {
-    @Bindable var model: ProjectViewModel
-    @State private var mode: Mode?
-    @State private var anchor: Double = 0
-    private enum Mode { case scrub, loop }
-
-    private var duration: Double { max(model.duration, 1) }
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let px = CGFloat(min(model.position / duration, 1)) * w
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.lfbControlHairline).frame(height: 4)
-                if let range = model.loopRange {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.lfbAccentWash)
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.lfbAccent, lineWidth: 1.5))
-                        .frame(width: max(CGFloat((range.upperBound - range.lowerBound) / duration) * w, 6), height: 18)
-                        .offset(x: CGFloat(range.lowerBound / duration) * w)
-                        .opacity(model.isLoopEnabled ? 1 : 0.5)
-                }
-                Capsule().fill(Color.lfbText).frame(width: px, height: 4)
-                Circle().fill(Color.lfbText).frame(width: 16, height: 16)
-                    .overlay(Circle().strokeBorder(Color.lfbRaised, lineWidth: 2))
-                    .offset(x: px - 8)
-            }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(drag(width: w, knobX: px))
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Playhead")
-        .accessibilityValue("\(formatTimecode(model.position)) of \(formatTimecode(model.duration))")
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Time")
+        .accessibilityValue(L("\(formatTimecode(model.position)) of \(formatTimecode(model.duration))"))
         .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: model.nudgePlayhead(by: 5)
-            case .decrement: model.nudgePlayhead(by: -5)
-            @unknown default: break
-            }
+            model.nudgePlayhead(by: direction == .increment ? 5 : -5)
         }
-    }
-
-    private func drag(width: CGFloat, knobX: CGFloat) -> some Gesture {
-        let t: (CGFloat) -> Double = { x in min(max(Double(x / max(width, 1)) * duration, 0), duration) }
-        return DragGesture(minimumDistance: 0)
-            .onChanged { g in
-                if mode == nil {
-                    let moved = abs(g.translation.width) > 6
-                    if abs(g.startLocation.x - knobX) <= 22 { mode = .scrub }
-                    else if moved { mode = .loop; anchor = t(g.startLocation.x) }
-                    else { return }
-                }
-                switch mode {
-                case .scrub: model.seek(to: t(g.location.x))
-                case .loop:
-                    let b = t(g.location.x)
-                    let lo = min(anchor, b), hi = max(anchor, b)
-                    model.setLoopRange(lo...max(hi, min(lo + 0.5, duration)))
-                case nil: break
-                }
-            }
-            .onEnded { g in
-                if mode == nil { model.seek(to: t(g.location.x)) }   // a tap
-                mode = nil
-            }
+        .accessibilityIdentifier("transport-time")
     }
 }
 #endif
