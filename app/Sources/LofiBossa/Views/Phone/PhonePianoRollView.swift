@@ -19,6 +19,8 @@ struct PhonePianoRollView: View {
     @Bindable var model: ProjectViewModel
     let track: TrackID
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.colorSchemeContrast) private var contrast
 
     enum Tool { case select, draw }
     @State private var tool: Tool = .select
@@ -44,6 +46,7 @@ struct PhonePianoRollView: View {
     @State private var pinchAnchor: Double = 0
     @State private var stemID: Note.ID?
     @State private var lastAuditioned: Int?
+    @State private var lastSnapStart: Double?
 
     private enum DragKind { case move, resize, pan, marquee }
 
@@ -53,8 +56,8 @@ struct PhonePianoRollView: View {
     private static let snapLabels: [Double: String] = [0: L("Off"), 0.1: "0.1 s", 0.25: "0.25 s", 0.5: "0.5 s", 1: "1 s"]
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
-    private var rowH: CGFloat { isLandscape ? LFBPhoneSize.pianoRowHeightLandscape : LFBPhoneSize.pianoRowHeight }
-    private var keyW: CGFloat { LFBPhoneSize.pianoKeyColumn }
+    private var rowH: CGFloat { isLandscape ? SaudadeSize.Phone.pianoRowHeightLandscape : SaudadeSize.Phone.pianoRowHeight }
+    private var keyW: CGFloat { SaudadeSize.Phone.pianoKeyColumn }
     private var notes: [Note] { model.displayedSnapshot?.track(track).notes ?? [] }
     private var selected: [Note] { notes.filter { model.selectedNoteIDs.contains($0.id) } }
     private var duration: Double { max(model.duration, 1) }
@@ -69,8 +72,9 @@ struct PhonePianoRollView: View {
             roll
             if !isLandscape { actionBar }
         }
-        .background(Color.lfbWindow)
+        .background(Color.canvas)
         .toolbar(.hidden, for: .navigationBar)
+        .saudadeStyle(model.project.style)
         .onAppear {
             PhoneOrientation.set(.allButUpsideDown)
             visibleSeconds = min(isLandscape ? 24 : 12, duration)
@@ -89,9 +93,12 @@ struct PhonePianoRollView: View {
 
     private var title: some View {
         VStack(spacing: 0) {
-            Text(track.title).font(.system(size: 16, weight: .semibold, design: .rounded))
-            Text("\(instrument) · \(formatTimecode(startTime)) – \(formatTimecode(min(startTime + visibleSeconds, duration)))")
-                .font(.system(size: 12)).foregroundStyle(Color.lfbTextTertiary).monospacedDigit()
+            HStack(spacing: SaudadeSpace.s4) {
+                TrackShapeCue(track: track)
+                Text(track.title).saudadeFont(.displayS).foregroundStyle(.ink)
+            }
+            Text("\(localizedName(instrument)) · \(formatTimecode(startTime))–\(formatTimecode(min(startTime + visibleSeconds, duration)))")
+                .saudadeFont(.meta).foregroundStyle(.ink3).monospacedDigit()
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity)
@@ -103,7 +110,7 @@ struct PhonePianoRollView: View {
     private var topBar: some View {
         HStack(spacing: 6) {
             Button("Done") { model.closeEditor() }
-                .buttonStyle(PhoneChipStyle())
+                .buttonStyle(.saudadePlain)
                 .fontWeight(.semibold)
                 .fixedSize()
                 .accessibilityIdentifier("roll-done")
@@ -114,12 +121,12 @@ struct PhonePianoRollView: View {
                 otherPartsChip
                 undoButton
                 selectionControls
-                playButton(size: 40)
+                PhonePlayDisc(isPlaying: model.isPlaying, size: 40, action: model.togglePlay)
             }
         }
         .padding(.horizontal, isLandscape ? 0 : 10)
-        .frame(height: LFBPhoneSize.navBar + 6)
-        .tint(track.color)
+        .frame(height: 50)
+        .tint(style.accent)
     }
 
     private var toolPicker: some View {
@@ -132,7 +139,7 @@ struct PhonePianoRollView: View {
     }
 
     private var optionBar: some View {
-        HStack(spacing: LFBSpace.sm) {
+        HStack(spacing: SaudadeSpace.s8) {
             snapMenu
             otherPartsChip
             Spacer()
@@ -150,7 +157,7 @@ struct PhonePianoRollView: View {
         } label: {
             HStack(spacing: 5) {
                 Text(isLandscape ? (Self.snapLabels[snap] ?? "") : L("Snap \(Self.snapLabels[snap] ?? "")"))
-                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.lfbTextTertiary)
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(.ink3)
             }
         }
         .buttonStyle(PhoneChipStyle())
@@ -168,14 +175,14 @@ struct PhonePianoRollView: View {
     private var undoButton: some View {
         Button(action: model.undoNoteEdit) { Image(systemName: "arrow.uturn.backward").font(.system(size: 19)).frame(width: 44, height: 44) }
             .disabled(!model.canUndoNoteEdit)
-            .foregroundStyle(model.canUndoNoteEdit ? Color.lfbAccentText : Color.lfbTextTertiary)
+            .foregroundStyle(model.canUndoNoteEdit ? style.accent : Color.ink3)
             .accessibilityLabel(model.noteUndoTitle.map { L("Undo \($0)") } ?? L("Undo note edit"))
             .accessibilityIdentifier("roll-undo")
     }
 
     @ViewBuilder private var selectionControls: some View {
         Text(selected.isEmpty ? (isLandscape ? "" : L("Tap a note to select it")) : (isLandscape ? L("\(selected.count) selected") : L("\(selected.count) selected · Loudness")))
-            .font(.system(size: 13)).foregroundStyle(Color.lfbTextSecondary).lineLimit(1).fixedSize()
+            .saudadeFont(.label).foregroundStyle(.ink2).lineLimit(1).fixedSize()
         if !selected.isEmpty {
             Slider(value: loudnessBinding, in: 1...127) { editing in
                 editing ? model.beginNoteGesture() : model.endNoteGesture()
@@ -195,23 +202,11 @@ struct PhonePianoRollView: View {
     private var actionBar: some View {
         HStack(spacing: 6) {
             selectionControls
-            playButton(size: 44)
+            PhonePlayDisc(isPlaying: model.isPlaying, size: 44, action: model.togglePlay)
         }
-        .foregroundStyle(Color.lfbAccentText)
-        .tint(track.color)
+        .foregroundStyle(style.accent)
+        .tint(style.accent)
         .padding(EdgeInsets(top: 10, leading: 12, bottom: 4, trailing: 12))
-    }
-
-    private func playButton(size: CGFloat) -> some View {
-        Button(action: model.togglePlay) {
-            Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.lfbWindow)
-                .frame(width: size, height: size)
-                .background(Color.lfbText, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(model.isPlaying ? L("Pause") : L("Play"))
     }
 
     private var loudnessBinding: Binding<Double> {
@@ -229,25 +224,26 @@ struct PhonePianoRollView: View {
     private var roll: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Color.lfbWindow.frame(width: keyW)
+                style.transport.frame(width: keyW)
                 ruler
             }
             .frame(height: 20)
-            .overlay(alignment: .bottom) { Divider() }
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.stageLineStrong).frame(height: 1) }
             HStack(spacing: 0) {
                 keys
                 grid
             }
             HStack(spacing: 0) {
-                Text("Loud").font(.system(size: 9)).foregroundStyle(Color.lfbTextTertiary)
+                Image(systemName: "speaker.wave.2").font(.system(size: 11)).foregroundStyle(Color.stageInk2)
+                    .accessibilityHidden(true)
                     .frame(width: keyW)
                 loudnessLane
             }
             .frame(height: isLandscape ? 44 : 64)
-            .overlay(alignment: .top) { Divider() }
+            .overlay(alignment: .top) { Rectangle().fill(Color.stageLineStrong).frame(height: 1) }
         }
-        .background(Color.lfbSurface)
-        .overlay(alignment: .top) { Divider() }
+        .background(style.stage)
+        .environment(\.colorScheme, .dark)
     }
 
     private func x(_ t: Double) -> CGFloat { CGFloat(t - startTime) * pps }
@@ -266,7 +262,7 @@ struct PhonePianoRollView: View {
             while x(t) < size.width {
                 // Labels are whole seconds (m:ss); half-second ticks keep their grid line only.
                 if t >= 0 && t <= duration && t.truncatingRemainder(dividingBy: 1) == 0 {
-                    ctx.draw(Text(formatTimecode(t)).font(.system(size: 11)).foregroundStyle(Color.lfbTextTertiary),
+                    ctx.draw(Text(formatTimecode(t)).font(.saudade(.ruler)).foregroundStyle(Color.stageInk2),
                              at: CGPoint(x: x(t) + 3, y: size.height / 2), anchor: .leading)
                 }
                 t += tickStep
@@ -284,17 +280,17 @@ struct PhonePianoRollView: View {
                 let top = y(p)
                 guard top > -rowH, top < size.height else { continue }
                 let r = CGRect(x: 0, y: top, width: size.width, height: rowH)
-                if Self.blackKeys.contains(p % 12) { ctx.fill(Path(r), with: .color(Color.lfbHairline)) }
-                ctx.fill(Path(CGRect(x: 0, y: top + rowH - 0.5, width: size.width, height: 0.5)), with: .color(Color.lfbHairline))
+                if Self.blackKeys.contains(p % 12) { ctx.fill(Path(r), with: .color(Color.stageLine)) }
+                ctx.fill(Path(CGRect(x: 0, y: top + rowH - 0.5, width: size.width, height: 0.5)), with: .color(Color.stageLine))
                 if p % 12 == 0 {
-                    ctx.draw(Text(verbatim: NoteName.localized(pitch: p)).font(.system(size: 10)).foregroundStyle(Color.lfbTextTertiary),
+                    ctx.draw(Text(verbatim: NoteName.localized(pitch: p)).font(.saudade(.ruler)).foregroundStyle(Color.stageInk2),
                              at: CGPoint(x: size.width - 4, y: top + rowH / 2), anchor: .trailing)
                 }
             }
         }
         .frame(width: keyW)
-        .background(Color.lfbWindow)
-        .overlay(alignment: .trailing) { Divider() }
+        .background(style.transport)
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.stageLineStrong).frame(width: 1) }
         .clipped()
         .accessibilityHidden(true)
     }
@@ -305,13 +301,13 @@ struct PhonePianoRollView: View {
                 let top = y(p)
                 guard top > -rowH, top < size.height else { continue }
                 if Self.blackKeys.contains(p % 12) {
-                    ctx.fill(Path(CGRect(x: 0, y: top, width: size.width, height: rowH)), with: .color(Color.lfbHairline.opacity(0.5)))
+                    ctx.fill(Path(CGRect(x: 0, y: top, width: size.width, height: rowH)), with: .color(Color.stageLine.opacity(0.5)))
                 }
-                ctx.fill(Path(CGRect(x: 0, y: top + rowH - 0.5, width: size.width, height: 0.5)), with: .color(Color.lfbHairline))
+                ctx.fill(Path(CGRect(x: 0, y: top + rowH - 0.5, width: size.width, height: 0.5)), with: .color(Color.stageLine))
             }
             var t = (startTime / tickStep).rounded(.down) * tickStep
             while x(t) < size.width {
-                ctx.fill(Path(CGRect(x: x(t), y: 0, width: 1, height: size.height)), with: .color(Color.lfbHairline))
+                ctx.fill(Path(CGRect(x: x(t), y: 0, width: 1, height: size.height)), with: .color(Color.stageLine))
                 t += tickStep
             }
             if showOtherParts, let snapshot = model.displayedSnapshot {
@@ -320,18 +316,20 @@ struct PhonePianoRollView: View {
                         let r = noteRect(n)
                         guard r.maxX >= 0, r.minX <= size.width, r.maxY >= 0, r.minY <= size.height else { continue }
                         let ghost = CGRect(x: r.minX, y: r.minY + rowH / 3, width: r.width, height: rowH / 3)
-                        ctx.fill(Path(roundedRect: ghost, cornerRadius: 2), with: .color(other.id.color.opacity(0.3)))
+                        ctx.fill(Path(roundedRect: ghost, cornerRadius: 2), with: .color(other.id.stageColor.opacity(0.3)))
                     }
                 }
             }
             for n in notes {
                 let r = noteRect(n).insetBy(dx: 0, dy: 1)
                 guard r.maxX >= 0, r.minX <= size.width, r.maxY >= 0, r.minY <= size.height else { continue }
-                let path = Path(roundedRect: r, cornerRadius: min(5, r.height / 2))
-                ctx.fill(path, with: .color(track.color))
+                let path = Path(roundedRect: r, cornerRadius: SaudadeRadius.note)
+                ctx.fill(path, with: .color(track.stageColor))
+                if contrast == .increased { ctx.stroke(path, with: .color(Color.stageInk.opacity(0.3)), lineWidth: 1) }
                 if model.selectedNoteIDs.contains(n.id) {
-                    ctx.stroke(Path(roundedRect: r.insetBy(dx: -2, dy: -2), cornerRadius: 6), with: .color(Color.lfbSurface), lineWidth: 2)
-                    ctx.stroke(Path(roundedRect: r.insetBy(dx: -4, dy: -4), cornerRadius: 7), with: .color(Color.lfbText), lineWidth: 2)
+                    // Selection edges: 2 pt in the style's glow, with a stage gap so they read on the note colour.
+                    ctx.stroke(Path(roundedRect: r.insetBy(dx: -2, dy: -2), cornerRadius: 3), with: .color(style.stage), lineWidth: 2)
+                    ctx.stroke(Path(roundedRect: r.insetBy(dx: -4, dy: -4), cornerRadius: 4), with: .color(style.glow), lineWidth: SaudadeStroke.playhead)
                 }
             }
             // Resize handles on the selection (one per note, on its right edge)
@@ -339,18 +337,18 @@ struct PhonePianoRollView: View {
                 for n in selected {
                     let r = noteRect(n)
                     let h = CGRect(x: r.maxX - 6, y: r.midY - 13, width: 12, height: 26)
-                    ctx.fill(Path(roundedRect: h.insetBy(dx: -2, dy: -2), cornerRadius: 8), with: .color(Color.lfbSurface))
-                    ctx.fill(Path(roundedRect: h, cornerRadius: 6), with: .color(Color.lfbText))
+                    ctx.fill(Path(roundedRect: h.insetBy(dx: -2, dy: -2), cornerRadius: 8), with: .color(style.stage))
+                    ctx.fill(Path(roundedRect: h, cornerRadius: 6), with: .color(style.glow))
                 }
             }
             drawLoopAndPlayhead(&ctx, size: size)
             if let m = marquee {
-                ctx.fill(Path(m), with: .color(Color.lfbAccent.opacity(0.12)))
-                ctx.stroke(Path(m), with: .color(Color.lfbAccent), lineWidth: 1)
+                ctx.fill(Path(m), with: .color(style.glow.opacity(0.12)))
+                ctx.stroke(Path(m), with: .color(style.glow), lineWidth: 1)
             }
         }
         .overlay {
-            NoteGlowLayer(notes: notes, color: track.color, isDrums: track == .drums) { n, size in
+            NoteGlowLayer(notes: notes, color: track.stageColor, isDrums: track == .drums) { n, size in
                 let r = noteRect(n).insetBy(dx: 0, dy: 1)
                 return r.maxX >= 0 && r.minX <= size.width && r.maxY >= 0 && r.minY <= size.height ? r : nil
             }
@@ -389,11 +387,11 @@ struct PhonePianoRollView: View {
     private func drawLoopAndPlayhead(_ ctx: inout GraphicsContext, size: CGSize) {
         if model.isLoopEnabled, let range = model.loopRange {
             let r = CGRect(x: x(range.lowerBound), y: 0, width: max(x(range.upperBound) - x(range.lowerBound), 1), height: size.height)
-            ctx.fill(Path(r), with: .color(Color.lfbAccentWash))
+            ctx.fill(Path(r), with: .color(style.glow.opacity(0.14)))
         }
         let px = x(min(model.position, duration))
         if px >= -2, px <= size.width + 2 {
-            ctx.fill(Path(CGRect(x: px - 1, y: 0, width: 2, height: size.height)), with: .color(Color.lfbText))
+            ctx.fill(Path(CGRect(x: px - 1, y: 0, width: 2, height: size.height)), with: .color(Color.playhead))
         }
     }
 
@@ -462,7 +460,7 @@ struct PhonePianoRollView: View {
                     tap(at: g.startLocation)
                 }
                 dragKind = nil; dragOriginals = [:]; dragAnchor = nil; marquee = nil; longPressArmed = false
-                lastAuditioned = nil; touchStart = nil
+                lastAuditioned = nil; touchStart = nil; lastSnapStart = nil
                 model.endNoteGesture()
             }
     }
@@ -509,6 +507,10 @@ struct PhonePianoRollView: View {
             updated[i].pitch = min(max(o.pitch + dp, Self.lowPitch), Self.highPitch)
         }
         model.updateEditingNotes(updated, for: track)
+        if snap > 0, let moved = updated.first(where: { $0.id == id }), moved.start != lastSnapStart {
+            if lastSnapStart != nil { PhoneHaptics.selection() }   // snapping to the next step
+            lastSnapStart = moved.start
+        }
         if let moved = updated.first(where: { $0.id == id }), moved.pitch != lastAuditioned {
             lastAuditioned = moved.pitch
             audition(moved.pitch, moved.velocity)
@@ -534,14 +536,14 @@ struct PhonePianoRollView: View {
                 guard sx >= -4, sx <= size.width else { continue }
                 let h = CGFloat(n.velocity) / 127 * (size.height - 8)
                 let isSel = model.selectedNoteIDs.contains(n.id)
-                let color = isSel ? track.color : track.color.opacity(0.45)
+                let color = isSel ? track.stageColor : track.stageColor.opacity(0.45)
                 ctx.fill(Path(roundedRect: CGRect(x: sx, y: size.height - h, width: 4, height: h), cornerRadius: 2), with: .color(color))
                 if isSel {
-                    ctx.fill(Path(ellipseIn: CGRect(x: sx - 2, y: size.height - h - 4, width: 8, height: 8)), with: .color(Color.lfbText))
+                    ctx.fill(Path(ellipseIn: CGRect(x: sx - 2, y: size.height - h - 4, width: 8, height: 8)), with: .color(Color.stageInk))
                 }
             }
         }
-        .background(Color.lfbSurface)
+        .background(style.stage)
         .clipped()
         .contentShape(Rectangle())
         .gesture(

@@ -3,146 +3,263 @@ import SwiftUI
 #if os(iOS)
 import UIKit
 
-// Small building blocks shared by the iPhone screens (docs/design/artboards/lfb.css, `.m-*`).
+// Small building blocks shared by the iPhone screens, on the Saudade design system
+// (docs/design/saudade/README.md; code.md lists the Swift API).
 
-/// Capsule chip in the recipe strip and the piano-roll option bar (`.m-chip`, 36 pt high).
-struct PhoneChipStyle: ButtonStyle {
+// MARK: - Haptics
+
+/// The README's haptics table (iOS): selection for segmented changes, tiles and snapping; light
+/// impact for play/pause, mute, solo and lock; medium for a section picked by long press; and a
+/// notification when a generation finishes, the generator goes offline or a generation fails.
+/// Nothing on scroll or while the playhead runs.
+@MainActor enum PhoneHaptics {
+    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func light() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func medium() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    static func error() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+}
+
+// MARK: - Stage toggles
+
+/// Mute, solo and lock on the stage (TrackCard): a 32 pt key inside a 44 × 44 hit target.
+/// They are `Toggle`s, so VoiceOver reads their state; colour is never the only cue (the letter
+/// or glyph stays, an on key is filled and an off key is outlined).
+struct PhoneStageKeyStyle: ToggleStyle {
+    /// Fill when on: `stage-ink` for mute and lock, the style's `glow` for solo.
+    var onFill: Color = .stageInk
+    var onInk: Color = .stage
+    var size: CGFloat = 32
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+            PhoneHaptics.light()
+        } label: {
+            configuration.label
+                .labelStyle(.iconOnly)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(configuration.isOn ? onInk : Color.stageInk2)
+                .frame(width: size, height: size)
+                .background {
+                    RoundedRectangle(cornerRadius: SaudadeRadius.control, style: .continuous)
+                        .fill(configuration.isOn ? onFill : .clear)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: SaudadeRadius.control, style: .continuous)
+                        .strokeBorder(configuration.isOn ? .clear : Color.stageLineStrong, lineWidth: SaudadeStroke.control)
+                }
+                .frame(width: SaudadeSize.Phone.hit, height: SaudadeSize.Phone.hit)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PhonePressStyle())
+    }
+}
+
+/// Press feedback for custom controls: 0.94 for `dur-tap`, instant under Reduce Motion.
+struct PhonePressStyle: ButtonStyle {
+    var scale: CGFloat = 0.94
+    func makeBody(configuration: Configuration) -> some View {
+        PressBody(configuration: configuration, scale: scale)
+    }
+
+    private struct PressBody: View {
+        let configuration: ButtonStyleConfiguration
+        let scale: CGFloat
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.isEnabled) private var isEnabled
+        var body: some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? scale : 1)
+                .opacity(isEnabled ? 1 : 0.4)
+                .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion),
+                           value: configuration.isPressed)
+        }
+    }
+}
+
+/// A 44 pt icon button on the stage or the transport, `stage-ink-2` (or `glow` when on).
+struct PhoneStageIconStyle: ButtonStyle {
     var isOn = false
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.lfbTheme) private var theme
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .medium))
-            .lineLimit(1)
-            .foregroundStyle(isOn ? Color.lfbAccentText : Color.lfbText)
-            .padding(.horizontal, 12)
-            .frame(minHeight: LFBPhoneSize.chipHeight)
-            .lfbDepth(Capsule(), fill: isOn ? theme.wash : Color.lfbControl, elevation: isOn ? .none : .low,
-                      pressed: configuration.isPressed, highlight: !isOn)
-            .contentShape(Capsule())
-            .opacity(isEnabled ? 1 : 0.45)
+        IconBody(configuration: configuration, isOn: isOn)
+    }
+
+    private struct IconBody: View {
+        let configuration: ButtonStyleConfiguration
+        let isOn: Bool
+        @Environment(\.saudadeStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
+        var body: some View {
+            configuration.label
+                .font(.system(size: 19, weight: .regular))
+                .foregroundStyle(isOn ? style.glow : Color.stageInk2)
+                .frame(width: SaudadeSize.Phone.hit, height: SaudadeSize.Phone.hit)
+                .background(Circle().fill(isOn ? style.glow.opacity(0.16) : .clear))
+                .contentShape(Rectangle())
+                .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
+        }
     }
 }
 
-/// The strip's primary button (`.m-gen`): accent capsule, grey when it can't be used.
-struct PhoneGenerateStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.lfbTheme) private var theme
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .semibold))
-            .lineLimit(1)
-            .foregroundStyle(isEnabled ? theme.onAccent : Color.lfbTextTertiary)
-            .padding(.horizontal, 14)
-            .frame(minHeight: LFBPhoneSize.chipHeight)
-            .lfbDepth(Capsule(), fill: isEnabled ? theme.accent : Color.lfbWell, elevation: isEnabled ? .mid : .none,
-                      pressed: configuration.isPressed, highlight: isEnabled)
-            .contentShape(Capsule())
+/// The small play disc where the transport isn't (the piano roll's bars): `glow` fill, `on-glow`
+/// glyph. Same look as `.saudadePlayDisc`, at a size the bar has room for.
+struct PhonePlayDisc: View {
+    let isPlaying: Bool
+    var size: CGFloat = 44
+    let action: () -> Void
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        Button {
+            action()
+            PhoneHaptics.light()
+        } label: {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: size * 0.37, weight: .semibold))
+                .foregroundStyle(style.onGlow)
+                .frame(width: size, height: size)
+                .background(Circle().fill(style.glow))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PhonePressStyle())
+        .accessibilityLabel(isPlaying ? L("Pause") : L("Play"))
     }
 }
 
-/// Full-width 52 pt button (`.m-big`); `secondary` is the sunken variant.
-struct PhoneBigButtonStyle: ButtonStyle {
-    var secondary = false
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.lfbTheme) private var theme
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(secondary ? Color.lfbText : (isEnabled ? theme.onAccent : Color.lfbTextTertiary))
-            .frame(maxWidth: .infinity, minHeight: LFBPhoneSize.bigButton)
-            .lfbDepth(RoundedRectangle(cornerRadius: LFBPhoneSize.bigButton / 2),
-                      fill: secondary || !isEnabled ? Color.lfbWell : theme.accent,
-                      elevation: secondary || !isEnabled ? .none : .mid, pressed: configuration.isPressed,
-                      highlight: !secondary && isEnabled)
-            .contentShape(Rectangle())
-    }
-}
+// MARK: - Sheets
 
-/// M / S / rewrite keys on a track card: drawn 40 × 36, hit area padded to 44 (HANDOFF §10).
-struct PhoneKeyStyle: ButtonStyle {
-    var isOn = false
-    var onFill: Color = .lfbText
-    var onText: Color = .lfbWindow
-    var size: CGSize = LFBPhoneSize.keyMS
-    @Environment(\.isEnabled) private var isEnabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(isOn ? onText : Color.lfbTextSecondary)
-            .frame(width: size.width, height: size.height)
-            .background(isOn ? onFill : Color.lfbControl, in: RoundedRectangle(cornerRadius: 11))
-            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? .clear : Color.lfbControlHairline, lineWidth: 1))
-            .padding(.vertical, max((LFBPhoneSize.minHitTarget - size.height) / 2, 0))
-            .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? 0.7 : (isEnabled ? 1 : 0.35))
-    }
-}
-
-/// Sheet header (`.m-sh`): title, optional trailing content, close button.
-struct PhoneSheetHeader<Trailing: View>: View {
-    let title: LocalizedStringKey
-    var leading: AnyView? = nil
-    @ViewBuilder var trailing: Trailing
+/// A Saudade sheet (components/Sheet): system sheet chrome, `surface` ground, the title in
+/// `display-s` in the nav bar and Done on the right. No subtitle sentence.
+struct PhoneSheetScaffold<Content: View, Leading: View>: View {
+    let title: String
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        HStack(spacing: 10) {
-            if let leading { leading }
-            Text(title).font(.system(size: 19, weight: .bold, design: .rounded))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            trailing
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
-                    .frame(width: 30, height: 30)
-                    .background(Color.lfbWell, in: Circle())
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.lfbTextSecondary)
-            .accessibilityLabel("Close")
+        NavigationStack {
+            content
+                .background(Color.surface)
+                .scrollContentBackground(.hidden)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text(title).saudadeFont(.displayS).foregroundStyle(.ink)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    ToolbarItem(placement: .topBarLeading) { leading }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { dismiss() }.fontWeight(.semibold)
+                            .accessibilityIdentifier("sheet-done")
+                    }
+                }
         }
-        .frame(minHeight: 44)
     }
 }
 
-extension PhoneSheetHeader where Trailing == EmptyView {
-    init(title: LocalizedStringKey, leading: AnyView? = nil) {
-        self.init(title: title, leading: leading) { EmptyView() }
+extension PhoneSheetScaffold where Leading == EmptyView {
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.init(title: title, leading: { EmptyView() }, content: content)
     }
 }
 
-/// Inset grouped block (`.m-list`) with 50 pt rows.
-struct PhoneList<Content: View>: View {
-    @ViewBuilder var content: Content
+/// A section head in a sheet: `label` caps in `ink-3`, 20 pt above.
+struct PhoneSectionHead<Trailing: View>: View {
+    let title: String
+    @ViewBuilder var trailing: Trailing
+
     var body: some View {
-        VStack(spacing: 0) {
-            Group(subviews: content) { rows in
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    row
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: LFBPhoneSize.listRow)
-                    if index < rows.count - 1 { Divider().padding(.leading, 14) }
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).saudadeFont(.label).textCase(.uppercase).foregroundStyle(.ink3)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: SaudadeSpace.s8)
+            trailing
+        }
+        .padding(.top, SaudadeSpace.s20)
+    }
+}
+
+extension PhoneSectionHead where Trailing == EmptyView {
+    init(_ title: String) { self.init(title: title) { EmptyView() } }
+}
+
+/// A value row (components/Slider): the name on the left, the value as a `readout` on the right,
+/// the slider under them. 44 pt slider row.
+struct PhoneValueRow: View {
+    let title: String
+    @Binding var value: Double
+    var range: ClosedRange<Double> = 0...1
+    var step: Double? = nil
+    var tint: Color? = nil
+    /// The readout; percent of the range by default.
+    var format: (Double) -> String = { "\(Int(($0 * 100).rounded()))" }
+    var onEditingChanged: (Bool) -> Void = { _ in }
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).saudadeFont(.body).foregroundStyle(.ink)
+                Spacer(minLength: SaudadeSpace.s8)
+                Text(format(value)).saudadeFont(.readout).foregroundStyle(.ink2).monospacedDigit()
+            }
+            Group {
+                if let step {
+                    Slider(value: $value, in: range, step: step, onEditingChanged: onEditingChanged)
+                } else {
+                    Slider(value: $value, in: range, onEditingChanged: onEditingChanged)
                 }
             }
+            .tint(tint ?? style.accent)
+            .frame(minHeight: SaudadeSize.Phone.hit)
+            .accessibilityLabel(title)
+            .accessibilityValue(format(value))
         }
-        .background(Color.lfbSurface, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.lfbHairline, lineWidth: 0.5))
+        .accessibilityElement(children: .contain)
     }
 }
 
-/// Diagonal hatching for a lane with no notes (`EmptyLane` sits on top).
-struct PhoneHatch: View {
+// MARK: - Lanes
+
+/// Note bars for a lane on the stage, `thickness` tall, spread over the lane's height by pitch.
+/// `rect` is shared with the glow layer so glows sit exactly on the bars.
+enum PhoneLaneGeometry {
+    static func rect(for n: Note, in notes: [Note], size: CGSize, duration: Double, thickness: CGFloat,
+                     inset: CGFloat = 10) -> CGRect? {
+        guard duration > 0, let lo = notes.map(\.pitch).min(), let hi = notes.map(\.pitch).max() else { return nil }
+        let span = Double(max(hi - lo, 11))
+        let x = CGFloat(n.start / duration) * size.width
+        let w = max(CGFloat(n.duration / duration) * size.width, 3)
+        guard x + w >= 0, x <= size.width else { return nil }
+        let t = 1 - Double(n.pitch - lo) / span
+        let y = inset + CGFloat(t) * max(size.height - inset * 2 - thickness, 1)
+        return CGRect(x: x, y: y, width: w, height: thickness)
+    }
+}
+
+/// Draws a lane's notes on the stage; under Increase Contrast each bar gets a 1 pt `stage-ink`
+/// outline at 30% (README › Accessibility).
+struct PhoneLaneNotes: View {
+    let notes: [Note]
+    let duration: Double
     let color: Color
+    var thickness: CGFloat = SaudadeSize.Touch.note
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
         Canvas { ctx, size in
-            var x: CGFloat = -size.height
-            while x < size.width {
-                var path = Path()
-                path.move(to: CGPoint(x: x, y: size.height))
-                path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                ctx.stroke(path, with: .color(color.opacity(0.16)), lineWidth: 1)
-                x += 10
+            for n in notes {
+                guard let r = PhoneLaneGeometry.rect(for: n, in: notes, size: size, duration: duration, thickness: thickness)
+                else { continue }
+                let path = Path(roundedRect: r, cornerRadius: SaudadeRadius.note)
+                ctx.fill(path, with: .color(color))
+                if contrast == .increased {
+                    ctx.stroke(path, with: .color(Color.stageInk.opacity(0.3)), lineWidth: 1)
+                }
             }
         }
     }
