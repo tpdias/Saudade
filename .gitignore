@@ -21,3 +21,6 @@ app/**/.build/
 # source material (23 artboards, tokens.json, icon masters) kept locally for reference
 /LoFiBossa-handoff/
 /LoFiBossa-handoff.zip
+
+# on-device models bundled by the Xcode build (app/tools/bundle_models.sh); too big for git
+app/Models/*.aimodel
