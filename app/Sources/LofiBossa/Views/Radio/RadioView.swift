@@ -18,6 +18,7 @@ struct RadioView: View {
             HStack(spacing: 0) {
                 ScrollView {
                     RadioPlayerPanel(station: station, compact: geo.size.width < 520)
+                        .frame(minHeight: geo.size.height)   // the stage takes the spare height
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 if wide {
@@ -98,6 +99,7 @@ struct RadioPlayerPanel: View {
         VStack(spacing: 0) {
             RadioHeroBand(station: station, compact: compact)
             RadioLanes(station: station, compact: compact)
+                .frame(maxHeight: .infinity)
             RadioTransport(station: station, compact: compact, isSaved: isSaved, save: save)
             if let saved { savedNote(saved) }
         }
@@ -340,6 +342,7 @@ struct RadioTransport: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("radio-status")
+                .fixedSize(horizontal: !compact, vertical: false)
             if let error = station.lastError, station.state == .tuningIn || station.state == .fallingBehind {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .saudadeFont(.caption)
@@ -437,7 +440,7 @@ struct RadioLanes: View {
                     let notes = song?.snapshot.track(id).notes ?? []
                     RadioLane(track: id, notes: notes, view: view, position: position,
                               tempo: song?.tempo, outlined: contrast == .increased)
-                        .frame(height: laneHeight)
+                        .frame(minHeight: laneHeight, maxHeight: laneHeight * 2)
                         .overlay(alignment: .top) {
                             if index > 0 { Rectangle().fill(Color.stageLine).frame(height: SaudadeStroke.hairline) }
                         }
@@ -460,6 +463,7 @@ struct RadioLanes: View {
             }
         }
         .padding(.vertical, SaudadeSpace.s8)
+        .frame(maxHeight: .infinity)
         .background(style.stage)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
