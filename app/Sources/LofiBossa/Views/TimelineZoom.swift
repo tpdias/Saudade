@@ -15,7 +15,8 @@ extension Notification.Name {
 
 // MARK: - Ruler ticks
 
-/// The stage ruler's drawing, shared by the Mac stage and the iPad layout. Every tick and label
+/// The stage ruler's drawing (on the dark stage: `ruler` numerals in `stage-ink-2`, bar lines
+/// `stage-line-strong`), shared by the Mac stage and the iPad layout. Every tick and label
 /// is drawn here (and only here), through the same `TimelineWindow` mapping as the lanes, so a
 /// bar/beat grid can be added in this one function.
 enum TimelineRuler {
@@ -29,8 +30,8 @@ enum TimelineRuler {
         var minLabelSpacing: CGFloat = 96
     }
 
-    static let mac = Style(font: .lfbCaption, tickHeight: 6, labelInset: 3, labelRise: 14)
-    static let pad = Style(font: .system(size: 12, weight: .medium), tickHeight: 7, labelInset: 4, labelRise: 15)
+    static let mac = Style(font: .saudade(.ruler), tickHeight: 6, labelInset: 3, labelRise: 14)
+    static let pad = Style(font: .saudade(.ruler), tickHeight: 7, labelInset: 4, labelRise: 15)
 
     private static let steps: [Double] = [1, 2, 5, 10, 15, 30, 60]
 
@@ -54,8 +55,8 @@ enum TimelineRuler {
                 var tick = Path()
                 tick.move(to: CGPoint(x: x, y: size.height - style.tickHeight))
                 tick.addLine(to: CGPoint(x: x, y: size.height))
-                ctx.stroke(tick, with: .color(.lfbTextTertiary))
-                ctx.draw(Text(formatTimecode(t)).font(style.font).foregroundStyle(.secondary),
+                ctx.stroke(tick, with: .color(.stageLineStrong))
+                ctx.draw(Text(formatTimecode(t)).font(style.font).foregroundStyle(Color.stageInk2),
                          at: CGPoint(x: x + style.labelInset, y: size.height - style.labelRise), anchor: .leading)
             }
             t += step
@@ -78,7 +79,7 @@ extension TimelineRuler {
             var tick = Path()
             tick.move(to: CGPoint(x: x, y: size.height - h))
             tick.addLine(to: CGPoint(x: x, y: size.height))
-            ctx.stroke(tick, with: .color(b.isBar ? Color.lfbAccent.opacity(0.7) : Color.lfbTextTertiary.opacity(0.5)),
+            ctx.stroke(tick, with: .color(b.isBar ? Color.stageLineStrong : Color.stageLine),
                        lineWidth: b.isBar ? 1.2 : 0.8)
         }
     }
@@ -94,7 +95,7 @@ extension TimelineRuler {
             var line = Path()
             line.move(to: CGPoint(x: x, y: 0))
             line.addLine(to: CGPoint(x: x, y: size.height))
-            ctx.stroke(line, with: .color(Color.lfbTextTertiary.opacity(b.isBar ? 0.22 : 0.1)), lineWidth: 1)
+            ctx.stroke(line, with: .color(b.isBar ? Color.stageLineStrong : Color.stageLine), lineWidth: 1)
         }
     }
 }

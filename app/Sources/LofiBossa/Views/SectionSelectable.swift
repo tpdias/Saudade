@@ -4,9 +4,10 @@ enum SectionAction {
     case cut, copy, paste, delete, duplicate, useAsLoop, rewrite, clear
 }
 
-/// Makes a track's lane selectable by dragging: drag on empty lane to pick a stretch, drag
-/// inside the picked stretch to move it. Draws the selection and a small action pill over it,
-/// and adds the same actions to the lane's right-click menu.
+/// Makes a track's lane selectable by dragging (components/NoteLane, SectionBar): drag on the
+/// lane to pick a stretch, drag inside the picked stretch to move it. Draws the selection (the
+/// glow at 14% with 2 pt glow edges top and bottom) and floats the SectionBar 8 pt above it, or
+/// below when there is no room, and adds the same actions to the lane's right-click menu.
 ///
 /// Click-to-seek and double-click-to-edit are untouched: the drag only starts after the pointer
 /// has moved a few points, so a plain click still reaches the lane's own tap gestures.
@@ -20,27 +21,34 @@ struct SectionSelectable: ViewModifier {
     let grid: Double
     /// The stretch of the song the lane shows, for mapping x to time when zoomed in.
     var window = TimelineWindow()
+    /// The SectionBar goes under the lane (the top row, where the ruler leaves no room above).
+    var barBelow = false
+    var showsBarLabels = false
     var onSelect: (Double, Double) -> Void
     var onMove: (Double) -> Void
     var onAction: (SectionAction) -> Void
 
     @State private var width: CGFloat = 1
+    @State private var height: CGFloat = 1
     @State private var dragKind: DragKind?
     @State private var moveOffset: Double = 0
+    @State private var barSize: CGSize = CGSize(width: 260, height: 36)
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum DragKind { case select, move }
-    private let pillWidth: CGFloat = 206
 
     func body(content: Content) -> some View {
         content
-            .background(GeometryReader { geo in
-                Color.clear
-                    .onAppear { width = max(geo.size.width, 1) }
-                    .onChange(of: geo.size.width) { width = max($0, 1) }
-            })
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+                width = max(size.width, 1)
+                height = max(size.height, 1)
+            }
             .gesture(drag)
             .overlay { selectionOverlay }
+            .overlay(alignment: .topLeading) { bar }
             .contextMenu { menu }
+            .onChange(of: selection != nil) { _, selected in if selected { StageHaptics.impactMedium() } }
     }
 
     // MARK: Drag
@@ -71,54 +79,42 @@ struct SectionSelectable: ViewModifier {
 
     private func snapped(_ seconds: Double) -> Double { (seconds / grid).rounded() * grid }
 
+    /// The selection's x and width in the lane, following a move in progress.
+    private func frame(_ selection: ClosedRange<Double>, in laneWidth: CGFloat) -> (x: CGFloat, w: CGFloat) {
+        let shift = dragKind == .move ? snapped(moveOffset) : 0
+        let length = selection.upperBound - selection.lowerBound
+        let lo = min(max(selection.lowerBound + shift, 0), max(duration - length, 0))
+        return (window.x(for: lo, width: laneWidth, duration: duration),
+                max(window.width(of: length, width: laneWidth, duration: duration), 2))
+    }
+
     @ViewBuilder private var selectionOverlay: some View {
         if let selection {
             GeometryReader { geo in
-                let shift = dragKind == .move ? snapped(moveOffset) : 0
-                let length = selection.upperBound - selection.lowerBound
-                let lo = min(max(selection.lowerBound + shift, 0), max(duration - length, 0))
-                let x = window.x(for: lo, width: geo.size.width, duration: duration)
-                let w = max(window.width(of: length, width: geo.size.width, duration: duration), 2)
-                ZStack(alignment: .topLeading) {
-                    Rectangle().fill(track.color.opacity(0.22))
-                        .overlay(Rectangle().stroke(track.ink.opacity(0.9), lineWidth: 1.5))
-                        .frame(width: w)
-                        .offset(x: x)
-                        .allowsHitTesting(false)
-                    if dragKind == nil && isEnabled {
-                        pill
-                            .offset(x: min(max(x + w / 2 - pillWidth / 2, 2), max(geo.size.width - pillWidth - 2, 2)), y: 4)
-                    }
+                let f = frame(selection, in: geo.size.width)
+                VStack(spacing: 0) {
+                    Rectangle().fill(style.glow).frame(height: SaudadeStroke.playhead)
+                    Rectangle().fill(style.glow.opacity(0.14))
+                    Rectangle().fill(style.glow).frame(height: SaudadeStroke.playhead)
                 }
+                .frame(width: f.w)
+                .offset(x: f.x)
             }
+            .clipped()
+            .allowsHitTesting(false)
         }
     }
 
-    private var pill: some View {
-        HStack(spacing: 2) {
-            pillButton("scissors", "Cut", .cut)
-            pillButton("doc.on.doc", "Copy", .copy)
-            pillButton("doc.on.clipboard", "Paste at the playhead", .paste, enabled: canPaste)
-            pillButton("plus.square.on.square", "Duplicate after", .duplicate)
-            pillButton("trash", "Delete", .delete)
-            pillButton("repeat", "Loop this section", .useAsLoop)
-            pillButton("arrow.triangle.2.circlepath", "Rewrite this section with the model", .rewrite)
+    @ViewBuilder private var bar: some View {
+        if let selection, dragKind == nil, isEnabled {
+            let f = frame(selection, in: width)
+            let x = min(max(f.x + f.w / 2 - barSize.width / 2, 4), max(width - barSize.width - 4, 4))
+            SectionBar(showsLabels: showsBarLabels, canPaste: canPaste, onAction: onAction)
+                .fixedSize()
+                .onGeometryChange(for: CGSize.self, of: { $0.size }) { barSize = $0 }
+                .offset(x: x, y: barBelow ? height + SaudadeSpace.s8 : -(barSize.height + SaudadeSpace.s8))
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 4)))
         }
-        .padding(.horizontal, 4).frame(width: pillWidth, height: 26)
-        .background(Color.lfbRaised, in: Capsule())
-        .overlay(Capsule().stroke(Color.lfbControlHairline, lineWidth: 1))
-        .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
-    }
-
-    private func pillButton(_ symbol: String, _ help: String, _ action: SectionAction, enabled: Bool = true) -> some View {
-        Button { onAction(action) } label: {
-            Image(systemName: symbol).font(.system(size: 12)).frame(width: 26, height: 22)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(enabled ? Color.lfbText : Color.lfbTextTertiary)
-        .disabled(!enabled)
-        .help(help)
-        .accessibilityLabel(help)
     }
 
     // MARK: Right-click menu

@@ -1,0 +1,183 @@
+import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
+
+/// Back to start, play/pause, loop and the time, on a strip that continues the stage
+/// (components/Transport). The play disc is the only filled circle in the app. The generator's
+/// state shows as text only when it isn't ready: Starting…, Offline or Failed.
+struct StageTransport: View {
+    @Bindable var model: ProjectViewModel
+    var metrics: StageMetrics = .current
+    @Environment(\.saudadeStyle) private var style
+
+    private var hasSong: Bool { model.displayedSnapshot != nil }
+
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s16) {
+            HStack(spacing: SaudadeSpace.s8) {
+                Button { model.seek(to: 0) } label: { Image(systemName: "backward.end.fill") }
+                    .buttonStyle(StageIconButtonStyle(size: metrics.transportButton))
+                    .disabled(!hasSong)
+                    .help("Go to start (⌥⌘←)")
+                    .accessibilityLabel("Go to start")
+                    .accessibilityShowsLargeContentViewer { Label("Go to start", systemImage: "backward.end.fill") }
+                Button(action: togglePlay) {
+                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                        .offset(x: model.isPlaying ? 0 : 1.5)   // optical centre of the triangle
+                }
+                .buttonStyle(.saudadePlayDisc)
+                .disabled(!hasSong)
+                .keyboardShortcut(.space, modifiers: [])
+                .help(model.isPlaying ? L("Pause (Space)") : L("Play (Space)"))
+                .accessibilityIdentifier("play")
+                .accessibilityLabel(model.isPlaying ? L("Pause") : L("Play"))
+                .accessibilityInputLabels(["Play", "Pause", "Play music"])
+                .accessibilityShowsLargeContentViewer {
+                    Label(model.isPlaying ? "Pause" : "Play", systemImage: model.isPlaying ? "pause.fill" : "play.fill")
+                }
+                Button(action: toggleLoop) { Image(systemName: "repeat") }
+                    .buttonStyle(StageIconButtonStyle(size: metrics.transportButton, isOn: model.isLoopEnabled))
+                    .disabled(model.loopRange == nil)
+                    .help("Loop the range in the ruler (⌘L)")
+                    .accessibilityLabel("Loop")
+                    .accessibilityValue(model.isLoopEnabled ? L("On") : L("Off"))
+                    .accessibilityAddTraits(model.isLoopEnabled ? .isSelected : [])
+                    .accessibilityShowsLargeContentViewer { Label("Loop", systemImage: "repeat") }
+            }
+
+            (Text(verbatim: formatTimecode(model.position)).foregroundStyle(Color.stageInk)
+             + Text(verbatim: " / \(formatTimecode(model.duration))").foregroundStyle(Color.stageInk2))
+                .saudadeFont(.timecode)
+                .monospacedDigit()
+                .fixedSize()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Position")
+                .accessibilityValue("\(formatTimecode(model.position)) of \(formatTimecode(model.duration))")
+
+            Spacer(minLength: SaudadeSpace.s16)
+
+            if let range = model.loopRange {
+                HStack(spacing: SaudadeSpace.s4) {
+                    Text(verbatim: "\(formatTimecode(range.lowerBound))–\(formatTimecode(range.upperBound))")
+                        .saudadeFont(.readout)
+                        .foregroundStyle(model.isLoopEnabled ? style.glow : Color.stageInk2)
+                        .accessibilityLabel("Loop range")
+                        .accessibilityValue("\(formatTimecode(range.lowerBound)) to \(formatTimecode(range.upperBound))")
+                    Button { model.clearLoop() } label: { Image(systemName: "xmark") }
+                        .buttonStyle(StageIconButtonStyle(size: metrics.isTouch ? SaudadeSize.Touch.hit : 22))
+                        .help("Clear the loop range")
+                        .accessibilityLabel("Clear loop")
+                }
+            }
+
+            GeneratorStateText(status: model.status, phase: model.phase)
+        }
+        .padding(.horizontal, SaudadeSpace.contentInset)
+        .frame(height: SaudadeSize.transportHeight())
+        .background(style.transport)
+        .environment(\.colorScheme, .dark)   // part of the stage: dark in every appearance
+    }
+
+    private func togglePlay() {
+        model.togglePlay()
+        StageHaptics.impactLight()
+    }
+
+    private func toggleLoop() {
+        model.toggleLoop()
+        StageHaptics.selection()
+    }
+}
+
+/// The generator's state when it isn't ready, as text with its status glyph. Nothing when all is
+/// well: there is no "Generator ready" indicator.
+struct GeneratorStateText: View {
+    let status: GeneratorStatus
+    var phase: GenerationPhase = .idle
+
+    var body: some View {
+        switch (status, phase) {
+        case (.starting, _):
+            HStack(spacing: SaudadeSpace.s8) {
+                ProgressView().controlSize(.small)
+                Text("Starting…")
+            }
+            .modifier(StateTextStyle())
+        case (.offline, _):
+            Label { Text("Offline") } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.statusCaution)
+            }
+            .modifier(StateTextStyle())
+        case (.ready, .failed):
+            Label { Text("Failed") } icon: {
+                Image(systemName: "xmark.octagon.fill").foregroundStyle(Color.statusFailure)
+            }
+            .modifier(StateTextStyle())
+        default:
+            EmptyView()
+        }
+    }
+
+    private struct StateTextStyle: ViewModifier {
+        func body(content: Content) -> some View {
+            content.saudadeFont(.label).foregroundStyle(Color.stageInk2)
+                .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// Icon buttons on the stage (back, loop, clear): `stage-ink-2` glyphs, a faint lift on hover and
+/// press; when on, the glyph is the glow on 16% glow.
+struct StageIconButtonStyle: ButtonStyle {
+    var size: CGFloat = 32
+    var isOn = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Body(configuration: configuration, size: size, isOn: isOn)
+    }
+
+    private struct Body: View {
+        let configuration: ButtonStyleConfiguration
+        let size: CGFloat
+        let isOn: Bool
+        @Environment(\.saudadeStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
+        @State private var hovered = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: SaudadeRadius.control, style: .continuous)
+            configuration.label
+                .font(.system(size: size >= 40 ? 17 : 13, weight: .semibold))
+                .foregroundStyle(isOn ? style.glow : (hovered || configuration.isPressed ? Color.stageInk : .stageInk2))
+                .frame(width: size, height: size)
+                .background(shape.fill(isOn ? style.glow.opacity(0.16)
+                                       : Color.white.opacity(configuration.isPressed ? 0.12 : (hovered ? 0.06 : 0))))
+                .contentShape(shape)
+                .opacity(isEnabled ? 1 : 0.4)
+                .saudadeFocusRing(isFocused, in: shape, onStage: true)
+                .focusEffectDisabled()
+                .onHover { hovered = $0 }
+        }
+    }
+}
+
+/// iOS haptics from the README ("Haptics"); nothing on the Mac.
+enum StageHaptics {
+    static func impactLight() {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+    }
+    static func impactMedium() {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
+    }
+    static func selection() {
+        #if os(iOS)
+        UISelectionFeedbackGenerator().selectionChanged()
+        #endif
+    }
+}

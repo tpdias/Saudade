@@ -15,7 +15,7 @@ struct PadProjectView: View {
 
     /// The user's choice; nil follows the width (shown when wide, hidden when narrow).
     @State private var inspectorChoice: Bool?
-    @State private var width: CGFloat = LFBDevice.ipad11.width
+    @State private var width: CGFloat = 1194
     @State private var showExport = false
     @State private var showLog = false
     @State private var renaming = false
@@ -43,7 +43,7 @@ struct PadProjectView: View {
                         .accessibilityLabel("Close Inspector")
                         .accessibilityAddTraits(.isButton)
                     inspector
-                        .clipShape(UnevenRoundedRectangle(topLeadingRadius: LFBRadius.card, bottomLeadingRadius: LFBRadius.card))
+                        .clipShape(UnevenRoundedRectangle(topLeadingRadius: SaudadeRadius.card, bottomLeadingRadius: SaudadeRadius.card))
                         .shadow(color: .black.opacity(0.2), radius: 16, x: -4)
                 }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -51,8 +51,9 @@ struct PadProjectView: View {
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .onChange(of: isWide) { _, _ in inspectorChoice = nil }   // rotating starts from the default again
-        .background(Color.lfbWindow)
+        .background(Color.canvas)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar { toolbar }
         .focusedSceneValue(\.projectModel, model)   // lets the hardware-keyboard commands act on this project
         .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
@@ -75,23 +76,6 @@ struct PadProjectView: View {
     // MARK: Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Button {
-                draftName = model.project.name
-                renaming = true
-            } label: {
-                VStack(spacing: 0) {
-                    Text(model.project.name).font(.system(size: 16, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.lfbText).lineLimit(1)
-                    Text(subtitle).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.lfbTextSecondary)
-                        .lineLimit(1)
-                        .accessibilityIdentifier("project-subtitle")
-                }
-                .padding(.horizontal, LFBSpace.md)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Rename the project")
-        }
         ToolbarItemGroup(placement: .primaryAction) {
             Button(action: model.undo) { Image(systemName: "arrow.uturn.backward") }
                 .disabled(!model.canUndo)
@@ -100,7 +84,6 @@ struct PadProjectView: View {
                 .disabled(!model.canRedo)
                 .accessibilityLabel(model.redoTitle.map { L("Redo \($0)") } ?? L("Redo"))
             Button { showExport = true } label: { Label("Export", systemImage: "square.and.arrow.up") }
-                .labelStyle(.titleAndIcon)
                 .disabled(snapshot == nil || model.isGenerating)
                 .accessibilityIdentifier("export")
             Button(action: toggleInspector) { Image(systemName: "sidebar.trailing") }
@@ -110,81 +93,20 @@ struct PadProjectView: View {
         }
     }
 
-    private var subtitle: String {
-        let version = model.project.current.map { L("Version \($0.number)") }
-        guard let version else { return L("\(model.project.style.title) · not generated yet") }
-        return L("\(model.project.style.title) · \(formatTimecode(model.project.lengthSeconds)) · \(version) · Saved")
-    }
-
     // MARK: Stage
 
     private var stage: some View {
-        VStack(spacing: 0) {
-            PadRecipeBar(model: model, showsModel: isWide)
-            Divider()
-            banner
-            if let snapshot {
-                if model.isListeningToPastVersion, let version = model.listeningVersion {
-                    PadListeningBanner(version: version, onBack: model.backToCurrentVersion,
-                                       onRestore: model.restoreListeningVersion)
-                }
-                PadTracksView(model: model, snapshot: snapshot)
-            } else {
-                PadEmptyProjectView(model: model)
-            }
-            Divider()
-            PadTransportBar(model: model)
-        }
-        .frame(maxWidth: .infinity)
+        ProjectScreen(model: model, metrics: .pad,
+                      onRename: { draftName = model.project.name; renaming = true },
+                      onShowLog: { showLog = true })
+            .frame(maxWidth: .infinity)
     }
 
     private var inspector: some View {
         InspectorView(model: model)
-            .frame(width: LFBTouchSize.inspectorWidth)
+            .frame(width: SaudadeSize.Touch.inspector)
             .frame(maxHeight: .infinity)
-            .background(Color.lfbSurface)
-    }
-
-    @ViewBuilder private var banner: some View {
-        switch model.status {
-        case .starting where snapshot == nil: EmptyView()   // the empty-project card explains it
-        case .starting: StartingBanner()
-        case .offline(let reason):
-            OfflineBanner(reason: reason, onRestart: { Task { try? await model.generator.restart() } },
-                          onShowLog: { showLog = true })
-        case .ready:
-            switch model.phase {
-            case .generating(let startedAt, let seed):
-                GeneratingBanner(style: model.project.style, length: model.project.lengthSeconds,
-                                 seed: seed, startedAt: startedAt, onCancel: model.cancelGenerate)
-            case .failed(let message, let detail, let trackScope) where trackScope == nil:
-                GenerationErrorBanner(message: message, detail: detail, onRetry: { model.dismissError(); model.generate() })
-            default: EmptyView()
-            }
-        }
-    }
-}
-
-// MARK: - Listening banner
-
-struct PadListeningBanner: View {
-    let version: Version
-    let onBack: () -> Void
-    let onRestore: () -> Void
-
-    var body: some View {
-        BannerView(tint: .lfbAccent) {
-            Image(systemName: "waveform").foregroundStyle(Color.lfbAccent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Listening to version \(version.number).").font(.lfbBodyMedium)
-                Text(version.kind.title).font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
-            }
-            Spacer()
-            Button("Back to Current", action: onBack)
-                .buttonStyle(.bordered)
-            Button("Restore This Version", action: onRestore)
-                .buttonStyle(LFBPrimaryButtonStyle())
-        }
+            .background(Color.surface)
     }
 }
 
@@ -200,10 +122,10 @@ struct PadLogSheet: View {
             ScrollView {
                 Text(log.isEmpty ? L("No output yet.") : log)
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(log.isEmpty ? Color.lfbTextSecondary : Color.lfbText)
+                    .foregroundStyle(log.isEmpty ? Color.ink2 : Color.ink)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(LFBSpace.lg)
+                    .padding(SaudadeSpace.s16)
             }
             .navigationTitle("Generator Log")
             .navigationBarTitleDisplayMode(.inline)

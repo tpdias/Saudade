@@ -1,263 +1,460 @@
 import SwiftUI
 
-/// The track row, all states (see design artboard "Track row · all states").
+/// One instrument on the Mac and iPad stage (components/TrackRow): a tag column on the stage,
+/// then its NoteLane. No card; rows are separated by `stage-line`. Sizes come from `metrics`.
 ///
 /// States are derived, never stored:
-///   normal      track has notes, nothing special
-///   selected    the piano-roll editor is open on this track (tinted header and lane)
-///   muted       track.isMuted: notes go grey, M is filled
-///   soloed      track.isSoloed: S is filled in the accent
-///   dimmed      another track is soloed: dimmed, controls stay live
-///   rewriting   generator is rewriting this track: sweep, pill with Stop, rewrite button becomes Stop
-///   empty       no notes: hatched lane with a one-click "Write the <track>" action
+///   selected    the track the menu commands act on: a 2 pt glow edge and the wash on the tag
+///   muted       the lane at 28%, the name stays full; the M key filled
+///   soloed      the S key filled with the glow; other tracks dim to 28%
+///   locked      the lock key filled; Generate keeps the track; the lane is unchanged
+///   writing     the write head crosses the lane; the tag shows progress (or "Kept")
+///   empty       no notes: a one-click "Write <track>"
+/// Keyboard, with the tag focused: M, S, L toggle mute, solo and lock; R rewrites; Return edits.
 struct TrackRowView: View {
     @Binding var track: Track
     let duration: Double
     /// The stretch of the song the lane shows (the stage's timeline zoom).
     var window = TimelineWindow()
     var grid: BeatGrid? = nil
+    var metrics: StageMetrics = .current
     var isSelected = false
     var isDimmedBySolo = false
     var isRewriting = false
     var rewritingRange: ClosedRange<Double>? = nil   // set when only part of the track is rewritten
+    /// The whole song is being written; locked tracks are kept.
+    var isGeneratingSong = false
+    /// When the current write began (nil while the generator is starting).
+    var writeStartedAt: Date? = nil
     var isGeneratorBusy = false
     var compact = false                       // true while the piano roll is open
     var songBusyness: Double = Project.defaultBusyness
     var songNoteLength: Double = Project.defaultNoteLength
     var onSeek: (Double) -> Void = { _ in }
+    /// Opens the piano roll on this track.
     var onSelect: () -> Void = {}
+    /// Makes this the selected track (the one the Track menu acts on).
+    var onFocusTrack: () -> Void = {}
     var onRewrite: () -> Void = {}
     var onCancelRewrite: () -> Void = {}
     var onResetEffects: () -> Void = {}
+    var onRemove: (() -> Void)? = nil
+    /// Moves the playhead by whole beats (the lane's adjustable action).
+    var onNudgePlayhead: (Int) -> Void = { _ in }
     // Section editing (see SectionSelectable)
     var sectionSelection: ClosedRange<Double>? = nil
     var sectionsEnabled = false
     var canPasteSection = false
+    var sectionBarBelow = false
+    var showsSectionLabels = false
     var onSelectSection: (Double, Double) -> Void = { _, _ in }
     var onMoveSection: (Double) -> Void = { _ in }
     var onSectionAction: (SectionAction) -> Void = { _ in }
 
     @State private var showEffects = false
+    @State private var hovered = false
+    @FocusState private var tagFocused: Bool
+    @Environment(\.saudadeStyle) private var style
 
-    private var isEmpty: Bool { track.notes.isEmpty && !isRewriting }
+    private var isWritingLane: Bool { (isRewriting && rewritingRange == nil) || (isGeneratingSong && !track.isLocked) }
+    private var isEmpty: Bool { track.notes.isEmpty && !isWritingLane && !isRewriting }
+    private var laneOpacity: Double {
+        if isWritingLane { return 0.2 }
+        return track.isMuted || isDimmedBySolo ? 0.28 : 1
+    }
+    private var showsTools: Bool { metrics.isTouch || hovered || tagFocused || showEffects }
 
     var body: some View {
         HStack(spacing: 0) {
-            header
-                .frame(width: LFBSize.trackHeaderWidth)
-                .background(isSelected ? track.id.color.opacity(0.14) : .clear)
-            Divider()
+            tag
+            Rectangle().fill(Color.stageLine).frame(width: SaudadeStroke.hairline)
             lane
         }
-        .frame(height: compact ? LFBSize.trackRowCompactHeight : nil)
-        .frame(minHeight: compact ? nil : LFBSize.trackRowMinHeight)
-        .overlay(alignment: .bottom) { Divider() }
+        .frame(height: compact ? metrics.laneCompact : nil)
+        .frame(minHeight: compact ? nil : metrics.laneMin)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.stageLine).frame(height: SaudadeStroke.hairline) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(track.id.title) track")
     }
 
-    // MARK: Header (name, M/S, instrument, rewrite, volume)
+    // MARK: Tag column
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: LFBSpace.xs) {
+    private var tag: some View {
+        VStack(alignment: .leading, spacing: metrics.isTouch ? 6 : 4) {
             HStack(spacing: 6) {
-                TrackGlyph(id: track.id)
+                TrackGlyph(id: track.id, size: metrics.isTouch ? 22 : 18, onStage: true)
                 Text(track.id.title)
-                    .font(.lfbHeadline)
+                    .saudadeFont(.headline)
+                    .foregroundStyle(Color.stageInk)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button { track.isLocked.toggle() } label: {
-                    Image(systemName: track.isLocked ? "lock.fill" : "lock.open").font(.system(size: 10, weight: .semibold))
-                }
-                .buttonStyle(KeyToggleStyle(isOn: track.isLocked, onFill: track.id.color, onText: .lfbWindow))
-                .help(track.isLocked ? L("Locked: the next Generate keeps this track and writes the others around it")
-                                     : L("Lock to keep this track on the next Generate"))
-                .accessibilityLabel("Lock").accessibilityValue(track.isLocked ? L("On") : L("Off"))
-                Button("M") { track.isMuted.toggle() }
-                    .buttonStyle(KeyToggleStyle(isOn: track.isMuted, onFill: .lfbText, onText: .lfbWindow))
-                    .accessibilityLabel("Mute").accessibilityValue(track.isMuted ? L("On") : L("Off"))
-                Button("S") { track.isSoloed.toggle() }
-                    .buttonStyle(KeyToggleStyle(isOn: track.isSoloed, onFill: .lfbAccent, onText: .lfbOnAccent))
-                    .accessibilityLabel("Solo").accessibilityValue(track.isSoloed ? L("On") : L("Off"))
+                keys
             }
             if !compact {
-                HStack(spacing: 6) {
-                    Picker("Instrument", selection: $track.instrument) {
-                        ForEach(track.id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    Button { showEffects.toggle() } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .foregroundStyle(track.effects.isNeutral ? Color.lfbTextSecondary : track.id.ink)
-                            .padding(3)
-                            .background(track.effects.isNeutral ? .clear : track.id.color.opacity(0.2),
-                                        in: RoundedRectangle(cornerRadius: 4))
-                    }
-                    .help("Effects for this track")
-                    .accessibilityLabel("\(track.id.title) effects")
-                    .popover(isPresented: $showEffects, arrowEdge: .bottom) {
-                        TrackEffectsPopover(track: track.id, effects: $track.effects, busyness: $track.busyness,
-                                            noteLength: $track.noteLength, songBusyness: songBusyness,
-                                            songNoteLength: songNoteLength, onReset: onResetEffects)
-                    }
-                    if isRewriting {
-                        Button(action: onCancelRewrite) { Image(systemName: "stop.fill") }
-                            .help("Stop rewriting")
-                            .accessibilityLabel("Stop rewriting \(track.id.title)")
-                    } else {
-                        Button(action: onRewrite) { Image(systemName: "arrow.triangle.2.circlepath") }
-                            .disabled(isGeneratorBusy)
-                            .help("Rewrite this part to fit the other three")
-                            .accessibilityLabel("Rewrite \(track.id.title)")
-                    }
+                HStack(spacing: 4) {
+                    instrumentMenu
+                    Spacer(minLength: 0)
+                    tools.opacity(showsTools ? 1 : 0)
                 }
-                .buttonStyle(.borderless)
-                HStack(spacing: 6) {
-                    Image(systemName: "speaker.wave.2").font(.system(size: 11)).foregroundStyle(Color.lfbTextTertiary)
-                    Slider(value: $track.volume, in: 0...1).controlSize(.small).tint(track.id.color)
-                        .accessibilityLabel("\(track.id.title) volume")
-                        .accessibilityValue("\(Int(track.volume * 100)) percent")
-                    Text("\(Int(track.volume * 100))").font(.lfbCaption).monospacedDigit()
-                        .foregroundStyle(Color.lfbTextTertiary).frame(width: 22, alignment: .trailing)
-                }
+                volumeOrProgress
             }
         }
-        .padding(.horizontal, LFBSpace.md)
-        .padding(.vertical, LFBSpace.sm)
-        .opacity(track.isMuted || isDimmedBySolo ? 0.55 : 1)
+        .padding(.horizontal, metrics.isTouch ? 14 : SaudadeSpace.s12)
+        .padding(.vertical, compact ? 0 : (metrics.isTouch ? 10 : SaudadeSpace.s8))
+        .frame(width: metrics.tagWidth)
+        .frame(maxHeight: .infinity)
+        .background(tagBackground)
+        .overlay(alignment: .leading) {
+            if isSelected { Rectangle().fill(style.glow).frame(width: SaudadeStroke.playhead) }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .onTapGesture(perform: onFocusTrack)
+        .focusable()
+        .focused($tagFocused)
+        .focusEffectDisabled()
+        .saudadeFocusRing(tagFocused, in: Rectangle(), onStage: true)
+        .onChange(of: tagFocused) { _, focused in if focused { onFocusTrack() } }
+        .onKeyPress(phases: .down, action: handleTagKey)
+        .contextMenu { tagMenu }
+        .accessibilityAction(named: track.isMuted ? L("Unmute") : L("Mute")) { track.isMuted.toggle() }
+        .accessibilityAction(named: track.isSoloed ? L("Unsolo") : L("Solo")) { track.isSoloed.toggle() }
+        .accessibilityAction(named: "Edit Notes", onSelect)
+        .accessibilityAction(named: "Rewrite") { if !isGeneratorBusy { onRewrite() } }
     }
 
-    /// Sweep and Stop over just the stretch being rewritten; the rest of the lane stays as it is.
-    private func rangeRewriteOverlay(_ range: ClosedRange<Double>) -> some View {
+    private var tagBackground: some View {
+        ZStack {
+            style.stage
+            if isSelected { style.wash }
+            if hovered { Color.white.opacity(0.06) }
+        }
+    }
+
+    private var keys: some View {
+        HStack(spacing: 4) {
+            Toggle(isOn: $track.isLocked) { Text("Lock") }
+                .toggleStyle(StageKeyToggleStyle(kind: .lock, size: metrics.key))
+                .help(track.isLocked ? L("Locked: the next Generate keeps this track (L)")
+                                     : L("Lock to keep this track on the next Generate (L)"))
+                .accessibilityHint("A locked track stays as it is on the next Generate")
+            Toggle(isOn: $track.isMuted) { Text("Mute") }
+                .toggleStyle(StageKeyToggleStyle(kind: .mute, size: metrics.key))
+                .help("Mute (M)")
+            Toggle(isOn: $track.isSoloed) { Text("Solo") }
+                .toggleStyle(StageKeyToggleStyle(kind: .solo, size: metrics.key))
+                .help("Solo (S)")
+        }
+    }
+
+    private var instrumentMenu: some View {
+        Menu {
+            Picker("Instrument", selection: $track.instrument) {
+                ForEach(track.id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 3) {
+                Text(localizedName(track.instrument)).lineLimit(1).truncationMode(.tail)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+            }
+            .saudadeFont(.label)
+            .foregroundStyle(Color.stageInk2)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(minHeight: metrics.isTouch ? metrics.iconButton : nil)
+        .accessibilityLabel("Instrument")
+        .accessibilityValue(localizedName(track.instrument))
+    }
+
+    private var tools: some View {
+        HStack(spacing: 2) {
+            Button { showEffects.toggle() } label: { Image(systemName: "slider.horizontal.3") }
+                .buttonStyle(StageIconButtonStyle(size: metrics.iconButton, isOn: !track.effects.isNeutral))
+                .help("Effects for this track")
+                .accessibilityLabel("\(track.id.title) effects")
+                .popover(isPresented: $showEffects, arrowEdge: metrics.isTouch ? .trailing : .bottom) {
+                    TrackEffectsPopover(track: track.id, effects: $track.effects, busyness: $track.busyness,
+                                        noteLength: $track.noteLength, songBusyness: songBusyness,
+                                        songNoteLength: songNoteLength, onReset: onResetEffects)
+                        .chromeAppearance()
+                }
+            if isRewriting {
+                Button(action: onCancelRewrite) { Image(systemName: "stop.fill") }
+                    .buttonStyle(StageIconButtonStyle(size: metrics.iconButton))
+                    .help("Stop rewriting")
+                    .accessibilityLabel("Stop rewriting \(track.id.title)")
+            } else {
+                Button(action: onRewrite) { Image(systemName: "arrow.triangle.2.circlepath") }
+                    .buttonStyle(StageIconButtonStyle(size: metrics.iconButton))
+                    .disabled(isGeneratorBusy)
+                    .help("Rewrite this part to fit the others (R)")
+                    .accessibilityLabel("Rewrite \(track.id.title)")
+            }
+        }
+    }
+
+    @ViewBuilder private var volumeOrProgress: some View {
+        if isWritingLane || isRewriting || (isGeneratingSong && track.isLocked) {
+            TagWriteProgress(track: track.id, startedAt: writeStartedAt, expected: isGeneratingSong ? 40 : 5,
+                             isKept: isGeneratingSong && track.isLocked)
+                .frame(height: 16)
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "speaker.wave.2.fill").font(.system(size: 10)).foregroundStyle(Color.stageInk2)
+                    .accessibilityHidden(true)
+                if showsTools || metrics.isTouch {
+                    Slider(value: $track.volume, in: 0...1)
+                        .controlSize(.mini)
+                        .tint(track.id.stageColor)
+                        .accessibilityLabel("\(track.id.title) volume")
+                        .accessibilityValue("\(Int(track.volume * 100)) percent")
+                } else {
+                    Spacer(minLength: 0)
+                }
+                Text(verbatim: "\(Int((track.volume * 100).rounded()))")
+                    .saudadeFont(.readout).foregroundStyle(Color.stageInk2)
+                    .frame(width: 28, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }
+            .frame(height: metrics.isTouch ? 24 : 16)
+        }
+    }
+
+    @ViewBuilder private var tagMenu: some View {
+        Button { onSelect() } label: { Label("Edit Notes", systemImage: "pianokeys") }
+        Button { onRewrite() } label: { Label("Rewrite \(track.id.title)", systemImage: "arrow.triangle.2.circlepath") }
+            .disabled(isGeneratorBusy)
+        if isRewriting {
+            Button { onCancelRewrite() } label: { Label("Stop Rewriting", systemImage: "stop") }
+        }
+        Divider()
+        Toggle("Lock", isOn: $track.isLocked)
+        Toggle("Mute", isOn: $track.isMuted)
+        Toggle("Solo", isOn: $track.isSoloed)
+        Divider()
+        Picker("Instrument", selection: $track.instrument) {
+            ForEach(track.id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
+        }
+        Button { showEffects = true } label: { Label("Effects…", systemImage: "slider.horizontal.3") }
+        Button("Reset Effects", action: onResetEffects).disabled(track.effects.isNeutral)
+        if let onRemove {
+            Divider()
+            Button(role: .destructive, action: onRemove) { Label("Remove Track", systemImage: "minus.circle") }
+        }
+    }
+
+    private func handleTagKey(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        switch press.key {
+        case .return: onSelect(); return .handled
+        default: break
+        }
+        switch press.characters.lowercased() {
+        case "m": track.isMuted.toggle(); StageHaptics.impactLight(); return .handled
+        case "s": track.isSoloed.toggle(); StageHaptics.impactLight(); return .handled
+        case "l": track.isLocked.toggle(); StageHaptics.impactLight(); return .handled
+        case "r" where !isGeneratorBusy: onRewrite(); return .handled
+        default: return .ignored
+        }
+    }
+
+    // MARK: Lane
+
+    private var lane: some View {
+        ZStack {
+            style.stage
+            NoteLaneView(notes: track.notes, duration: duration, window: window,
+                         color: track.id.stageColor, onSeek: onSeek, grid: grid,
+                         glows: !track.isMuted && !isDimmedBySolo, isDrums: track.id == .drums,
+                         noteThickness: SaudadeSize.noteThickness(), dimsAhead: true)
+                .opacity(laneOpacity)
+                .accessibilityHidden(true)
+            if isWritingLane {
+                WriteHead(startedAt: writeStartedAt, expected: isGeneratingSong ? 40 : 5)
+            } else if isRewriting, let range = rewritingRange {
+                rangeWriteOverlay(range)
+            }
+            if isEmpty { EmptyLane(trackName: track.id.title, action: onRewrite) }
+        }
+        .clipped()   // zoomed in, notes past the edges stay inside the lane
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2, perform: onSelect)   // double-click opens the piano roll
+        .modifier(SectionSelectable(
+            track: track.id, duration: duration, selection: sectionSelection,
+            isEnabled: sectionsEnabled && !compact, canPaste: canPasteSection,
+            grid: ProjectViewModel.sectionGrid, window: window,
+            barBelow: sectionBarBelow, showsBarLabels: showsSectionLabels,
+            onSelect: onSelectSection, onMove: onMoveSection, onAction: onSectionAction))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(track.id.title)
+        .accessibilityValue(laneAccessibilityValue)
+        .accessibilityHint("Swipe up or down to move the playhead by a beat")
+        .accessibilityAdjustableAction { direction in
+            onNudgePlayhead(direction == .increment ? 1 : -1)
+        }
+        .accessibilityChartDescriptor(NoteContourDescriptor(title: track.id.title, notes: track.notes, duration: duration))
+    }
+
+    /// "42 notes, muted, selected 0:28 to 0:44".
+    private var laneAccessibilityValue: String {
+        var parts = [L("\(track.notes.count) notes")]
+        if track.isMuted { parts.append(L("muted")) }
+        if track.isSoloed { parts.append(L("soloed")) }
+        if track.isLocked { parts.append(L("locked")) }
+        if isWritingLane || isRewriting { parts.append(L("writing")) }
+        if let s = sectionSelection {
+            parts.append(L("selected \(formatTimecode(s.lowerBound)) to \(formatTimecode(s.upperBound))"))
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    /// The write head over just the stretch being rewritten; the rest of the lane stays as it is.
+    private func rangeWriteOverlay(_ range: ClosedRange<Double>) -> some View {
         GeometryReader { geo in
             let x = window.x(for: range.lowerBound, width: geo.size.width, duration: duration)
             let w = max(window.width(of: range.upperBound - range.lowerBound, width: geo.size.width, duration: duration), 2)
             ZStack {
-                Color.lfbSurface.opacity(0.8)
-                SweepView(color: track.id.color)
-                if w > 120 { RewritePill(text: "Rewriting…", action: onCancelRewrite) }
-                else { Button("Stop", action: onCancelRewrite).buttonStyle(.plain).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.lfbAccentText) }
+                style.stage.opacity(0.75)
+                WriteHead(startedAt: writeStartedAt, expected: 5)
             }
             .frame(width: w)
             .clipped()
             .offset(x: x)
         }
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Keys
+
+/// Mute, solo and lock keys on the stage: toggles with state, not colours. Off is a 1 pt
+/// `stage-line-strong` outline; on fills (mute `stage-ink-2`, solo the glow, lock `stage-ink`).
+struct StageKeyToggleStyle: ToggleStyle {
+    enum Kind { case mute, solo, lock }
+    var kind: Kind
+    var size = CGSize(width: 24, height: 20)
+
+    func makeBody(configuration: Configuration) -> some View {
+        Body(configuration: configuration, kind: kind, size: size)
     }
 
-    // MARK: Lane (notes, states)
+    private struct Body: View {
+        let configuration: Configuration
+        let kind: Kind
+        let size: CGSize
+        @Environment(\.saudadeStyle) private var style
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var lane: some View {
-        ZStack {
-            Color.lfbSurface
-            if isSelected { track.id.color.opacity(0.06) }
-            NoteLaneView(notes: track.notes, duration: duration, window: window,
-                         color: track.isMuted ? .lfbTextTertiary : track.id.color, onSeek: onSeek, grid: grid,
-                         glows: !track.isMuted, isDrums: track.id == .drums)
-                .opacity(isRewriting && rewritingRange == nil ? 0.2 : (track.isMuted ? 0.45 : (isDimmedBySolo ? 0.3 : 1)))
-                .accessibilityChartDescriptor(NoteContourDescriptor(title: track.id.title, notes: track.notes, duration: duration))
-            if isRewriting {
-                if let range = rewritingRange {
-                    rangeRewriteOverlay(range)
-                } else {
-                    SweepView(color: track.id.color)
-                    RewritePill(text: "Rewriting this track to fit the other three…", action: onCancelRewrite)
-                }
+        var body: some View {
+            let on = configuration.isOn
+            let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+            Button {
+                configuration.isOn.toggle()
+                StageHaptics.impactLight()
+            } label: {
+                symbol
+                    .font(.system(size: size.height >= 30 ? 13 : 10, weight: .bold))
+                    .foregroundStyle(on ? onInk : Color.stageInk2)
+                    .frame(width: size.width, height: size.height)
+                    .background(shape.fill(on ? fill : .clear))
+                    .overlay(shape.strokeBorder(on ? .clear : Color.stageLineStrong, lineWidth: SaudadeStroke.control))
+                    .contentShape(shape.inset(by: size.height < 30 ? 0 : -4))
             }
-            if isEmpty { EmptyLane(trackName: track.id.title, action: onRewrite) }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .saudadeFocusRing(isFocused, in: shape, onStage: true)
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+            }
         }
-        .clipped()   // zoomed in, notes and selections past the edges stay inside the lane
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2, perform: onSelect)   // double-click opens the piano-roll editor
-        .modifier(SectionSelectable(
-            track: track.id, duration: duration, selection: sectionSelection,
-            isEnabled: sectionsEnabled && !compact, canPaste: canPasteSection,
-            grid: ProjectViewModel.sectionGrid, window: window,
-            onSelect: onSelectSection, onMove: onMoveSection, onAction: onSectionAction))
+
+        @ViewBuilder private var symbol: some View {
+            switch kind {
+            case .mute: Text(verbatim: "M")
+            case .solo: Text(verbatim: "S")
+            case .lock: Image(systemName: configuration.isOn ? "lock.fill" : "lock.open")
+            }
+        }
+
+        private var fill: Color {
+            switch kind {
+            case .mute: .stageInk2
+            case .solo: style.glow
+            case .lock: .stageInk
+            }
+        }
+
+        private var onInk: Color {
+            switch kind {
+            case .solo: style.onGlow
+            case .mute, .lock: style.stage
+            }
+        }
     }
 }
 
 // MARK: - Small pieces
 
-/// Track icon tile: a colored rounded square with the track's glyph (Saudade's own for the core
-/// four, an SF Symbol for keys, lead and vibes).
+/// A track's shape cue and glyph (Saudade's own for the core four, an SF Symbol for keys, lead
+/// and vibes), standing alone: no tile. In chrome they take `track-<name>-ink`; on the stage the
+/// stage colour.
 struct TrackGlyph: View {
     let id: TrackID
     var size: CGFloat = 26
+    var onStage = false
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 7).fill(id.color.opacity(0.2))
-            Glyph(id.glyph, line: id.ink)
-                .font(.system(size: id.glyph.isSystem ? 13 * size / 26 : 18 * size / 26))
+        HStack(spacing: max(size * 0.14, 2)) {
+            TrackShapeCue(track: id, onStage: onStage, size: max(size * 0.46, 8))
+            Glyph(id.glyph, line: onStage ? id.stageColor : id.inkColor)
+                .font(.system(size: id.glyph.isSystem ? size * 0.55 : size * 0.78))
         }
-        .frame(width: size, height: size)
-    }
-}
-
-/// M / S toggle: 24 x 22, radius 5, outlined when off, filled when on.
-struct KeyToggleStyle: ButtonStyle {
-    var isOn: Bool
-    var onFill: Color
-    var onText: Color
-    func makeBody(configuration: Configuration) -> some View {
-        KeyToggleBody(configuration: configuration, isOn: isOn, onFill: onFill, onText: onText)
-    }
-}
-
-/// The toggle's look. Split out so it can read Differentiate Without Color: when it is on, an
-/// "on" key also gets a heavy outline, so state is not carried by fill color alone.
-private struct KeyToggleBody: View {
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
-    let configuration: ButtonStyleConfiguration
-    let isOn: Bool
-    let onFill: Color
-    let onText: Color
-
-    var body: some View {
-        configuration.label
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(isOn ? onText : Color.lfbTextSecondary)
-            .frame(width: 24, height: 22)
-            .background(isOn ? onFill : Color.lfbControl, in: RoundedRectangle(cornerRadius: LFBRadius.key))
-            .overlay(RoundedRectangle(cornerRadius: LFBRadius.key)
-                .strokeBorder(isOn ? (differentiate ? Color.lfbText : .clear) : Color.lfbControlHairline,
-                              lineWidth: isOn && differentiate ? 2 : 1))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+        .frame(height: size)
+        .accessibilityHidden(true)
     }
 }
 
 struct RewritePill: View {
     let text: LocalizedStringKey
     let action: () -> Void
+    @Environment(\.saudadeStyle) private var style
     var body: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text(text).font(.system(size: 12))
-            Button("Stop", action: action).buttonStyle(.plain)
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.lfbAccentText)
+            Text(text).saudadeFont(.label).foregroundStyle(Color.ink)
+            Button("Stop", action: action).buttonStyle(.saudadePlain).controlSize(.small)
         }
-        .padding(.leading, 10).padding(.trailing, 6).frame(height: 28)
-        .background(Color.lfbRaised, in: Capsule())
-        .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+        .padding(.leading, 10).padding(.trailing, 4).frame(height: 30)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous))
+        .saudadeShadow(.raised, cornerRadius: SaudadeRadius.tile)
     }
 }
 
+/// A lane with no notes: a quiet line and a one-click "Write <track>".
 struct EmptyLane: View {
     let trackName: String
     let action: () -> Void
+    @Environment(\.saudadeStyle) private var style
     var body: some View {
         HStack(spacing: 8) {
-            Text("No notes in this part").font(.system(size: 12))
-            Button("Write \(trackName)", action: action).buttonStyle(.plain)
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.lfbAccentText)
+            Text("No notes").saudadeFont(.label).foregroundStyle(Color.stageInk2)
+            Button("Write \(trackName)", action: action)
+                .buttonStyle(.plain)
+                .saudadeFont(.label)
+                .foregroundStyle(style.glow)
         }
         .padding(.horizontal, 12).frame(height: 28)
-        .background(Color.lfbRaised, in: Capsule())
     }
 }
 
-/// Soft colored band that travels across the lane while a track is being rewritten.
-/// Honors Reduce Motion by holding a static tint.
+/// Soft coloured band that travels across a lane while it is written (the iPhone and Duo cards;
+/// the Mac and iPad stage use `WriteHead`). Honours Reduce Motion by holding a static tint.
 struct SweepView: View {
     let color: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
