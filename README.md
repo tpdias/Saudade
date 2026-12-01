@@ -152,6 +152,14 @@ the same sources; the layout follows the window's size class and the Duo's fold
 
 `app/Package.swift` builds the same sources from the command line (`swift run`, Mac only).
 
+**The music models in the app.** Both apps bundle `bossa.aimodel` and `lofi.aimodel` (int8,
+~125 MB each) from `app/Models/` with the "Bundle models" build phase
+(`app/tools/bundle_models.sh`). They are git-ignored, so on a new checkout put the CC BY
+fine-tuned checkpoints in `checkpoints/ccby/bossa` and `checkpoints/ccby/lofi` and run
+`training/export_app_models.sh`. Without them the app still builds (with a build warning) and
+says the on-device model isn't in this build. Only the CC BY fine-tunes (Lakh MIDI selection
+and Groove MIDI) ship; the older GigaMIDI fine-tunes (CC BY-NC) never go in the app.
+
 ### Dev flags
 
 A few command-line flags, kept for this project's own testing (and handy if you're changing
