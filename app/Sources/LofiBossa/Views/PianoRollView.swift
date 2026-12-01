@@ -31,6 +31,7 @@ struct PianoRollView: View {
     @State private var viewport: CGSize = CGSize(width: 800, height: 400)
     @State private var didPlaceView = false
     @FocusState private var focused: Bool
+    @Environment(\.saudadeStyle) private var style
     @State private var pressHandled = false
 
     // dragging notes
@@ -98,7 +99,7 @@ struct PianoRollView: View {
 
     private var viewW: CGFloat { max(viewport.width - Self.keyColumnWidth, 1) }
     private var viewH: CGFloat {
-        max(viewport.height - LFBSize.rulerHeight - Self.loudnessHeight - 2, 1)
+        max(viewport.height - SaudadeSize.ruler - Self.loudnessHeight - 2, 1)
     }
     private var fitPPS: CGFloat { viewW / CGFloat(duration) }
     private var pps: CGFloat { fitPPS * zoom }
@@ -128,10 +129,10 @@ struct PianoRollView: View {
             GeometryReader { _ in
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        Color.lfbWell.frame(width: Self.keyColumnWidth)
+                        Color.surfaceSunk.frame(width: Self.keyColumnWidth)
                         rulerView
                     }
-                    .frame(height: LFBSize.rulerHeight)
+                    .frame(height: SaudadeSize.ruler)
                     Divider()
                     HStack(spacing: 0) {
                         keysView
@@ -139,8 +140,8 @@ struct PianoRollView: View {
                     }
                     Divider()
                     HStack(spacing: 0) {
-                        Color.lfbWell.frame(width: Self.keyColumnWidth)
-                            .overlay { Text("Loudness").font(.system(size: 9)).foregroundStyle(.secondary) }
+                        Color.surfaceSunk.frame(width: Self.keyColumnWidth)
+                            .overlay { Text("Loudness").font(.saudade(.ruler)).foregroundStyle(Color.ink3) }
                         loudnessLane
                     }
                     .frame(height: Self.loudnessHeight)
@@ -151,7 +152,7 @@ struct PianoRollView: View {
                 placeViewOnNotesOnce()
             }
         }
-        .background(Color.lfbSurface)
+        .background(Color.surface)
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
@@ -198,9 +199,9 @@ struct PianoRollView: View {
     }
 
     private var headerRow: some View {
-        HStack(spacing: LFBSpace.md) {
+        HStack(spacing: SaudadeSpace.s12) {
             TrackGlyph(id: track, size: 22)
-            Text(track.title).font(.lfbHeadline)
+            Text(track.title).saudadeFont(.headline).foregroundStyle(Color.ink)
 
             Picker("Tool", selection: $tool) {
                 Image(systemName: "cursorarrow").tag(Tool.select)
@@ -242,9 +243,9 @@ struct PianoRollView: View {
             #if os(iOS)
             if !pencilUsed {
                 Text("Pencil draws · finger moves")
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.lfbTextSecondary)
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.ink2)
                     .padding(.horizontal, 8).frame(height: 24)
-                    .background(Color.lfbWell, in: Capsule())
+                    .background(Color.surfaceSunk, in: Capsule())
                     .fixedSize()
             }
             #endif
@@ -252,7 +253,7 @@ struct PianoRollView: View {
             Spacer()
 
             if !selectedNotes.isEmpty {
-                Text("\(selectedNotes.count) selected").font(.lfbCaption).foregroundStyle(Color.lfbTextSecondary)
+                Text("\(selectedNotes.count) selected").saudadeFont(.caption).foregroundStyle(Color.ink2)
                 HStack(spacing: 6) {
                     Image(systemName: "speaker.wave.1").font(.caption)
                     Slider(value: loudnessBinding, in: 1...127) { editing in
@@ -264,10 +265,10 @@ struct PianoRollView: View {
                     .buttonStyle(.plain)
             }
 
-            Button("Done") { model.closeEditor() }.buttonStyle(LFBPrimaryButtonStyle()).controlSize(.small)
+            Button("Done") { model.closeEditor() }.buttonStyle(.saudadePrimary).controlSize(.small)
                 .accessibilityIdentifier("roll-done")
         }
-        .padding(.horizontal, LFBSpace.md).padding(.vertical, LFBSpace.sm)
+        .padding(.horizontal, SaudadeSpace.s12).padding(.vertical, SaudadeSpace.s8)
     }
 
     private var selectedNotes: [Note] { notes.filter { model.selectedNoteIDs.contains($0.id) } }
@@ -297,8 +298,8 @@ struct PianoRollView: View {
                     var tick = Path()
                     tick.move(to: CGPoint(x: x, y: size.height - 6))
                     tick.addLine(to: CGPoint(x: x, y: size.height))
-                    ctx.stroke(tick, with: .color(.lfbTextTertiary))
-                    ctx.draw(Text(formatTimecode(t)).font(.lfbCaption).foregroundStyle(.secondary),
+                    ctx.stroke(tick, with: .color(Color.ink3))
+                    ctx.draw(Text(formatTimecode(t)).font(.saudade(.ruler)).foregroundStyle(Color.ink3),
                              at: CGPoint(x: x + 3, y: size.height - 14), anchor: .leading)
                 }
                 t += step
@@ -332,12 +333,12 @@ struct PianoRollView: View {
         if model.isLoopEnabled, let range = model.loopRange {
             let x0 = timeToX(range.lowerBound) - scroll.x, x1 = timeToX(range.upperBound) - scroll.x
             ctx.fill(Path(CGRect(x: x0, y: 0, width: max(x1 - x0, 1), height: size.height)),
-                     with: .color(Color.lfbAccentWash))
+                     with: .color(style.wash))
         }
         let px = timeToX(min(model.position, duration)) - scroll.x
         if px >= -1, px <= size.width + 1 {
             ctx.fill(Path(CGRect(x: px - 0.75, y: 0, width: 1.5, height: size.height)),
-                     with: .color(Color.lfbText.opacity(0.75)))
+                     with: .color(Color.ink.opacity(0.75)))
         }
     }
 
@@ -359,7 +360,7 @@ struct PianoRollView: View {
             }
         }
         .frame(width: Self.keyColumnWidth)
-        .background(Color.lfbWell)
+        .background(Color.surfaceSunk)
         .clipped()
     }
 
@@ -393,8 +394,8 @@ struct PianoRollView: View {
             touchSurface
             #endif
             if let rect = marqueeRect {
-                Rectangle().fill(Color.lfbAccent.opacity(0.12))
-                    .overlay(Rectangle().stroke(Color.lfbAccent, lineWidth: 1))
+                Rectangle().fill(style.accent.opacity(0.12))
+                    .overlay(Rectangle().stroke(style.accent, lineWidth: 1))
                     .frame(width: rect.width, height: rect.height)
                     .offset(x: rect.minX - scroll.x, y: rect.minY - scroll.y)
                     .allowsHitTesting(false)
@@ -423,14 +424,14 @@ struct PianoRollView: View {
     private var scrollIndicators: some View {
         GeometryReader { geo in
             if contentWidth > viewW + 1 {
-                Capsule().fill(Color.lfbTextTertiary.opacity(0.55))
+                Capsule().fill(Color.ink3.opacity(0.55))
                     .frame(width: max(geo.size.width * viewW / contentWidth, 24), height: 4)
                     .offset(x: (geo.size.width - max(geo.size.width * viewW / contentWidth, 24)) * (scroll.x / max(contentWidth - viewW, 1)),
                             y: geo.size.height - 7)
             }
             if contentHeight > viewH + 1 {
                 let h = max(geo.size.height * viewH / contentHeight, 24)
-                Capsule().fill(Color.lfbTextTertiary.opacity(0.55))
+                Capsule().fill(Color.ink3.opacity(0.55))
                     .frame(width: 4, height: h)
                     .offset(x: geo.size.width - 7,
                             y: (geo.size.height - h) * (scroll.y / max(contentHeight - viewH, 1)))
@@ -450,7 +451,7 @@ struct PianoRollView: View {
         var t = (Double(scroll.x / pps) / step).rounded(.down) * step
         while timeToX(t) - scroll.x < size.width {
             let x = timeToX(t) - scroll.x
-            ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(Color.lfbTextTertiary.opacity(0.12)))
+            ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(Color.ink3.opacity(0.12)))
             t += step
         }
         for other in otherTracks {
@@ -471,7 +472,7 @@ struct PianoRollView: View {
             let isSelected = selected.contains(n.id)
             ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(isSelected ? color : color.opacity(0.85)))
             if isSelected {
-                ctx.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(.lfbText), lineWidth: 1.5)
+                ctx.stroke(Path(roundedRect: rect, cornerRadius: 2), with: .color(Color.ink), lineWidth: 1.5)
             }
         }
     }
@@ -777,13 +778,13 @@ struct PianoRollView: View {
                 let h = CGFloat(n.velocity) / 127 * (size.height - 4)
                 let isSelected = model.selectedNoteIDs.contains(n.id)
                 ctx.fill(Path(CGRect(x: x, y: size.height - h, width: 3, height: h)),
-                         with: .color(isSelected ? .lfbAccent : track.color.opacity(0.7)))
+                         with: .color(isSelected ? style.accent : track.color.opacity(0.7)))
                 ctx.fill(Path(ellipseIn: CGRect(x: x - 2, y: size.height - h - 2, width: 7, height: 7)),
-                         with: .color(isSelected ? .lfbAccent : track.color))
+                         with: .color(isSelected ? style.accent : track.color))
             }
         }
         .frame(maxWidth: .infinity)
-        .background(Color.lfbWell)
+        .background(Color.surfaceSunk)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
