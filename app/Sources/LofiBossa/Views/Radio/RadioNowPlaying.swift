@@ -48,7 +48,7 @@ final class RadioNowPlaying {
         let style = station.currentSong?.style ?? station.settings.style
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: station.currentSong?.title ?? L("Tuning in…"),
-            MPMediaItemPropertyArtist: L("\(LFBBrand.name) Radio"),
+            MPMediaItemPropertyArtist: L("\(SaudadeBrand.name) Radio"),
             MPMediaItemPropertyAlbumTitle: "\(station.settings.mood.name) · \(style.title)",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: station.state == .paused ? 0.0 : 1.0,
@@ -93,7 +93,7 @@ final class RadioNowPlaying {
 
     private func artwork(for style: MusicStyle) -> MPMediaItemArtwork? {
         if style == artworkStyle, let artwork { return artwork }
-        let renderer = ImageRenderer(content: StyleArt(style: style, showsTracks: false).frame(width: 600, height: 600))
+        let renderer = ImageRenderer(content: RadioSleeve(style: style).frame(width: 600, height: 600))
         renderer.scale = 1
         #if os(iOS)
         guard let image = renderer.uiImage else { return nil }

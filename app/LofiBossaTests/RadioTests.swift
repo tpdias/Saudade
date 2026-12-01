@@ -87,6 +87,19 @@ final class RadioTests: XCTestCase {
         await station.pump()
     }
 
+    /// Pumps until the writer has written all it may and is waiting for playback to move on:
+    /// a condition rather than a fixed sleep, so a loaded machine (the suite in parallel) can't
+    /// make the buffer look short.
+    private func settleUntilWriterWaits(_ station: RadioStation, timeout: Double = 5) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            await station.pump()
+            if station.isWriterWaitingForRoom || station.state == .idle { return }
+            if Date() > deadline { return XCTFail("the writer never settled") }
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+
     private func tuneIn(_ station: RadioStation, timeout: Double = 5) async throws {
         station.start()
         let deadline = Date().addingTimeInterval(timeout)
@@ -107,7 +120,7 @@ final class RadioTests: XCTestCase {
             var lowest = Double.infinity, highest = 0.0, mostInMemory = 0.0
             for second in 0..<420 {
                 output.advance(1)
-                await settle(station)
+                await settleUntilWriterWaits(station)
                 highest = max(highest, station.secondsAhead)
                 if second > 20 { lowest = min(lowest, station.secondsAhead) }
                 mostInMemory = max(mostInMemory, station.audioSecondsInMemory)
