@@ -30,6 +30,13 @@ enum ModelFiles {
     static func hasOwnModel(_ style: MusicStyle) -> Bool { existing(style.rawValue) != nil }
 
     static var isAvailable: Bool { MusicStyle.allCases.contains { url(for: $0) != nil } }
+
+    /// A dev flag's model path: as given if it exists, else a file in `directory` (so on a
+    /// device, where no other path is reachable, `--engine-bench lofi.aimodel` uses the bundled one).
+    static func resolve(_ path: String) -> URL {
+        if path.hasPrefix("/") || FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
+        return (directory ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)).appendingPathComponent(path)
+    }
 }
 
 /// The generator inside the app: the music model on Core AI (macOS / iOS 27), the Swift sampler
@@ -84,12 +91,13 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             return
         }
         finetunedStyles = Set(MusicStyle.allCases.filter(ModelFiles.hasOwnModel))
-        for style in MusicStyle.allCases {
+        // Mac: every style's model up front. iPhone/iPad: only the first one; the others load
+        // when a style needs them (see `model(for:)`), so only one sits in memory.
+        let styles = Self.keepsOneModel ? Array(MusicStyle.allCases.prefix(1)) : MusicStyle.allCases
+        for style in styles {
             guard let url = ModelFiles.url(for: style), loaded[url] == nil else { continue }
-            let start = Date()
             do {
-                loaded[url] = try await MusicModel(contentsOf: url)
-                note(String(format: "Loaded %@ in %.1f s", url.lastPathComponent, Date().timeIntervalSince(start)))
+                try await load(url)
             } catch {
                 note("Couldn't load \(url.lastPathComponent): \(error.localizedDescription)")
                 currentStatus = .offline(reason: "The music model couldn't be loaded.")
@@ -113,10 +121,43 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     @available(macOS 27.0, iOS 27.0, *)
     private func model(for style: MusicStyle) async throws -> MusicModel {
         await loading?.value
-        guard let url = ModelFiles.url(for: style), let model = loaded[url] as? MusicModel else { throw NotReady() }
+        guard let url = ModelFiles.url(for: style) else { throw NotReady() }
+        if let model = loaded[url] as? MusicModel { return model }
+        return try await load(url)
+    }
+
+    /// Loads a model on `deviceUnit`. On iPhone/iPad it first frees the other loaded ones.
+    @available(macOS 27.0, iOS 27.0, *) @discardableResult
+    private func load(_ url: URL) async throws -> MusicModel {
+        if Self.keepsOneModel { loaded = [:] }
+        let start = Date()
+        let model = try await MusicModel(contentsOf: url, computeUnit: Self.deviceUnit)
+        loaded[url] = model
+        note(String(format: "Loaded %@ in %.1f s", url.lastPathComponent, Date().timeIntervalSince(start)))
         return model
     }
+
+    /// iPhone/iPad: the Neural Engine. On the GPU, Metal's compiler turns the int8 weights back
+    /// into full numbers while preparing the model, which needs gigabytes and crashed real
+    /// devices (out of memory in MPSGraph's DequantizeOp lowering). Mac: Core AI decides.
+    @available(macOS 27.0, iOS 27.0, *)
+    static var deviceUnit: ComputeUnitKind? {
+        #if os(iOS)
+        return .neuralEngine
+        #else
+        return nil
+        #endif
+    }
     #endif
+
+    /// iPhone/iPad keep one project model loaded at a time (memory); the Mac keeps all.
+    nonisolated static var keepsOneModel: Bool {
+        #if os(iOS)
+        return true
+        #else
+        return false
+        #endif
+    }
 
     /// The model's notes as a snapshot (same shape a server answer becomes).
     private static func snapshot(_ result: MusicEngine.Result, style: MusicStyle, tracks: [TrackID], seed: UInt32) -> SongSnapshot {
@@ -282,7 +323,7 @@ extension OnDeviceGeneratorClient: PacedGenerating {
         }
         radioModelSlot = nil   // one Radio model at a time
         let start = Date()
-        let model = try await MusicModel(contentsOf: url, computeUnit: unit == .neuralEngine ? .neuralEngine : nil)
+        let model = try await MusicModel(contentsOf: url, computeUnit: unit == .neuralEngine ? .neuralEngine : Self.deviceUnit)
         radioModelSlot = (url, unit, model)
         note(String(format: "Radio loaded %@ (%@) in %.1f s", url.lastPathComponent, unit.rawValue,
                     Date().timeIntervalSince(start)))

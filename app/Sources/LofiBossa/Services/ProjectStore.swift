@@ -32,7 +32,12 @@ final class ProjectStore {
         }
         let args = CommandLine.arguments
         if let flag = args.firstIndex(of: "--data-dir"), args.count > flag + 1 {
-            self.root = URL(fileURLWithPath: args[flag + 1], isDirectory: true).appendingPathComponent("Projects", isDirectory: true)
+            // A relative path goes in the temporary folder (on a device there is no other path
+            // to give), so a test run never touches the real library.
+            let path = args[flag + 1]
+            let dir = path.hasPrefix("/") ? URL(fileURLWithPath: path, isDirectory: true)
+                : FileManager.default.temporaryDirectory.appendingPathComponent(path, isDirectory: true)
+            self.root = dir.appendingPathComponent("Projects", isDirectory: true)
         } else {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             self.root = base.appendingPathComponent("LoFiBossa/Projects", isDirectory: true)

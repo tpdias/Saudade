@@ -66,7 +66,11 @@ private struct HiddenToolbarBackground: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         if #available(macOS 15.0, *) {
+            // The window title would sit on the band in the system's black (unreadable on the
+            // dark Lo-Fi band); the band's own big title already names the song. The title is
+            // still the window's name (Window menu, Mission Control).
             content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                .toolbar(removing: .title)
         } else {
             content
         }
