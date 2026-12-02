@@ -160,7 +160,7 @@ struct RadioHeroBand: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: SaudadeSpace.s20))
             : AnyLayout(HStackLayout(alignment: .bottom, spacing: SaudadeSpace.s28))
         layout {
-            RadioSleeve(style: station.shownStyle)
+            RadioSleeve(style: station.shownStyle, song: station.currentSong)
                 .frame(width: compact ? 168 : SaudadeSize.sleeveHero, height: compact ? 168 : SaudadeSize.sleeveHero)
                 .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
@@ -575,6 +575,25 @@ struct RadioLane: View {
 /// lock-screen artwork.
 struct RadioSleeve: View {
     let style: MusicStyle
+    /// The playing song: its mood's picture (`MoodArt`). None (tuning in): the record.
+    var song: RadioSong? = nil
+
+    var body: some View {
+        Group {
+            if let song {
+                MoodArt(mood: song.moodName, style: song.style, variant: song.artVariant)
+            } else {
+                RadioDisc(style: style)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve))
+        .accessibilityHidden(true)
+    }
+}
+
+/// The shared `RecordDisc` on the style's dark stage.
+struct RadioDisc: View {
+    let style: MusicStyle
 
     var body: some View {
         let theme = SaudadeStyle(style)
@@ -588,8 +607,6 @@ struct RadioSleeve: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
-        .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve))
-        .accessibilityHidden(true)
     }
 }
 
@@ -805,7 +822,7 @@ struct RadioLibraryCard: View {
         HStack(spacing: SaudadeSpace.s12) {
             Button(action: session.openRadio) {
                 HStack(spacing: SaudadeSpace.s12) {
-                    RadioSleeve(style: style)
+                    RadioSleeve(style: style, song: isOn ? station?.currentSong : nil)
                         .frame(width: 56, height: 56)
                         .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
                     VStack(alignment: .leading, spacing: SaudadeSpace.s2) {

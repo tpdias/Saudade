@@ -9,7 +9,8 @@ final class RadioNowPlaying {
     private let station: RadioStation
     private let play: () -> Void
     private var targets: [(MPRemoteCommand, Any)] = []
-    private var artworkStyle: MusicStyle?
+    /// What the cached artwork shows: the style, and the song (none while tuning in).
+    private var artworkKey: String?
     private var artwork: MPMediaItemArtwork?
 
     /// `play` starts or resumes the Radio the way the app's own button does (stopping a project).
@@ -53,7 +54,7 @@ final class RadioNowPlaying {
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: station.state == .paused ? 0.0 : 1.0,
         ]
-        if let art = artwork(for: style) { info[MPMediaItemPropertyArtwork] = art }
+        if let art = artwork(for: style, song: station.currentSong) { info[MPMediaItemPropertyArtwork] = art }
         center.nowPlayingInfo = info
         #if os(macOS)
         center.playbackState = station.state == .paused ? .paused : .playing
@@ -91,9 +92,10 @@ final class RadioNowPlaying {
 
     // MARK: Artwork
 
-    private func artwork(for style: MusicStyle) -> MPMediaItemArtwork? {
-        if style == artworkStyle, let artwork { return artwork }
-        let renderer = ImageRenderer(content: RadioSleeve(style: style).frame(width: 600, height: 600))
+    private func artwork(for style: MusicStyle, song: RadioSong?) -> MPMediaItemArtwork? {
+        let key = "\(style.rawValue)-\(song.map { String($0.artVariant) } ?? "disc")"
+        if key == artworkKey, let artwork { return artwork }
+        let renderer = ImageRenderer(content: RadioSleeve(style: style, song: song).frame(width: 600, height: 600))
         renderer.scale = 1
         #if os(iOS)
         guard let image = renderer.uiImage else { return nil }
@@ -101,7 +103,7 @@ final class RadioNowPlaying {
         guard let image = renderer.nsImage else { return nil }
         #endif
         let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-        artworkStyle = style
+        artworkKey = key
         artwork = art
         return art
     }

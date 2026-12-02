@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 /// A piece of the station's audio, ready to schedule: stereo PCM plus where in which song it is.
@@ -68,28 +69,25 @@ struct RadioMixer {
             let offset = carryBodyFrames
             let total = max(carry[0].count, offset + length)
             combined = carry.map { $0 + [Float](repeating: 0, count: total - $0.count) }
-            for c in 0..<2 {
-                for i in 0..<length { combined[c][offset + i] += pcm[c][i] }
-            }
+            for c in 0..<2 { Self.add(pcm[c], into: &combined[c], at: offset) }
             bodyEnd = offset + bodyFrames
             if let carryMark { marks.append(carryMark) }
             marks.append(.init(frame: offset, songID: songID, songTime: songTime, crossfadeFrames: 0, isFiller: isFiller))
         } else {
             // Crossfade: the new song begins where the carry begins and fades in as it fades out.
             let fade = min(carryBodyFrames, crossfadeFrames, max(bodyFrames, 1))
-            var old = carry.map { Array($0.prefix(fade)) }
-            var new = pcm
-            for i in 0..<fade {
-                let x = Double(i) / Double(max(fade, 1)) * .pi / 2
-                let out = Float(cos(x)), into = Float(sin(x))
-                for c in 0..<2 {
-                    old[c][i] *= out
-                    new[c][i] *= into
-                }
-            }
-            combined = new
+            // Equal power: the old fades on a quarter cosine, the new on a quarter sine.
+            var angle = [Float](repeating: 0, count: fade)
+            var start: Float = 0, step = Float.pi / 2 / Float(max(fade, 1))
+            vDSP_vramp(&start, &step, &angle, 1, vDSP_Length(fade))
+            let fadeOut = vForce.cos(angle), fadeIn = vForce.sin(angle)
+            combined = pcm
             for c in 0..<2 {
-                for i in 0..<old[c].count { combined[c][i] += old[c][i] }
+                combined[c].withUnsafeMutableBufferPointer { new in
+                    vDSP_vmul(new.baseAddress!, 1, fadeIn, 1, new.baseAddress!, 1, vDSP_Length(fade))
+                }
+                let old = vDSP.multiply(Array(carry[c].prefix(fade)), fadeOut)
+                Self.add(old, into: &combined[c], at: 0)
             }
             bodyEnd = bodyFrames
             if let carryMark { marks.append(carryMark) }
@@ -101,8 +99,11 @@ struct RadioMixer {
         carry = combined.map { Array($0[emitEnd...]) }
         carryBodyFrames = bodyEnd - emitEnd
         // Two overlapping peaks must not wrap.
-        for c in 0..<2 {
-            for i in 0..<emitEnd { combined[c][i] = min(max(combined[c][i], -1), 1) }
+        for c in 0..<2 where emitEnd > 0 {
+            var low: Float = -1, high: Float = 1
+            combined[c].withUnsafeMutableBufferPointer { samples in
+                vDSP_vclip(samples.baseAddress!, 1, &low, &high, samples.baseAddress!, 1, vDSP_Length(emitEnd))
+            }
         }
         let emitted = combined.map { Array($0[0..<emitEnd]) }
 
@@ -129,6 +130,20 @@ struct RadioMixer {
         carryMark = nil
         guard !out[0].isEmpty else { return nil }
         return RadioSegment(channels: out, marks: mark.map { [$0] } ?? [])
+    }
+
+    /// `destination[offset...] += source` (destination must be long enough). Accelerate, so
+    /// joining 30 s of audio takes milliseconds on the main actor even in a debug build (the
+    /// plain loops took 0.5–1 s there and froze the UI each time a stretch came in).
+    private static func add(_ source: [Float], into destination: inout [Float], at offset: Int) {
+        let count = min(source.count, destination.count - offset)
+        guard count > 0 else { return }
+        source.withUnsafeBufferPointer { src in
+            destination.withUnsafeMutableBufferPointer { dst in
+                let d = dst.baseAddress! + offset
+                vDSP_vadd(src.baseAddress!, 1, d, 1, d, 1, vDSP_Length(count))
+            }
+        }
     }
 
     mutating func reset() {
