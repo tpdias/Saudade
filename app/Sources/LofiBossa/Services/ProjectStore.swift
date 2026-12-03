@@ -79,6 +79,14 @@ final class ProjectStore {
         return p
     }
 
+    /// Adds a project made elsewhere (the tutorial's song, written before it was saved), first
+    /// in the library. Does nothing if it is already there.
+    func insert(_ p: Project) {
+        guard !projects.contains(where: { $0.id == p.id }) else { return }
+        projects.insert(p, at: 0)
+        touch(p)
+    }
+
     @discardableResult
     func duplicate(_ p: Project) -> Project {
         var copy = p

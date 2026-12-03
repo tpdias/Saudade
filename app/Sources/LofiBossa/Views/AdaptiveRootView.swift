@@ -37,11 +37,16 @@ struct AdaptiveRootView: View {
             NewProjectFlow(onCancel: { session.isCreatingProject = false })
                 .environment(session)
                 .environment(session.store)
+                .interactiveDismissDisabled(session.onboarding.isRunning)
                 #if os(iOS)
                 .presentationSizing(.page)
                 #endif
         }
-        .onAppear { session.syncActiveModel(); DevTools.runDemoIfAsked(session); DevTools.runRadioIfAsked(session) }
+        // The first-launch tutorial: cards and the + coach mark (the New Song sheet hosts its own).
+        .onboardingHost(session.onboarding, cards: true)
+        .onAppear {
+            session.syncActiveModel(); DevTools.runDemoIfAsked(session); DevTools.runRadioIfAsked(session)
+        }
         .announcesProgress(of: session.activeModel)
         .hapticBeat(of: session.activeModel)
         // App-wide commands that the menus (Mac) and hardware-keyboard shortcuts (iPad) post.

@@ -103,6 +103,19 @@ final class AppSession {
         if generate, case .ready = generator.currentStatus { activeModel?.generate() }
     }
 
+    /// The first-launch tutorial (and the song it writes in the background).
+    let onboarding = Onboarding()
+
+    /// Opens a project whose view model already exists (the tutorial's song, which may still be
+    /// writing): it becomes the active model as it is, so nothing restarts.
+    func adopt(_ model: ProjectViewModel) {
+        if activeModel !== model {
+            activeModel?.teardown()
+            activeModel = model
+        }
+        selection = .project(model.project.id)
+    }
+
     /// Keeps `activeModel` matching `selection`: creates the view model when a project opens and
     /// tears the old one down when it closes.
     func syncActiveModel() {

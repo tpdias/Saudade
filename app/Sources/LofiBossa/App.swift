@@ -86,6 +86,8 @@ struct LoFiBossaApp: App {
                 #endif
                 .task {
                     store.load()
+                    // After the load, so a library with songs in it never gets the tutorial.
+                    session.onboarding.startIfFirstLaunch(session)
                     #if os(macOS)
                     delegate.store = store   // so Cmd-Q can flush any edit still waiting to autosave
                     #else
@@ -176,8 +178,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         view.cacheDisplay(in: view.bounds, to: bitmap)
+        var image = bitmap
+        // A sheet is its own window: draw it over the window where it sits.
+        if let sheet = window.attachedSheet ?? window.sheets.first,
+           let sheetView = sheet.contentView?.superview ?? sheet.contentView,
+           let sheetBitmap = sheetView.bitmapImageRepForCachingDisplay(in: sheetView.bounds),
+           let combined = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: bitmap.pixelsWide,
+                                           pixelsHigh: bitmap.pixelsHigh, bitsPerSample: 8,
+                                           samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                           colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+            sheetView.cacheDisplay(in: sheetView.bounds, to: sheetBitmap)
+            combined.size = bitmap.size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: combined)
+            bitmap.draw(in: NSRect(origin: .zero, size: bitmap.size))
+            let frame = sheet.frame, base = window.frame
+            sheetBitmap.draw(in: NSRect(x: frame.minX - base.minX, y: frame.minY - base.minY,
+                                        width: frame.width, height: frame.height))
+            NSGraphicsContext.restoreGraphicsState()
+            image = combined
+        }
         do {
-            try bitmap.representation(using: .png, properties: [:])?.write(to: url)
+            try image.representation(using: .png, properties: [:])?.write(to: url)
         } catch {
             print("screenshot: \(error.localizedDescription)")
         }
