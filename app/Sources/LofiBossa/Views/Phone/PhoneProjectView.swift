@@ -166,6 +166,13 @@ struct PhoneProjectView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
+        // The head in headphones, between Back and Undo: nods along while the song plays.
+        ToolbarItem(placement: .topBarLeading) {
+            CharacterView(art: .vibing, isPlaying: model.isPlaying)
+                .frame(width: 54, height: 44)
+                .padding(.leading, SaudadeSpace.s20)
+        }
+        .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) {
             Button(action: model.undo) { Image(systemName: "arrow.uturn.backward") }
                 .disabled(!model.canUndo || model.isGenerating)

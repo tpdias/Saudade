@@ -88,7 +88,7 @@ struct PhoneLibraryView: View {
             .padding(.horizontal, SaudadeSpace.s16)
             .padding(.bottom, SaudadeSpace.s28)
         }
-        .background(Color.canvas)
+        .background { Color.canvas; if !showTrash { LibraryCharacters(compact: true) } }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -232,7 +232,7 @@ struct PhoneFirstLaunchView: View {
             .padding(.vertical, SaudadeSpace.s24)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background(Color.canvas)
+        .background(Color.canvas)   // the mood list fills the screen: no characters here
         .sheet(item: $mood) { mood in
             NewProjectFlow(mood: mood, onCancel: { self.mood = nil })
                 .environment(session)

@@ -109,7 +109,11 @@ struct LibraryGridView: View {
                 grid
             }
         }
-        .background(Color.canvas)
+        .background {
+            Color.canvas
+            // Behind the songs, in the empty space below them (first launch draws its own).
+            if !isTrash && !store.active.isEmpty { LibraryCharacters() }
+        }
         .navigationTitle(title)
         .modifier(HiddenToolbarTitle())
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
@@ -346,7 +350,7 @@ struct FirstLaunchView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background(Color.canvas)
+        .background { Color.canvas; LibraryCharacters() }
         .sheet(item: $mood) { mood in
             NewProjectFlow(mood: mood, onCancel: { self.mood = nil })
                 .environment(session)

@@ -104,6 +104,17 @@ struct ProjectScreen: View {
                 BandActions(model: model)
             }
             .songImagePicker(model: model, choosing: $choosingImage)
+            // The head in headphones, top right of the band above its actions: nods along while
+            // the song plays. Not on the compact band, where there's no room above the actions.
+            .overlay(alignment: .topTrailing) {
+                if !bandCompact {
+                    CharacterView(art: .vibing, isPlaying: model.isPlaying)
+                        .frame(height: 84)
+                        .padding(.top, SaudadeSpace.s12)
+                        .padding(.trailing, SaudadeSpace.contentInset)
+                        .transition(.opacity)
+                }
+            }
             banner
             Group {
                 if let snapshot {
