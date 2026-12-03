@@ -218,6 +218,53 @@ class TidyTests(unittest.TestCase):
         self.assertEqual([n["start"] for n in out], [0.0, 0.5])
 
 
+class ArrangeTests(unittest.TestCase):
+    @staticmethod
+    def n(start, duration, pitch, velocity=80):
+        return {"start": start, "duration": duration, "pitch": pitch, "velocity": velocity}
+
+    def test_held_note_stops_where_a_clash_starts(self):
+        out = tidy.arrange({"keys": [self.n(0, 2, 64)], "piano": [self.n(1, 1, 65)]})
+        self.assertEqual(out["keys"], [self.n(0, 1, 64)])
+        self.assertEqual(out["piano"], [self.n(1, 1, 65)])
+
+    def test_clash_starting_together_moves_the_lower_priority_part(self):
+        out = tidy.arrange({"piano": [self.n(0, 1, 60)], "vibes": [self.n(0, 1, 61)]}, key=tracks.KEYS["C major"])
+        self.assertEqual(out["piano"][0]["pitch"], 60)
+        self.assertNotIn(abs(out["vibes"][0]["pitch"] - 60) % 12, (1, 11))
+        self.assertIn(out["vibes"][0]["pitch"] % 12, tracks.KEYS["C major"])
+
+    def test_fixed_context_is_never_changed_but_heard(self):
+        held = [self.n(0, 2, 64)]
+        out = tidy.arrange({"vibes": [self.n(1, 1, 65)]}, {"keys": held}, key=tracks.KEYS["C major"])
+        self.assertEqual(held, [self.n(0, 2, 64)])
+        self.assertNotIn(abs(out["vibes"][0]["pitch"] - 64) % 12, (1, 11))
+
+    def test_copy_moves_an_octave(self):
+        piano = [self.n(i * 0.5, 0.4, p) for i, p in enumerate((60, 64, 67, 72))]
+        out = tidy.arrange({"piano": piano, "vibes": [dict(x) for x in piano]})
+        self.assertEqual([x["pitch"] for x in out["piano"]], [60, 64, 67, 72])
+        self.assertEqual([x["pitch"] for x in out["vibes"]], [72, 76, 79, 84])
+
+    def test_lead_goes_above_the_chords(self):
+        out = tidy.arrange({"piano": [self.n(0, 2, 72), self.n(0, 2, 76)],
+                            "lead": [self.n(0, 0.5, 67), self.n(0.5, 0.5, 69), self.n(1, 0.5, 67)]})
+        self.assertEqual([x["pitch"] for x in out["lead"]], [79, 81, 79])
+
+    def test_nothing_under_the_bass(self):
+        out = tidy.arrange({"bass": [self.n(0, 1, 43)], "piano": [self.n(0, 1, 38)]})
+        self.assertEqual(out["piano"][0]["pitch"], 50)
+
+    def test_notes_outside_a_range_move_by_octaves(self):
+        out = tidy.arrange({"bass": [self.n(0, 1, 23)], "vibes": [self.n(2, 1, 100)]})
+        self.assertEqual(out["bass"][0]["pitch"], 35)
+        self.assertEqual(out["vibes"][0]["pitch"], 88)
+
+    def test_drums_pass_through(self):
+        drums = [self.n(0, 0.1, 36), self.n(0, 0.1, 37)]
+        self.assertEqual(tidy.arrange({"drums": drums})["drums"], drums)
+
+
 if __name__ == "__main__":
     unittest.main()
 

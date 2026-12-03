@@ -418,6 +418,197 @@ def tidy_song(tracks, busyness, seed=0, only=None, note_length=None, key=None, k
     return out
 
 
+# ---- Arrange: the tracks against each other (tidy_track only ever sees one track) ----
+#
+# The model writes each part without hearing the others well: a pad holds a note through the
+# chord change another part just made (a half step apart), a part copies another note for note,
+# the lead sits under the chords, a piano goes below the bass, a note lands far outside an
+# instrument's range. `arrange` fixes those on the notes just written (`new`), with the song's
+# other notes (`context`: locked tracks, the song before an extension, the other tracks of a
+# rewrite) heard but never changed. Deterministic, no randomness.
+
+# Comfortable range per track (MIDI pitch, inclusive); notes outside move by octaves.
+RANGE = {"piano": (36, 96), "guitar": (40, 86), "bass": (28, 55), "keys": (40, 91),
+         "lead": (55, 96), "vibes": (53, 89)}
+# Which part gives way when two clash: later in this list moves.
+PRIORITY = ("bass", "lead", "piano", "guitar", "keys", "vibes")
+CHORD_TRACKS = ("piano", "guitar", "keys", "vibes")
+OVERLAP = 0.08        # notes sounding together at least this long are heard together
+MIN_HELD = 0.10       # a held note is cut where a clash starts only if this much of it is left
+COPY_SHARE = 0.5      # a track with this share of its notes doubling another one is a copy
+LEAD_PHRASE_GAP = 0.5
+
+
+def _overlap(a, b):
+    return min(_end(a), _end(b)) - max(a["start"], b["start"])
+
+
+def _rank(track):
+    return PRIORITY.index(track) if track in PRIORITY else len(PRIORITY)
+
+
+def _fits(track, pitch):
+    lo, hi = RANGE.get(track, (0, 127))
+    return lo <= pitch <= hi
+
+
+def _into_range(track, notes):
+    lo, hi = RANGE.get(track, (0, 127))
+    for n in notes:
+        while n["pitch"] < lo and n["pitch"] + 12 <= 127:
+            n["pitch"] += 12
+        while n["pitch"] > hi and n["pitch"] - 12 >= 0:
+            n["pitch"] -= 12
+
+
+def _sounding(notes_by_track, note, skip_track=None):
+    """(track, note) pairs heard together with `note`, from every track but `skip_track`."""
+    out = []
+    for t, notes in notes_by_track.items():
+        if t == skip_track or t == "drums":
+            continue
+        for m in notes:           # sorted by onset: nothing after the note ends can overlap it
+            if m["start"] > _end(note):
+                break
+            if m is not note and _overlap(m, note) >= OVERLAP:
+                out.append((t, m))
+    return out
+
+
+def _all_notes(new, context):
+    """Every track's notes sorted by onset (the context's first among equals), tracks in
+    priority order (so the Swift port visits them in the same order)."""
+    tracks = {}
+    for t in sorted(set(new) | set(context), key=_rank):
+        tracks[t] = sorted(list(context.get(t, [])) + list(new.get(t, [])), key=lambda n: (n["start"], n["pitch"]))
+    return tracks
+
+
+def _unshift_copies(new, context):
+    """A part that mostly doubles another part in unison moves an octave up (or down, or two
+    octaves, whichever first fits its range and stops the doubling): the same notes an octave
+    apart sound fuller than two instruments in unison. Parts are visited lowest priority first,
+    so of two copies the lower-priority one moves."""
+    for t in sorted(new, key=_rank, reverse=True):
+        notes = new[t]
+        if t in ("drums", "bass") or not notes:
+            continue
+
+        def doubled(step):
+            others = [m for u, ms in _all_notes(new, context).items() if u not in (t, "drums") for m in ms]
+            onsets = {(m["pitch"], round(m["start"] / GROUP)) for m in others}
+            return sum((n["pitch"] + step, round(n["start"] / GROUP)) in onsets for n in notes)
+
+        if doubled(0) < COPY_SHARE * len(notes):
+            continue
+        for step in (12, -12, 24, -24):
+            if all(_fits(t, n["pitch"] + step) for n in notes) and doubled(step) < COPY_SHARE * len(notes):
+                for n in notes:
+                    n["pitch"] += step
+                break
+
+
+def _lead_on_top(new, context):
+    """Lead phrases sitting mostly under the chords go up an octave, if the lead's range allows."""
+    lead = sorted(new.get("lead", []), key=lambda n: n["start"])
+    if not lead:
+        return
+    chords = [m for t, ms in _all_notes(new, context).items() if t in CHORD_TRACKS for m in ms]
+    phrases, last_end = [], None
+    for n in lead:
+        if last_end is None or n["start"] - last_end >= LEAD_PHRASE_GAP:
+            phrases.append([])
+        phrases[-1].append(n)
+        last_end = max(last_end or 0.0, _end(n))
+    for phrase in phrases:
+        for _ in range(2):
+            under = 0
+            for n in phrase:
+                tops = [m["pitch"] for m in chords if _overlap(m, n) >= OVERLAP]
+                under += bool(tops) and n["pitch"] < max(tops)
+            if under * 2 <= len(phrase) or not all(_fits("lead", n["pitch"] + 12) for n in phrase):
+                break
+            for n in phrase:
+                n["pitch"] += 12
+
+
+def _bass_lowest(new, context):
+    """Nothing plays under the bass: a new note below a bass note it sounds with goes up an
+    octave (a new bass note above a fixed lower part goes down), within its range."""
+    tracks = _all_notes(new, context)
+    bass = tracks.get("bass", [])
+    for t in sorted(new, key=_rank):
+        if t in ("drums", "bass"):
+            continue
+        for n in new[t]:
+            for _ in range(3):
+                under = [b for b in bass if _overlap(b, n) >= OVERLAP and b["pitch"] > n["pitch"]]
+                if not under or not _fits(t, n["pitch"] + 12):
+                    break
+                n["pitch"] += 12
+    fixed_low = [m for u, ms in context.items() if u not in ("drums", "bass") for m in ms]
+    for b in new.get("bass", []):
+        for _ in range(3):
+            if not any(_overlap(m, b) >= OVERLAP and m["pitch"] < b["pitch"] for m in fixed_low) \
+                    or not _fits("bass", b["pitch"] - 12):
+                break
+            b["pitch"] -= 12
+
+
+def _clashes(new, context, key):
+    """Two parts a half step (or a minor ninth) apart while both sound. Usually a note still
+    held when another part has moved on: the held note stops where the other starts. Two notes
+    starting together: the lower-priority new note moves to the nearest pitch that clashes with
+    nothing (in the key, when there is one)."""
+    tracks = _all_notes(new, context)
+    new_ids = {id(n): t for t, ns in new.items() for n in ns}
+    order = sorted(((t, n) for t, ns in tracks.items() if t != "drums" for n in ns),
+                   key=lambda p: (p[1]["start"], _rank(p[0]), p[1]["pitch"]))
+
+    def clashing(n, t):
+        return [(u, m) for u, m in _sounding(tracks, n, skip_track=t)
+                if abs(m["pitch"] - n["pitch"]) % 12 in (1, 11)]
+
+    for t, n in order:
+        for u, m in clashing(n, t):
+            if abs(m["pitch"] - n["pitch"]) % 12 not in (1, 11) or _overlap(m, n) < OVERLAP:
+                continue   # already settled by an earlier fix
+            first, second = (m, n) if (m["start"], _rank(u)) < (n["start"], _rank(t)) else (n, m)
+            if id(first) in new_ids and second["start"] - first["start"] >= MIN_HELD:
+                first["duration"] = second["start"] - first["start"]
+                continue
+            # starting together (or the held note is fixed): move a new note
+            movable = [(new_ids[id(x)], x) for x in (n, m) if id(x) in new_ids]
+            if not movable:
+                continue
+            mt, mover = max(movable, key=lambda p: (_rank(p[0]), p[1]["start"]))
+            for d in (-1, 1, -2, 2):
+                p = mover["pitch"] + d
+                if (key is not None and p % 12 not in key) or not _fits(mt, p):
+                    continue
+                if any(abs(x["pitch"] - p) % 12 in (1, 11) for _, x in _sounding(tracks, mover, skip_track=mt)):
+                    continue
+                mover["pitch"] = p
+                break
+
+
+def arrange(new, context=None, key=None):
+    """Copy of `new` ({track: notes}) arranged against itself and `context` (heard, never
+    changed): ranges, copies moved an octave, the lead on top, nothing under the bass, then
+    half-step clashes. `key` is a set of pitch classes or None. Drums pass through."""
+    by_onset = lambda n: (n["start"], n["pitch"])
+    new = {t: sorted((dict(n) for n in ns), key=by_onset) for t, ns in sorted(new.items(), key=lambda p: _rank(p[0]))}
+    context = {t: sorted(ns, key=by_onset) for t, ns in sorted((context or {}).items(), key=lambda p: _rank(p[0]))}
+    for t, ns in new.items():
+        if t != "drums":
+            _into_range(t, ns)
+    _unshift_copies(new, context)
+    _lead_on_top(new, context)
+    _bass_lowest(new, context)
+    _clashes(new, context, key)
+    return {t: ns if t == "drums" else merge_same_pitch(ns) for t, ns in new.items()}
+
+
 def stats(notes, seconds):
     """Notes per second, share of full chords, longest phrase, most notes sounding at once."""
     groups = groups_of(notes)

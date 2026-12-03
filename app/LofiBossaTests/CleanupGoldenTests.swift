@@ -172,4 +172,21 @@ final class CleanupGoldenTests: XCTestCase {
             assertNotes(got, c["out"], "tidy_track \(i) (\(c["track"]!), busyness \(c["busyness"]!))")
         }
     }
+
+    func testArrange() {
+        let all = cases("arrange")
+        XCTAssertEqual(all.count, 18)
+        func parts(_ value: Any?) -> [TrackID: [Note]] {
+            Dictionary(uniqueKeysWithValues: (value as? [String: Any] ?? [:]).map { (TrackID(rawValue: $0.key)!, notes($0.value)) })
+        }
+        for (i, c) in all.enumerated() {
+            let got = Tidy.arrange(parts(c["new"]), context: parts(c["context"]),
+                                   key: (c["key"] as? String).flatMap { MusicKey.pitchClasses[$0] })
+            let want = parts(c["out"])
+            XCTAssertEqual(Set(got.keys), Set(want.keys), "arrange \(i): tracks")
+            for t in TrackID.allCases where want[t] != nil {
+                assertNotes(got[t] ?? [], (c["out"] as! [String: Any])[t.rawValue], "arrange \(i) \(t.rawValue)")
+            }
+        }
+    }
 }

@@ -311,6 +311,9 @@ def generate(req: GenerateRequest):
     song["tracks"] = tidy.tidy_song(song["tracks"], req.busyness, seed, only=set(free),
                                     note_length=req.note_length, key=key_pcs, key_strict=req.strict_key,
                                     tempo=tempo, groove=req.groove, dynamics=req.dynamics)
+    # The new parts against each other and against the locked ones (heard, never changed).
+    song["tracks"].update(tidy.arrange({t: song["tracks"].get(t, []) for t in free},
+                                       {t: req.song["tracks"].get(t, []) for t in locked}, key_pcs))
     for t in locked:   # exactly as they were sent
         song["tracks"][t] = req.song["tracks"].get(t, [])
     song["seconds"] = round(max(song["seconds"], req.seconds,
@@ -351,6 +354,8 @@ def extend(req: ExtendRequest):
     added = tidy.tidy_song({t: added[t] for t in wanted}, req.busyness, seed,
                            note_length=req.note_length, key=key_pcs, key_strict=req.strict_key,
                            tempo=tempo, groove=req.groove, dynamics=req.dynamics)
+    # The new stretch against itself and against the song so far (heard, never changed).
+    added = tidy.arrange(added, req.song.get("tracks", {}), key_pcs)
     out = {**req.song, "tracks": {**req.song.get("tracks", {})}}
     for t in wanted:
         out["tracks"][t] = sorted(list(req.song.get("tracks", {}).get(t, [])) +
@@ -443,6 +448,13 @@ async def regenerate_track(request: Request, track: str = Query(...), style: str
                             busyness, random.Random(f"{seed}-{track}"), note_length=note_length,
                             key=key_pcs, key_strict=strict_key, tempo=song_tempo, groove=groove,
                             dynamics=dynamics)
+    # Against the song's other parts (and this track's notes kept outside the range): heard,
+    # never changed.
+    heard = {t: ns for t, ns in song_json(tracks.events_to_midi(events), seed)["tracks"].items() if t != track}
+    if ranged:
+        heard[track] = [n for n in song_json(tracks.events_to_midi(events), seed)["tracks"].get(track, [])
+                        if not start <= n["start"] < end]
+    fresh = tidy.arrange({track: fresh}, heard, key_pcs)[track]
     new_notes = [pretty_midi.Note(int(n["velocity"]), int(n["pitch"]), n["start"], n["start"] + n["duration"])
                  for n in fresh]
     if ranged:

@@ -184,9 +184,46 @@ def main():
             notes.append({**n, "duration": n["duration"] * 2 + 0.1, "velocity": max(1, n["velocity"] - 10)})
         data["merge_same_pitch"].append({"notes": pack(notes), "out": pack(tidy.merge_same_pitch(notes))})
 
+    # Arranging the tracks against each other: two songs the models wrote (with the app's default
+    # clean-up), whole and split into fixed context + new notes the ways the app splits them,
+    # plus random parts with copies, low notes and clashes. Its own generator.
+    arrange_rng = random.Random(58)
+    data["arrange"] = []
+
+    def arrange_case(new, context, key):
+        out = tidy.arrange(new, context, tracks.KEYS[key] if key else None)
+        data["arrange"].append({"new": {t: pack(ns) for t, ns in new.items()},
+                                "context": {t: pack(ns) for t, ns in context.items()},
+                                "key": key, "out": {t: pack(ns) for t, ns in out.items()}})
+
+    for name in ("arrange_lofi.json", "arrange_bossa.json"):
+        song = json.loads((OUT.parent / name).read_text())
+        parts, key = song["tracks"], song["key"]
+        arrange_case(parts, {}, key)                                               # a new song
+        arrange_case({t: ns for t, ns in parts.items() if t not in ("bass", "drums")},
+                     {t: parts[t] for t in ("bass", "drums")}, key)                 # locked tracks
+        arrange_case({"vibes": parts["vibes"]}, {t: ns for t, ns in parts.items() if t != "vibes"}, key)  # a rewrite
+        arrange_case({t: [n for n in ns if n["start"] >= 15] for t, ns in parts.items()},
+                     {t: [n for n in ns if n["start"] < 15] for t, ns in parts.items()}, None)  # an extension
+    for i in range(10):
+        new = {}
+        for t in ("piano", "guitar", "bass", "keys", "lead", "vibes"):
+            if arrange_rng.random() < 0.8:
+                new[t] = random_notes(arrange_rng, arrange_rng.randint(1, 30), span=6.0,
+                                      pitches=(24, 100), chords=0.3 if t not in ("bass", "lead") else 0.0)
+        if "piano" in new and arrange_rng.random() < 0.5:    # a copy of the piano
+            new["vibes"] = [dict(n) for n in new["piano"]]
+        context = {}
+        if arrange_rng.random() < 0.5:
+            context["drums"] = random_notes(arrange_rng, 10, span=6.0, drums=True)
+            context["guitar"] = random_notes(arrange_rng, 12, span=6.0, pitches=(40, 76), chords=0.4)
+            new.pop("guitar", None)
+        arrange_case(new, context, arrange_rng.choice((None, "C major", "A minor", "F# major")))
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, separators=(",", ":")) + "\n")
-    print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB, {len(data['tidy_track'])} tidy_track cases)")
+    print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB, {len(data['tidy_track'])} tidy_track cases, "
+          f"{len(data['arrange'])} arrange cases)")
 
 
 if __name__ == "__main__":
