@@ -263,11 +263,14 @@ final class ProjectViewModel {
                 }
                 rewritingRange = nil
                 phase = .idle
+                if !queuedRewrites.isEmpty { rewrite(queuedRewrites.removeFirst()) }
             } catch is CancellationError {
                 rewritingRange = nil
+                queuedRewrites = []
                 phase = .idle
             } catch {
                 rewritingRange = nil
+                queuedRewrites = []
                 phase = .failed(message: L("The \(track.inlineTitle) didn't finish rewriting."),
                                 detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
                                 trackScope: track)
@@ -469,15 +472,29 @@ final class ProjectViewModel {
     /// Adds an optional track (as its own version, so it can be undone) and asks the model to
     /// write it. If the generator can't, the empty track stays and can be rewritten later.
     func addTrack(_ id: TrackID) {
-        guard canChangeTracks, var snapshot = project.currentSnapshot, !snapshot.hasTrack(id) else { return }
-        snapshot.tracks.append(Track(
-            id: id, instrument: snapshot.style.defaultInstruments[id] ?? id.defaultInstrument,
-            effects: snapshot.style.defaultTrackEffects[id] ?? TrackEffects()))
-        snapshot.tracks.sort { TrackID.allCases.firstIndex(of: $0.id)! < TrackID.allCases.firstIndex(of: $1.id)! }
-        appendVersion(kind: .addTrack(id), changed: [id], snapshot: snapshot)
-        selectedTrack = id
-        rewrite(id)
+        addTracks([id])
     }
+
+    /// Adds several optional tracks as one version, then has the model write them one after
+    /// another, each to fit the song and the ones written before it.
+    func addTracks(_ ids: [TrackID]) {
+        guard canChangeTracks, var snapshot = project.currentSnapshot else { return }
+        let new = TrackID.optional.filter { ids.contains($0) && !snapshot.hasTrack($0) }
+        guard let first = new.first else { return }
+        for id in new {
+            snapshot.tracks.append(Track(
+                id: id, instrument: snapshot.style.defaultInstruments[id] ?? id.defaultInstrument,
+                effects: snapshot.style.defaultTrackEffects[id] ?? TrackEffects()))
+        }
+        snapshot.tracks.sort { TrackID.allCases.firstIndex(of: $0.id)! < TrackID.allCases.firstIndex(of: $1.id)! }
+        appendVersion(kind: new.count == 1 ? .addTrack(first) : .addTracks(new), changed: Set(new), snapshot: snapshot)
+        selectedTrack = first
+        queuedRewrites = Array(new.dropFirst())
+        rewrite(first)
+    }
+
+    /// Tracks still to be written after the one being rewritten (from `addTracks`).
+    private(set) var queuedRewrites: [TrackID] = []
 
     /// Removes an optional track. The four core tracks always stay.
     func removeTrack(_ id: TrackID) {
@@ -604,6 +621,27 @@ final class ProjectViewModel {
     }
 
     private func persist() { store.update(project) }
+
+    // MARK: Pictures (not versioned)
+
+    /// The song's sleeve picture or cover photo, decoded (nil = none).
+    func image(_ role: ProjectImageRole) -> CGImage? { store.image(project.image(role), of: project.id) }
+
+    /// Sets the sleeve picture or cover photo from image data (any format the system reads).
+    func setImage(_ data: Data, for role: ProjectImageRole) throws {
+        let file = try store.saveImage(data, role: role, for: project.id)
+        let old = project.image(role)
+        project.setImage(file, for: role)
+        persist()
+        if let old { store.deleteImage(old, of: project.id) }
+    }
+
+    func removeImage(_ role: ProjectImageRole) {
+        guard let old = project.image(role) else { return }
+        project.setImage(nil, for: role)
+        persist()
+        store.deleteImage(old, of: project.id)
+    }
 
     // MARK: Piano-roll editing session
 

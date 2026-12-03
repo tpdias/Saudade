@@ -586,6 +586,75 @@ final class ProjectViewModelTests: XCTestCase {
         XCTAssertFalse(model.addableTracks.contains(.lead))
     }
 
+    func testAddingSeveralTracksIsOneVersionAndTheModelWritesEach() async {
+        await generate(seed: 1)
+        model.addTracks([.vibes, .keys])
+        await waitUntilIdle()
+        XCTAssertEqual(versions.map(\.kind.title),
+                       [versions[0].kind.title, "Added Keys & Pads and Vibes", "Rewrote keys & pads", "Rewrote vibes"])
+        XCTAssertEqual(model.project.currentSnapshot?.trackIDs, TrackID.core + [.keys, .vibes])
+        XCTAssertFalse(notes(.keys).isEmpty)
+        XCTAssertFalse(notes(.vibes).isEmpty)
+        XCTAssertEqual(generator.rewriteCalls.suffix(2).map(\.track), [.keys, .vibes])
+        XCTAssertEqual(model.addableTracks, [.lead])
+        XCTAssertTrue(model.queuedRewrites.isEmpty)
+    }
+
+    func testStoppingAQueuedAddStopsTheRestButKeepsTheTracks() async {
+        generator.delay = .milliseconds(200)
+        await generate(seed: 1)
+        model.addTracks(TrackID.optional)
+        model.cancelRewrite()
+        await waitUntilIdle()
+        XCTAssertTrue(model.queuedRewrites.isEmpty)
+        XCTAssertEqual(model.project.currentSnapshot?.trackIDs, TrackID.core + TrackID.optional)
+    }
+
+    // MARK: pictures
+
+    func testASongPictureAndCoverAreSavedScaledAndRemoved() throws {
+        let big = try XCTUnwrap(Self.jpeg(width: 3000, height: 2000))
+        try model.setImage(big, for: .sleeve)
+        try model.setImage(big, for: .cover)
+        let sleeve = try XCTUnwrap(model.image(.sleeve))
+        let cover = try XCTUnwrap(model.image(.cover))
+        XCTAssertEqual(max(sleeve.width, sleeve.height), ProjectImageRole.sleeve.maxPixels)
+        XCTAssertEqual(max(cover.width, cover.height), ProjectImageRole.cover.maxPixels)
+        let file = try XCTUnwrap(model.project.sleeveImage)
+        let url = store.imageURL(file, of: model.project.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+
+        // Replacing it removes the old file; a duplicate gets its own copy.
+        try model.setImage(big, for: .sleeve)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        let copy = store.duplicate(model.project)
+        XCTAssertNotNil(store.image(copy.sleeveImage, of: copy.id))
+
+        model.removeImage(.sleeve)
+        XCTAssertNil(model.project.sleeveImage)
+        XCTAssertNil(model.image(.sleeve))
+        XCTAssertNotNil(model.image(.cover))
+        XCTAssertNotNil(store.image(copy.sleeveImage, of: copy.id), "the duplicate keeps its picture")
+    }
+
+    func testSomethingThatIsntAPictureIsRefused() {
+        XCTAssertThrowsError(try model.setImage(Data("not a picture".utf8), for: .cover))
+        XCTAssertNil(model.project.coverImage)
+    }
+
+    private static func jpeg(width: Int, height: Int) -> Data? {
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.setFillColor(CGColor(red: 0.8, green: 0.4, blue: 0.2, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        guard let image = context.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, nil)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+
     func testRemovingATrackIsAVersionAndUndoBringsItBack() async {
         await generate(seed: 1)
         model.addTrack(.vibes)

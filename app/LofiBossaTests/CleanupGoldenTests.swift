@@ -84,6 +84,14 @@ final class CleanupGoldenTests: XCTestCase {
         assertNotes(Tidy.clampDrums(notes(c["notes"])), c["out"], "clamp")
     }
 
+    func testMergeSamePitch() {
+        let all = cases("merge_same_pitch")
+        XCTAssertFalse(all.isEmpty)
+        for (i, c) in all.enumerated() {
+            assertNotes(Tidy.mergeSamePitch(notes(c["notes"])), c["out"], "merge \(i)")
+        }
+    }
+
     func testPitchCooldown() {
         for (i, c) in cases("pitch_cooldown").enumerated() {
             assertNotes(Tidy.pitchCooldown(track(c["track"]), notes(c["notes"])), c["out"], "cooldown \(i)")

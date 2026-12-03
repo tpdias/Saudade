@@ -29,9 +29,55 @@ final class TidyTests: XCTestCase {
 
     // MARK: - test_tidy.py
 
+    func testSamePitchNotesStartingTogetherBecomeOne() {
+        let notes = [
+            Note(pitch: 60, start: 1.0, duration: 0.5, velocity: 70),
+            Note(pitch: 60, start: 1.01, duration: 2.0, velocity: 90),   // same onset, longer
+            Note(pitch: 64, start: 1.0, duration: 0.5, velocity: 80),    // another pitch: kept
+            Note(pitch: 67, start: 3.0, duration: 2.0, velocity: 60),
+            Note(pitch: 67, start: 4.0, duration: 0.5, velocity: 60),    // restruck while sounding
+        ]
+        let merged = Tidy.mergeSamePitch(notes)
+        XCTAssertEqual(merged.count, 4)
+        let c = merged.first { $0.pitch == 60 }!
+        XCTAssertEqual(c.start, 1.0)
+        XCTAssertEqual(c.start + c.duration, 3.01, accuracy: 1e-9, "as long as the longer")
+        XCTAssertEqual(c.velocity, 90, "as loud as the louder")
+        let gs = merged.filter { $0.pitch == 67 }
+        XCTAssertEqual(gs.map(\.start), [3.0, 4.0])
+        XCTAssertEqual(gs[0].duration, 1.0, accuracy: 1e-9, "ends where it is restruck")
+    }
+
+    func testNoTrackKeepsTwoOfTheSamePitchSoundingAtOnce() {
+        var rng = Tidy.SeededRandom("overlap")
+        var notes: [Note] = []
+        for i in 0..<200 {
+            let start = Double(i / 3) * 0.25
+            notes.append(Note(pitch: 60 + rng.below(3), start: start, duration: 0.1 + rng.unit() * 2, velocity: 80))
+        }
+        for track in [TrackID.piano, .guitar, .bass, .drums] {
+            var r = Tidy.SeededRandom("t")
+            let out = Tidy.tidyTrack(track, notes, busyness: 1, rng: &r, noteLength: 0.5)
+            let pitches = Set(out.map { (n: Note) in n.pitch })
+            for pitch in pitches {
+                let same: [Note] = out.filter { $0.pitch == pitch }.sorted { $0.start < $1.start }
+                for (a, b) in zip(same, same.dropFirst()) {
+                    let end: Double = a.start + a.duration
+                    XCTAssertLessThanOrEqual(end, b.start + 1e-9, "\(track) pitch \(pitch) overlaps")
+                }
+            }
+        }
+    }
+
     func testBusynessOneLeavesNotesUntouched() {
-        let notes = (0..<40).flatMap { chord(Double($0) * 0.1, [60, 64, 67, 71, 74]) }
+        // Nothing is thinned: the same notes at the same times. Only a note still sounding when
+        // its pitch is struck again ends there (one pitch sounds once at a time).
+        let notes = (0..<40).flatMap { chord(Double($0) * 0.5, [60, 64, 67, 71, 74]) }
         XCTAssertEqual(run(.piano, notes, busyness: 1), notes)
+        let overlapping = (0..<40).flatMap { chord(Double($0) * 0.1, [60, 64, 67, 71, 74]) }
+        let out = run(.piano, overlapping, busyness: 1)
+        XCTAssertEqual(out.map(\.start), overlapping.map(\.start))
+        XCTAssertEqual(out.map(\.pitch), overlapping.map(\.pitch))
     }
 
     func testChordsAreCappedPerTrack() {

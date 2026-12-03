@@ -110,6 +110,7 @@ struct TrackRowView: View {
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
         .onTapGesture(perform: onFocusTrack)
+        .saudadeFocusContainer(tagFocused)
         .focusable()
         .focused($tagFocused)
         .focusEffectDisabled()

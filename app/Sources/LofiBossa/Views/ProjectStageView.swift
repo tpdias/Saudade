@@ -90,6 +90,7 @@ struct ProjectScreen: View {
     var onRename: () -> Void = {}
     var onShowLog: () -> Void = {}
     @State private var height: CGFloat = 800
+    @State private var choosingImage: ProjectImageRole?
 
     private var snapshot: SongSnapshot? { model.displayedSnapshot }
     private var bandCompact: Bool { model.isPianoRollOpen || height < SaudadeSize.bandCollapseBelowHeight - 52 }
@@ -97,9 +98,12 @@ struct ProjectScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             StyleBand(title: model.project.name, meta: model.bandMeta, compactMeta: model.bandMetaCompact,
-                      isCompact: bandCompact, onRename: onRename) {
+                      isCompact: bandCompact, onRename: onRename,
+                      sleeveImage: model.image(.sleeve), coverImage: model.image(.cover),
+                      onImage: { model.perform($0, choosing: $choosingImage) }) {
                 BandActions(model: model)
             }
+            .songImagePicker(model: model, choosing: $choosingImage)
             banner
             Group {
                 if let snapshot {
@@ -297,6 +301,7 @@ private struct StageView: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { stageWidth = $0 }
         // Section shortcuts. Handled here, not as Edit-menu key equivalents, because Cut/Copy/Paste
         // there belong to the text fields and must keep working in them.
+        .saudadeFocusContainer(stageFocused)
         .focusable()
         .focused($stageFocused)
         .focusEffectDisabled()
@@ -307,6 +312,8 @@ private struct StageView: View {
         .onAppear { model.applyLaunchStageZoom() }
     }
 
+    @State private var showAddTracks = false
+
     private var trackRows: some View {
         VStack(spacing: 0) {
             ForEach(Array(snapshot.trackIDs.enumerated()), id: \.element) { i, id in
@@ -314,20 +321,20 @@ private struct StageView: View {
                     .zIndex(model.sectionSelection?.track == id ? 1 : 0)
             }
             if model.canChangeTracks && !model.addableTracks.isEmpty {
-                Menu {
-                    ForEach(model.addableTracks) { id in Button(id.title) { model.addTrack(id) } }
-                } label: {
-                    Label("Add Track", systemImage: "plus")
+                Button { showAddTracks = true } label: {
+                    Label("Add Tracks", systemImage: "plus")
                         .saudadeFont(.label)
                         .foregroundStyle(Color.stageInk2)
                         .padding(.horizontal, SaudadeSpace.s12)
                         .frame(maxWidth: .infinity, minHeight: metrics.isTouch ? 44 : 32, alignment: .leading)
                         .contentShape(Rectangle())
                 }
-                .menuStyle(.button)
                 .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .help("Add a keys, lead or vibes track written to fit the song")
+                .popover(isPresented: $showAddTracks, arrowEdge: .bottom) {
+                    AddTracksPicker(model: model) { showAddTracks = false }
+                        .chromeAppearance()
+                }
+                .help("Add keys, lead or vibes tracks written to fit the song")
                 .accessibilityIdentifier("add-track")
             }
         }
