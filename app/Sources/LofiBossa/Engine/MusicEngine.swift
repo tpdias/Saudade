@@ -93,6 +93,9 @@ enum MusicEngine {
                                 busyness: .each(busyness), seed: Int(seed), noteLength: .each(noteLength),
                                 key: key?.pitchClasses, keyStrict: music.strictKey, tempo: tempo,
                                 groove: music.groove, dynamics: music.dynamics)
+        // The new parts against each other and against the locked ones (heard, never changed).
+        let heardLocked = Dictionary(uniqueKeysWithValues: lockedTracks.map { ($0, song?[$0] ?? []) })
+        out.merge(Tidy.arrange(out, context: heardLocked, key: key?.pitchClasses)) { $1 }
         for t in lockedTracks { out[t] = song?[t] ?? [] }
         stage("cleaned up: " + out.map { "\($0.key.rawValue) \($0.value.count)" }.sorted().joined(separator: ", "))
         let length = max(seconds, end(allNotes(out)))
@@ -125,9 +128,14 @@ enum MusicEngine {
                                                 options: options, seed: seed, progress: progress)
         }
         var rng = Tidy.SeededRandom("\(seed)-\(track.rawValue)")
-        let cleaned = Tidy.tidyTrack(track, NoteEvents.notes(from: fresh)[track] ?? [], busyness: busyness, rng: &rng,
-                                     noteLength: noteLength, key: key?.pitchClasses, keyStrict: music.strictKey,
-                                     tempo: tempo, groove: music.groove, dynamics: music.dynamics)
+        let tidied = Tidy.tidyTrack(track, NoteEvents.notes(from: fresh)[track] ?? [], busyness: busyness, rng: &rng,
+                                    noteLength: noteLength, key: key?.pitchClasses, keyStrict: music.strictKey,
+                                    tempo: tempo, groove: music.groove, dynamics: music.dynamics)
+        // Against the song's other parts (and this track's notes kept outside the range): heard,
+        // never changed.
+        var heard = song.filter { $0.key != track }
+        if let range { heard[track] = (song[track] ?? []).filter { !(range.lowerBound <= $0.start && $0.start < range.upperBound) } }
+        let cleaned = Tidy.arrange([track: tidied], context: heard, key: key?.pitchClasses)[track] ?? []
         guard let range else { return (cleaned, key?.name) }
         // Keep this track's notes outside the range (one ringing into it stops where it starts).
         let kept: [Note] = (song[track] ?? []).compactMap { n in
@@ -157,10 +165,12 @@ enum MusicEngine {
                                                 seed: seed, progress: progress)
         let startTick = Int(PythonMath.round(start * Double(Vocab.timeResolution)))
         let added = NoteEvents.notes(from: merged.filter { $0.tick >= startTick })
-        let cleaned = Tidy.tidySong(Dictionary(uniqueKeysWithValues: wanted.map { ($0, added[$0] ?? []) }),
-                                    busyness: .each(busyness), seed: Int(seed), noteLength: .each(noteLength),
-                                    key: key?.pitchClasses, keyStrict: music.strictKey, tempo: tempo,
-                                    groove: music.groove, dynamics: music.dynamics)
+        let tidied = Tidy.tidySong(Dictionary(uniqueKeysWithValues: wanted.map { ($0, added[$0] ?? []) }),
+                                   busyness: .each(busyness), seed: Int(seed), noteLength: .each(noteLength),
+                                   key: key?.pitchClasses, keyStrict: music.strictKey, tempo: tempo,
+                                   groove: music.groove, dynamics: music.dynamics)
+        // The new stretch against itself and against the song so far (heard, never changed).
+        let cleaned = Tidy.arrange(tidied, context: song, key: key?.pitchClasses)
         var out = song
         for t in wanted {
             out[t] = ((song[t] ?? []) + (cleaned[t] ?? []).filter { $0.start < stop })
