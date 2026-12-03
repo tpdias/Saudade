@@ -50,8 +50,12 @@ final class RadioStation {
     var settings: RadioSettings {
         didSet {
             if settings.background != oldValue.background { output.setBackground(settings.background) }
+            if settings.mood != oldValue.mood || settings.style != oldValue.style { retune() }
         }
     }
+    /// True from a mood or style change until a song in the new one plays: the screen shows the
+    /// new mood meanwhile, while the old music plays on until the new song crossfades in.
+    private(set) var isRetuning = false
     /// Seconds of music written or rendered but not yet heard.
     private(set) var secondsAhead: Double = 0
     /// The budget as it applies now (lower when the device is hot or in Low Power Mode).
@@ -96,6 +100,8 @@ final class RadioStation {
     @ObservationIgnored private var skippedSongID: Int?
     /// The generate or extend job running now, so `skip` can cancel it.
     @ObservationIgnored private var job: Task<SongSnapshot, Error>?
+    /// Set by `retune`: the writer's next song starts with a short intro, written at full speed.
+    @ObservationIgnored private var quickStartNext = false
     /// The seconds the writer is waiting to fit within the budget, while it waits (tests).
     @ObservationIgnored private var roomWanted: Double?
 
@@ -178,6 +184,8 @@ final class RadioStation {
         fillersInARow = 0
         currentSong = nil
         secondsAhead = 0
+        isRetuning = false
+        quickStartNext = false
         state = .idle
         let generator = generator, delay = timing.releaseModelAfter
         releaseTask = Task { [weak self] in
@@ -214,6 +222,27 @@ final class RadioStation {
         }
         secondsAhead = aheadNow()
         await pump()
+    }
+
+    /// The mood or style changed: everything written but not yet rendered is dropped, the
+    /// writer stops the song it is on (cancelling its job) and starts one in the new mood with a
+    /// short intro at full speed. The audio already rendered plays on (then a filler if needed)
+    /// and the new song crossfades in as soon as its intro is ready, so the music never stops.
+    private func retune() {
+        guard state != .idle else { return }
+        queue.removeAll()
+        quickStartNext = true
+        if let newest = songs.keys.max() {   // the song the writer is on, or just finished
+            skippedSongID = newest
+        }
+        job?.cancel()
+        isRetuning = !currentMatchesSettings
+        secondsAhead = aheadNow()
+    }
+
+    private var currentMatchesSettings: Bool {
+        guard let song = currentSong else { return false }
+        return song.moodName == settings.mood.name && song.style == settings.style
     }
 
     /// Where in the current song playback is now (nil before the first song). Cheap: for
@@ -273,6 +302,7 @@ final class RadioStation {
         if let first = marks.first, first.time <= played, let song = songs[first.mark.songID], currentSong != song {
             currentSong = song
         }
+        if isRetuning, currentMatchesSettings { isRetuning = false }
         secondsAhead = aheadNow()
         pacing = settings.budget.effective(under: conditions())
         pruneSongs()
@@ -374,7 +404,9 @@ final class RadioStation {
             do {
                 try await waitUntilReady()
                 let wasSkipped = previous != nil && previous?.id == skippedSongID
-                previous = try await writeSong(after: previous, quickStart: wasSkipped, generation: generation)
+                let quick = wasSkipped || quickStartNext
+                quickStartNext = false
+                previous = try await writeSong(after: previous, quickStart: quick, generation: generation)
             } catch {
                 if Task.isCancelled || generation != self.generation { return }
                 if error is CancellationError { continue }   // a skip cancelled the job: go straight on
@@ -399,7 +431,7 @@ final class RadioStation {
     private func waitForRoom(_ seconds: Double) async throws {
         roomWanted = seconds
         defer { roomWanted = nil }
-        while hasNoRoom(for: seconds) {
+        while hasNoRoom(for: seconds), !quickStartNext {   // a retune doesn't wait
             try await Task.sleep(for: timing.wait)
         }
         try Task.checkCancellation()
@@ -441,10 +473,14 @@ final class RadioStation {
     }
 
     private func writeSong(after previous: RadioSong?, quickStart: Bool = false, generation: Int) async throws -> RadioSong {
+        let opening = previous == nil || quickStart ? timing.intro : timing.opening
+        if !quickStart {   // someone is waiting for a quick start: no waiting for room
+            try await waitForRoom(opening)
+            if quickStartNext { throw CancellationError() }   // retuned meanwhile: start over quickly
+        }
+        // Planned only now, after any wait, so it takes the mood chosen meanwhile.
         let plan = plan(after: previous, quickStart: quickStart)
         var song = plan.song
-        let opening = plan.isIntro ? timing.intro : timing.opening
-        try await waitForRoom(opening)
         let first = try await interruptible { try await self.generate(plan, length: opening) }
         guard generation == self.generation else { throw CancellationError() }
         song.snapshot = keepingMix(first, of: song.snapshot)
@@ -499,7 +535,7 @@ final class RadioStation {
         if let paced = generator as? PacedGenerating {
             // Someone is waiting for the music (first tune-in, or a skip): no resting between steps.
             var pacing = pacing
-            if state == .tuningIn { pacing.busyShare = 1 }
+            if state == .tuningIn || isRetuning { pacing.busyShare = 1 }
             return try await paced.pacedGenerate(style: plan.song.style, length: length, seed: seed, tracks: tracks,
                                                  busyness: plan.busyness, noteLength: plan.noteLength,
                                                  music: plan.music, pacing: pacing)
