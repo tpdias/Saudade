@@ -380,6 +380,40 @@ final class RadioTests: XCTestCase {
         station.stop()
     }
 
+    func testChangingTheMoodRetunesSoonWithoutSilence() async throws {
+        let (station, output, fake) = makeStation(budget: .balanced)
+        try await tuneIn(station)
+        await settleUntilWriterWaits(station)   // 90 s of the first mood written ahead
+        let first = try XCTUnwrap(station.currentSong)
+        XCTAssertEqual(first.moodName, "Rainy study")
+
+        let coffee = try XCTUnwrap(ScenePreset.all.first { $0.name == "Morning coffee" })
+        station.settings.choose(coffee)
+        // The screen follows the new mood at once, while the old music plays on.
+        XCTAssertTrue(station.isRetuning)
+        XCTAssertEqual(station.shownStyle, .bossa)
+        XCTAssertEqual(station.shownTitle, "Morning coffee")
+        XCTAssertNil(station.shownSong)
+        XCTAssertEqual(station.shownState, .tuningIn)
+        XCTAssertEqual(station.state, .playing)
+
+        // The new mood plays within what was already rendered (not the 90 s written ahead).
+        var waited = 0.0
+        while station.currentSong?.moodName != "Morning coffee" {
+            XCTAssertLessThan(waited, 50, "the new mood never came")
+            if waited >= 50 { break }
+            output.advance(1)
+            waited += 1
+            await settle(station)
+        }
+        XCTAssertFalse(station.isRetuning)
+        XCTAssertEqual(station.currentSong?.style, .bossa)
+        XCTAssertEqual(station.shownTitle, station.currentSong?.title)
+        XCTAssertEqual(fake.lastGenerateLength, 12, "the new mood opens with the short intro")
+        XCTAssertEqual(output.silentSeconds, 0, "the music never stops")
+        station.stop()
+    }
+
     func testSaveSongMakesAProjectWithItsNotes() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-radio-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }

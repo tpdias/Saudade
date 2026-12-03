@@ -153,7 +153,7 @@ struct PhoneRadioCard: View {
     var body: some View {
         let station = session.radioIfCreated
         let isOn = station?.isOn ?? false
-        let style = SaudadeStyle(station?.currentSong?.style ?? station?.settings.style ?? .lofi)
+        let style = SaudadeStyle(station?.shownStyle ?? .lofi)
         HStack(spacing: SaudadeSpace.s12) {
             Button(action: session.openRadio) {
                 HStack(spacing: SaudadeSpace.s12) {
@@ -164,7 +164,7 @@ struct PhoneRadioCard: View {
                         Text("Radio").saudadeFont(.displayM).foregroundStyle(style.bandInk)
                         HStack(spacing: SaudadeSpace.s4) {
                             if isOn { Circle().fill(Color.statusLive).frame(width: 7, height: 7) }
-                            Text(isOn ? (station?.currentSong?.title ?? L("Tuning in…")) : L("Off"))
+                            Text(isOn ? (station?.shownTitle ?? L("Tuning in…")) : L("Off"))
                                 .saudadeFont(.meta).foregroundStyle(style.bandInk2).lineLimit(1)
                         }
                     }

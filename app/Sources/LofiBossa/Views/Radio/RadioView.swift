@@ -70,8 +70,19 @@ struct RadioView: View {
 }
 
 extension RadioStation {
-    /// The style on screen: the playing song's, or the one the next song will take.
-    var shownStyle: MusicStyle { currentSong?.style ?? settings.style }
+    /// The style on screen: the playing song's, or the chosen one (tuning in, or retuning to a
+    /// new mood or style).
+    var shownStyle: MusicStyle { isRetuning ? settings.style : currentSong?.style ?? settings.style }
+
+    /// The song the screen shows: the playing one, but none while retuning, so the title, the
+    /// picture and the colours follow the newly chosen mood at once.
+    var shownSong: RadioSong? { isRetuning ? nil : currentSong }
+
+    /// The name on screen: the shown song's title, else the chosen mood's while retuning.
+    var shownTitle: String? { shownSong?.title ?? (isRetuning ? settings.mood.name : nil) }
+
+    /// The state on screen: "Tuning in" while retuning, even though the old music still plays.
+    var shownState: State { isRetuning && isSounding ? .tuningIn : state }
 
     /// Playing, or playing a filler while the next bars are written.
     var isSounding: Bool { state == .playing || state == .fallingBehind }
@@ -160,11 +171,11 @@ struct RadioHeroBand: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: SaudadeSpace.s20))
             : AnyLayout(HStackLayout(alignment: .bottom, spacing: SaudadeSpace.s28))
         layout {
-            RadioSleeve(style: station.shownStyle, song: station.currentSong)
+            RadioSleeve(style: station.shownStyle, song: station.shownSong, mood: station.settings.mood.name)
                 .frame(width: compact ? 168 : SaudadeSize.sleeveHero, height: compact ? 168 : SaudadeSize.sleeveHero)
                 .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-                RadioOnAir(state: station.state)
+                RadioOnAir(state: station.shownState)
                 Spacer(minLength: 0)
                 Text(meta)
                     .saudadeFont(.meta)
@@ -191,12 +202,12 @@ struct RadioHeroBand: View {
 
     /// "Rainy study · 3", never broken at the dot.
     private var title: String {
-        (station.currentSong?.title ?? station.settings.mood.name).replacingOccurrences(of: " · ", with: "\u{00A0}·\u{00A0}")
+        (station.shownTitle ?? station.settings.mood.name).replacingOccurrences(of: " · ", with: "\u{00A0}·\u{00A0}")
     }
 
     /// KEY · BPM · STYLE, the liner-note line.
     private var meta: String {
-        if let song = station.currentSong {
+        if let song = station.shownSong {
             return "\(song.key) · \(Int(song.tempo)) BPM · \(song.style.title)"
         }
         let mood = station.settings.mood
@@ -437,7 +448,7 @@ struct RadioLanes: View {
 
     var body: some View {
         let laneHeight: CGFloat = compact ? 56 : SaudadePlatform.current.isTouch ? 76 : 68
-        TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : 1.0 / 30, paused: station.state != .playing)) { _ in
+        TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : 1.0 / 30, paused: !station.isSounding)) { _ in
             let song = station.currentSong
             let position = station.songPosition() ?? 0
             let view = RadioLaneWindow(position: position, tempo: song?.tempo ?? 80,
@@ -575,13 +586,17 @@ struct RadioLane: View {
 /// lock-screen artwork.
 struct RadioSleeve: View {
     let style: MusicStyle
-    /// The playing song: its mood's picture (`MoodArt`). None (tuning in): the record.
+    /// The playing song: its mood's picture (`MoodArt`), varied by the song.
     var song: RadioSong? = nil
+    /// No song yet (tuning in, retuning): this mood's picture. Neither: the record.
+    var mood: String? = nil
 
     var body: some View {
         Group {
             if let song {
                 MoodArt(mood: song.moodName, style: song.style, variant: song.artVariant)
+            } else if let mood {
+                MoodArt(mood: mood, style: style, variant: 0)
             } else {
                 RadioDisc(style: style)
             }
@@ -629,7 +644,7 @@ struct RadioSettingsPanel: View {
                     }
                 }
             }
-            .accessibilityHint("New songs take this mood. Choose Next to hear it now.")
+            .accessibilityHint("The Radio changes to this mood right away.")
             section("Style") {
                 Picker("Style", selection: settings.style) {
                     ForEach(MusicStyle.allCases) { Text($0.title).tag($0) }
@@ -822,7 +837,7 @@ struct RadioLibraryCard: View {
         HStack(spacing: SaudadeSpace.s12) {
             Button(action: session.openRadio) {
                 HStack(spacing: SaudadeSpace.s12) {
-                    RadioSleeve(style: style, song: isOn ? station?.currentSong : nil)
+                    RadioSleeve(style: style, song: isOn ? station?.shownSong : nil, mood: station?.settings.mood.name)
                         .frame(width: 56, height: 56)
                         .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
                     VStack(alignment: .leading, spacing: SaudadeSpace.s2) {
@@ -833,7 +848,7 @@ struct RadioLibraryCard: View {
                             Text(station?.isSounding == true ? L("On Air") : L("Radio"))
                                 .saudadeFont(.meta).foregroundStyle(Color.ink2)
                         }
-                        Text(isOn ? (station?.currentSong?.title ?? L("Tuning in…")) : (station?.settings.mood.name ?? L("Radio")))
+                        Text(isOn ? (station?.shownTitle ?? L("Tuning in…")) : (station?.settings.mood.name ?? L("Radio")))
                             .saudadeFont(.displayS).foregroundStyle(Color.ink)
                             .lineLimit(1)
                     }

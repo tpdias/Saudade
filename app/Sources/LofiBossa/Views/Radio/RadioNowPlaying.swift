@@ -26,7 +26,9 @@ final class RadioNowPlaying {
         withObservationTracking {
             _ = station.state
             _ = station.currentSong?.id
+            _ = station.isRetuning
             _ = station.settings.style
+            _ = station.settings.mood
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.update()
@@ -46,15 +48,15 @@ final class RadioNowPlaying {
             return
         }
         addCommands()
-        let style = station.currentSong?.style ?? station.settings.style
+        let style = station.shownStyle
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: station.currentSong?.title ?? L("Tuning in…"),
+            MPMediaItemPropertyTitle: station.shownTitle ?? L("Tuning in…"),
             MPMediaItemPropertyArtist: L("\(SaudadeBrand.name) Radio"),
             MPMediaItemPropertyAlbumTitle: "\(station.settings.mood.name) · \(style.title)",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: station.state == .paused ? 0.0 : 1.0,
         ]
-        if let art = artwork(for: style, song: station.currentSong) { info[MPMediaItemPropertyArtwork] = art }
+        if let art = artwork(for: style, song: station.shownSong, mood: station.settings.mood.name) { info[MPMediaItemPropertyArtwork] = art }
         center.nowPlayingInfo = info
         #if os(macOS)
         center.playbackState = station.state == .paused ? .paused : .playing
@@ -92,10 +94,10 @@ final class RadioNowPlaying {
 
     // MARK: Artwork
 
-    private func artwork(for style: MusicStyle, song: RadioSong?) -> MPMediaItemArtwork? {
-        let key = "\(style.rawValue)-\(song.map { String($0.artVariant) } ?? "disc")"
+    private func artwork(for style: MusicStyle, song: RadioSong?, mood: String) -> MPMediaItemArtwork? {
+        let key = "\(style.rawValue)-\(song.map { String($0.artVariant) } ?? mood)"
         if key == artworkKey, let artwork { return artwork }
-        let renderer = ImageRenderer(content: RadioSleeve(style: style, song: song).frame(width: 600, height: 600))
+        let renderer = ImageRenderer(content: RadioSleeve(style: style, song: song, mood: mood).frame(width: 600, height: 600))
         renderer.scale = 1
         #if os(iOS)
         guard let image = renderer.uiImage else { return nil }
