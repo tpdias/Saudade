@@ -174,6 +174,16 @@ def main():
                                    "note_length": note_length, "key": key, "key_strict": strict,
                                    "tempo": list(tempo) if tempo else None, "groove": groove, "out": pack(out)})
 
+    # Same-pitch merging, on dense notes over few pitches so duplicates and restrikes are common.
+    # Its own generator, so the cases above stay as they were.
+    merge_rng = random.Random(41)
+    data["merge_same_pitch"] = []
+    for i in range(12):
+        notes = random_notes(merge_rng, merge_rng.randint(2, 50), span=3.0, pitches=(60, 64))
+        for n in notes[: len(notes) // 3]:   # some exact-onset duplicates of other lengths
+            notes.append({**n, "duration": n["duration"] * 2 + 0.1, "velocity": max(1, n["velocity"] - 10)})
+        data["merge_same_pitch"].append({"notes": pack(notes), "out": pack(tidy.merge_same_pitch(notes))})
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB, {len(data['tidy_track'])} tidy_track cases)")

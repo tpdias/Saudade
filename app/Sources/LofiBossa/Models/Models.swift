@@ -380,6 +380,8 @@ enum VersionKind: Codable, Hashable {
     case rewriteSection(TrackID, start: Double, end: Double)
     /// An optional track was added to / removed from the song.
     case addTrack(TrackID)
+    /// Several optional tracks added at once.
+    case addTracks([TrackID])
     case removeTrack(TrackID)
     /// A new take that kept some tracks as they were and wrote the rest around them.
     case takeAroundLocked(seed: UInt32, kept: [TrackID])
@@ -398,6 +400,8 @@ enum VersionKind: Codable, Hashable {
         case .rewriteSection(let track, let start, let end):
             String(localized: "Rewrote \(track.inlineTitle) \(formatTimecode(start))–\(formatTimecode(end))")
         case .addTrack(let track): String(localized: "Added \(track.title)")
+        case .addTracks(let tracks):
+            String(localized: "Added \(ListFormatter.localizedString(byJoining: tracks.map(\.title)))")
         case .removeTrack(let track): String(localized: "Removed \(track.title)")
         case .takeAroundLocked(let seed, let kept):
             String(localized: "New take around \(kept.map(\.inlineTitle).joined(separator: ", ")) · seed \(seed)")
@@ -501,6 +505,24 @@ struct Project: Identifiable, Codable, Hashable {
     /// The background sound chosen when the project was made, for its first take (a take's
     /// mix lives in its snapshot; there is none before the first Generate).
     var startingBackground: BackgroundSound? = nil
+    /// The song's own picture on its sleeve, and a cover photo behind its band: file names in
+    /// the project's folder (nil = the style's art). Optional so older projects still decode.
+    var sleeveImage: String? = nil
+    var coverImage: String? = nil
+
+    func image(_ role: ProjectImageRole) -> String? {
+        switch role {
+        case .sleeve: sleeveImage
+        case .cover: coverImage
+        }
+    }
+
+    mutating func setImage(_ file: String?, for role: ProjectImageRole) {
+        switch role {
+        case .sleeve: sleeveImage = file
+        case .cover: coverImage = file
+        }
+    }
 
     /// The song-wide settings sent with every generate, rewrite and extend.
     var music: MusicSettings {
@@ -527,4 +549,18 @@ func formatTimecode(_ seconds: Double) -> String {
     // Clock digits read the same in every language (0:00); the arithmetic stays locale-free.
     let total = max(Int(seconds.rounded()), 0)
     return String(format: "%d:%02d", total / 60, total % 60)
+}
+
+/// The two pictures a song can have: its sleeve (square, on the band and the library card) and
+/// a cover photo behind the band.
+enum ProjectImageRole: String, CaseIterable, Identifiable {
+    case sleeve, cover
+    var id: String { rawValue }
+    /// Longest side kept, in pixels: enough for the largest place it is shown at 2x.
+    var maxPixels: Int {
+        switch self {
+        case .sleeve: 1024
+        case .cover: 2400
+        }
+    }
 }

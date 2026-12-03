@@ -24,8 +24,29 @@ def run(track, notes, busyness=0.5, seed=0):
 
 class TidyTests(unittest.TestCase):
     def test_busyness_one_leaves_notes_untouched(self):
-        notes = [n for i in range(40) for n in chord(i * 0.1, [60, 64, 67, 71, 74])]
+        # Nothing is thinned: the same notes at the same times. Only a note still sounding when
+        # its pitch is struck again ends there (one pitch sounds once at a time).
+        notes = [n for i in range(40) for n in chord(i * 0.5, [60, 64, 67, 71, 74])]
         self.assertEqual(run("piano", notes, 1.0), notes)
+        overlapping = [n for i in range(40) for n in chord(i * 0.1, [60, 64, 67, 71, 74])]
+        out = run("piano", overlapping, 1.0)
+        self.assertEqual([(n["start"], n["pitch"]) for n in out], [(n["start"], n["pitch"]) for n in overlapping])
+
+    def test_same_pitch_notes_starting_together_become_one(self):
+        notes = [
+            {"start": 1.0, "duration": 0.5, "pitch": 60, "velocity": 70},
+            {"start": 1.01, "duration": 2.0, "pitch": 60, "velocity": 90},
+            {"start": 1.0, "duration": 0.5, "pitch": 64, "velocity": 80},
+            {"start": 3.0, "duration": 2.0, "pitch": 67, "velocity": 60},
+            {"start": 4.0, "duration": 0.5, "pitch": 67, "velocity": 60},
+        ]
+        out = tidy.merge_same_pitch(notes)
+        self.assertEqual(len(out), 4)
+        c = next(n for n in out if n["pitch"] == 60)
+        self.assertAlmostEqual(c["start"] + c["duration"], 3.01)
+        self.assertEqual(c["velocity"], 90)
+        g = [n for n in out if n["pitch"] == 67]
+        self.assertAlmostEqual(g[0]["duration"], 1.0)
 
     def test_chords_are_capped_per_track(self):
         notes = chord(0, [48, 55, 60, 64, 67, 72])

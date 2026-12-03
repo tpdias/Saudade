@@ -117,6 +117,27 @@ enum Tidy {
     }
 
     /// A drum "note" is a hit, not a held chord; anything longer than `drumMaxDuration` is cut.
+    /// One pitch sounds once at a time: two notes of the same pitch starting together (within
+    /// `group`) become one, as long as the longer and as loud as the louder; a note restruck while
+    /// it still sounds ends where the new one starts. Returns the notes sorted by onset.
+    static func mergeSamePitch(_ notes: [Note]) -> [Note] {
+        var out: [Note] = []
+        var lastOf: [Int: Int] = [:]   // pitch -> index in `out` of its latest note
+        for n in PythonMath.sorted(notes, by: byOnset) {
+            if let i = lastOf[n.pitch], end(out[i]) > n.start + 1e-9 {
+                if n.start - out[i].start < group {
+                    out[i].duration = max(end(out[i]), end(n)) - out[i].start
+                    out[i].velocity = max(out[i].velocity, n.velocity)
+                    continue
+                }
+                out[i].duration = n.start - out[i].start
+            }
+            lastOf[n.pitch] = out.count
+            out.append(n)
+        }
+        return out
+    }
+
     static func clampDrums(_ notes: [Note]) -> [Note] {
         notes.map { var n = $0; n.duration = min(n.duration, drumMaxDuration); return n }
     }
@@ -315,6 +336,7 @@ enum Tidy {
         }
         if let key, keyStrict, track != .drums { ns = snapToKey(ns, key: key) }
         if let tempo, groove > 0 { ns = quantize(ns, tempo: tempo, strength: groove) }
+        ns = mergeSamePitch(ns)
         if let dynamics { ns = applyDynamics(track, ns, dynamics: dynamics, rng: &rng, tempo: tempo) }
         return PythonMath.sorted(ns, by: byOnset)
     }

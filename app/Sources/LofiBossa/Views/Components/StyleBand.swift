@@ -16,6 +16,11 @@ struct StyleBand<Actions: View>: View {
     var isCompact = false
     /// Tapping the title renames the song.
     var onRename: (() -> Void)?
+    /// The song's own sleeve picture and cover photo (nil: the style's art and colour).
+    var sleeveImage: CGImage? = nil
+    var coverImage: CGImage? = nil
+    /// When set, the sleeve opens a menu to choose or remove the pictures.
+    var onImage: ((SongImageAction) -> Void)? = nil
     @ViewBuilder var actions: Actions
 
     @Environment(\.saudadeStyle) private var style
@@ -25,10 +30,7 @@ struct StyleBand<Actions: View>: View {
     var body: some View {
         HStack(alignment: isCompact ? .center : .bottom, spacing: isCompact ? SaudadeSpace.s12 : SaudadeSpace.s24) {
             let sleeve = isCompact ? SaudadeSize.sleeveCompact : SaudadeSize.sleeveSize()
-            SleeveArt(style: style)
-                .frame(width: sleeve, height: sleeve)
-                .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
-                .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+            sleeveView(size: sleeve)
             Group {
                 if isCompact {
                     HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s12) {
@@ -57,11 +59,36 @@ struct StyleBand<Actions: View>: View {
         .padding(.vertical, isCompact ? SaudadeSpace.s8 : SaudadeSpace.s28)
         .frame(height: isCompact ? SaudadeSize.bandCompact : SaudadeSize.band)
         .frame(maxWidth: .infinity)
-        .background(style.band)
         .clipped()
+        .songCoverAppearance(coverImage != nil)
+        .background {
+            if let coverImage { SongCover(image: coverImage) } else { style.band }
+        }
         .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: isCompact)
         .animation(SaudadeMotion.animation(SaudadeMotion.themeAnimation, reduceMotion: reduceMotion), value: style)
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func sleeveView(size: CGFloat) -> some View {
+        let art = SongSleeve(style: style, image: sleeveImage)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
+            .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+        if let onImage {
+            Menu {
+                SongImageMenuItems(hasSleeve: sleeveImage != nil, hasCover: coverImage != nil, perform: onImage)
+            } label: {
+                art
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Song picture and cover")
+            .accessibilityLabel("Song picture and cover")
+        } else {
+            art
+        }
     }
 
     @ViewBuilder private var titleView: some View {

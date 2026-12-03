@@ -70,6 +70,9 @@ struct AppCommands: Commands {
                     Button(id.title) { model?.addTrack(id) }
                         .disabled(model?.addableTracks.contains(id) != true || model?.canChangeTracks != true)
                 }
+                Divider()
+                Button("All Missing Tracks") { model?.addTracks(TrackID.optional) }
+                    .disabled((model?.addableTracks.count ?? 0) < 2 || model?.canChangeTracks != true)
             }
             Menu("Remove Track") {
                 ForEach(TrackID.optional) { id in

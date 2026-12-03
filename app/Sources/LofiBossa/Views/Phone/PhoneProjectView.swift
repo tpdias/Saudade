@@ -3,7 +3,7 @@ import SwiftUI
 #if os(iOS)
 /// The sheets the project screen can show (components/Sheet). One at a time.
 enum PhoneSheet: Identifiable, Hashable {
-    case track(TrackID), sound, versions, export, log, nextTake
+    case track(TrackID), sound, versions, export, log, nextTake, addTracks
     var id: String {
         switch self {
         case .track(let t): "track-\(t.rawValue)"
@@ -12,6 +12,7 @@ enum PhoneSheet: Identifiable, Hashable {
         case .export: "export"
         case .log: "log"
         case .nextTake: "next-take"
+        case .addTracks: "add-tracks"
         }
     }
 }
@@ -28,6 +29,7 @@ struct PhoneProjectView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var choosingImage: ProjectImageRole?
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var sheet: PhoneSheet?
@@ -46,7 +48,8 @@ struct PhoneProjectView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                PhoneStyleBand(model: model, compact: false, onTitle: startRename, onMeta: { sheet = .nextTake })
+                PhoneStyleBand(model: model, compact: false, onTitle: startRename, onMeta: { sheet = .nextTake },
+                               onImage: { model.perform($0, choosing: $choosingImage) })
                 VStack(spacing: 0) {
                     PhoneStatusLine(model: model, showsListening: sheet != .versions, onDetails: { sheet = .log })
                     if SaudadeTextStyle.showsRuler(at: typeSize) {
@@ -71,7 +74,8 @@ struct PhoneProjectView: View {
         }
         .overlay(alignment: .top) {
             if bandCollapsed {
-                PhoneStyleBand(model: model, compact: true, onTitle: startRename, onMeta: { sheet = .nextTake })
+                PhoneStyleBand(model: model, compact: true, onTitle: startRename, onMeta: { sheet = .nextTake },
+                               onImage: { model.perform($0, choosing: $choosingImage) })
                     .transition(.opacity)
             }
         }
@@ -97,6 +101,7 @@ struct PhoneProjectView: View {
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         .toolbarColorScheme(style == .lofi || colorScheme == .dark ? .dark : .light, for: .navigationBar)
         .sheet(item: $sheet) { sheetContent($0) }
+        .songImagePicker(model: model, choosing: $choosingImage)
         .navigationDestination(isPresented: rollIsOpen) {
             if let track = model.editingTrack {
                 PhonePianoRollView(model: model, track: track)
@@ -203,8 +208,11 @@ struct PhoneProjectView: View {
             Button("Copy Seed", systemImage: "doc.on.doc", action: model.copySeedToPasteboard)
                 .disabled(model.displaySeed == nil)
             if model.canChangeTracks && !model.addableTracks.isEmpty {
-                Menu("Add Track", systemImage: "plus") {
-                    ForEach(model.addableTracks) { id in Button(id.title) { model.addTrack(id) } }
+                Button("Add Tracks…", systemImage: "plus") { sheet = .addTracks }
+            }
+            Menu("Pictures", systemImage: "photo") {
+                SongImageMenuItems(hasSleeve: model.hasImage.sleeve, hasCover: model.hasImage.cover) {
+                    model.perform($0, choosing: $choosingImage)
                 }
             }
             if HapticSupport.isAvailable {
@@ -239,6 +247,10 @@ struct PhoneProjectView: View {
             case .export: PhoneExportSheet(model: model)
             case .log: PhoneLogSheet(model: model)
             case .nextTake: PhoneNextTakeSheet(model: model)
+            case .addTracks:
+                PhoneSheetScaffold(title: L("Add Tracks")) {
+                    ScrollView { AddTracksPicker(model: model, showsTitle: false) { sheet = nil } }
+                }
             }
         }
         .presentationDetents([.medium, .large])
@@ -264,15 +276,20 @@ struct PhoneStyleBand: View {
     let compact: Bool
     var onTitle: () -> Void
     var onMeta: () -> Void
+    var onImage: (SongImageAction) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var typeSize
     private var style: SaudadeStyle { SaudadeStyle(model.project.style) }
 
     var body: some View {
+        let cover = model.image(.cover)
         Group {
             if compact { compactBand } else { fullBand }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(style.band.ignoresSafeArea(edges: .top))
+        .songCoverAppearance(cover != nil)
+        .background {
+            if let cover { SongCover(image: cover) } else { style.band.ignoresSafeArea(edges: .top) }
+        }
         .saudadeStyle(style)
         .animation(SaudadeMotion.themeAnimation, value: style)
     }
@@ -284,10 +301,16 @@ struct PhoneStyleBand: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: SaudadeSpace.s12))
             : AnyLayout(HStackLayout(alignment: .bottom, spacing: SaudadeSpace.s16))
         return layout {
-            SleeveArt(style: style)
-                .frame(width: SaudadeSize.Phone.sleeve, height: SaudadeSize.Phone.sleeve)
-                .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
-                .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+            Menu {
+                SongImageMenuItems(hasSleeve: model.hasImage.sleeve, hasCover: model.hasImage.cover, perform: onImage)
+            } label: {
+                SongSleeve(style: style, image: model.image(.sleeve))
+                    .frame(width: SaudadeSize.Phone.sleeve, height: SaudadeSize.Phone.sleeve)
+                    .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
+                    .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Song picture and cover")
             VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
                 Button(action: onMeta) {
                     Text(meta).saudadeFont(.meta).foregroundStyle(style.bandInk2)

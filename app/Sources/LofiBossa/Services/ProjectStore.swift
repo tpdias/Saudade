@@ -1,5 +1,7 @@
 import Foundation
+import ImageIO
 import Observation
+import UniformTypeIdentifiers
 
 /// Autosave project store. Single-window app: there is no Save command.
 ///
@@ -82,6 +84,14 @@ final class ProjectStore {
         var copy = p
         copy.id = UUID(); copy.name = p.name + " Copy"; copy.createdAt = .now; copy.modifiedAt = .now
         copy.deletedAt = nil
+        for role in ProjectImageRole.allCases {   // the copy gets its own files
+            guard let file = p.image(role) else { continue }
+            let dir = folder(of: copy.id)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            if (try? FileManager.default.copyItem(at: imageURL(file, of: p.id), to: dir.appendingPathComponent(file))) == nil {
+                copy.setImage(nil, for: role)
+            }
+        }
         projects.insert(copy, at: 0); touch(copy)
         return copy
     }
@@ -120,6 +130,62 @@ final class ProjectStore {
         pending[p.id] = nil
         let dir = root.appendingPathComponent(p.id.uuidString, isDirectory: true)
         try? FileManager.default.removeItem(at: dir)
+    }
+
+    // MARK: Pictures
+
+    private func folder(of id: Project.ID) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
+
+    func imageURL(_ file: String, of id: Project.ID) -> URL { folder(of: id).appendingPathComponent(file) }
+
+    /// The picture, decoded once and kept while memory allows (file names are never reused, so
+    /// a changed picture is a new entry).
+    func image(_ file: String?, of id: Project.ID) -> CGImage? {
+        guard let file else { return nil }
+        let url = imageURL(file, of: id)
+        if let cached = Self.images.object(forKey: url as NSURL) { return (cached as! CGImage) }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        Self.images.setObject(image, forKey: url as NSURL)
+        return image
+    }
+    private static let images = NSCache<NSURL, AnyObject>()
+
+    /// Scales `data` (any image format) down to `role.maxPixels`, upright, saves it as a JPEG in
+    /// the project's folder and returns its new file name.
+    func saveImage(_ data: Data, role: ProjectImageRole, for id: Project.ID) throws -> String {
+        guard let jpeg = Self.downscaledJPEG(data, maxPixels: role.maxPixels) else { throw ImageError() }
+        let dir = folder(of: id)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = "\(role.rawValue)-\(UUID().uuidString.prefix(8)).jpg"
+        try jpeg.write(to: dir.appendingPathComponent(file), options: .atomic)
+        return file
+    }
+
+    func deleteImage(_ file: String, of id: Project.ID) {
+        let url = imageURL(file, of: id)
+        Self.images.removeObject(forKey: url as NSURL)
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    struct ImageError: LocalizedError {
+        var errorDescription: String? { String(localized: "That file isn't a picture this app can read.") }
+    }
+
+    static func downscaledJPEG(_ data: Data, maxPixels: Int) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,   // upright, as the photo was taken
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let out = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? out as Data : nil
     }
 
     private func purgeExpiredTrash() {

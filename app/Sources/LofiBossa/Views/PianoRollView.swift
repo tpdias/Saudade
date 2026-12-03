@@ -153,6 +153,7 @@ struct PianoRollView: View {
             }
         }
         .background(Color.surface)
+        .saudadeFocusContainer(focused)
         .focusable()
         .focused($focused)
         .focusEffectDisabled()

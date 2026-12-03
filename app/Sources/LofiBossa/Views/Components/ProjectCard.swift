@@ -164,13 +164,27 @@ private struct ProjectCardButtonStyle: ButtonStyle {
 /// `radius-sleeve` corners. A project with no take yet shows the empty stage with its lane lines.
 struct ProjectSleeve: View {
     let project: Project
+    @Environment(ProjectStore.self) private var store: ProjectStore?
 
     var body: some View {
+        if let image = store?.image(project.sleeveImage, of: project.id) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { Image(decorative: image, scale: 1).resizable().scaledToFill() }
+                .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            lanes
+        }
+    }
+
+    private var lanes: some View {
         let style = SaudadeStyle(project.style)
         let snapshot = project.current?.snapshot
         let ids = snapshot?.trackIDs ?? TrackID.core
         let duration = max(project.lengthSeconds, 1)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             ForEach(Array(ids.enumerated()), id: \.element) { index, id in
                 ZStack {
                     if index > 0 {

@@ -251,6 +251,25 @@ def _cap_group(group, voices, bass_like):
     return sorted(keep, key=lambda n: n["pitch"])
 
 
+def merge_same_pitch(notes):
+    """One pitch sounds once at a time: two notes of the same pitch starting together (within
+    GROUP) become one, as long as the longer and as loud as the louder; a note restruck while it
+    still sounds ends where the new one starts. Returns the notes sorted by onset."""
+    out = []
+    last_of = {}  # pitch -> index in out of its latest note
+    for n in sorted((dict(n) for n in notes), key=lambda n: (n["start"], n["pitch"])):
+        i = last_of.get(n["pitch"])
+        if i is not None and _end(out[i]) > n["start"] + 1e-9:
+            if n["start"] - out[i]["start"] < GROUP:
+                out[i]["duration"] = max(_end(out[i]), _end(n)) - out[i]["start"]
+                out[i]["velocity"] = max(out[i]["velocity"], n["velocity"])
+                continue
+            out[i]["duration"] = n["start"] - out[i]["start"]
+        last_of[n["pitch"]] = len(out)
+        out.append(n)
+    return out
+
+
 def _end(n):
     return n["start"] + n["duration"]
 
@@ -284,6 +303,7 @@ def tidy_track(track, notes, busyness, rng, note_length=None, key=None, key_stri
         notes = snap_to_key(notes, key)
     if tempo is not None and groove > 0:
         notes = quantize(notes, tempo, groove)
+    notes = merge_same_pitch(notes)
     if dynamics is not None:
         notes = apply_dynamics(track, notes, dynamics, rng, tempo)
     return sorted(notes, key=lambda n: (n["start"], n["pitch"]))
