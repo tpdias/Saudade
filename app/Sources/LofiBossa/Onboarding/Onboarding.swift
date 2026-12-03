@@ -70,7 +70,9 @@ final class Onboarding {
         guard step == nil else { return }
         let args = CommandLine.arguments
         let forced = args.contains("--onboarding") || args.contains("--onboarding-step")
-        guard forced || (!Self.isDone && session.store.active.isEmpty) else { return }
+        // Not over something already open (`--demo`, `--radio`), only on the empty library.
+        let onLibrary = session.activeModel == nil && session.selection == .allProjects
+        guard forced || (!Self.isDone && session.store.active.isEmpty && onLibrary) else { return }
         self.session = session
         step = .welcome
         startWritingTheSong()
