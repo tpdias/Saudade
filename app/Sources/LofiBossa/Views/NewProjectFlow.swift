@@ -37,32 +37,56 @@ struct NewProjectFlow: View {
     }
 
     private var status: GeneratorStatus { session.generator.currentStatus }
+    private var onboarding: Onboarding { session.onboarding }
+    /// The tutorial is walking through this flow.
+    private var guided: Bool { onboarding.locksSettings || onboarding.step == .newSong }
 
     var body: some View {
         GeometryReader { geo in
             let wide = geo.size.width >= 680
             VStack(spacing: 0) {
                 header
-                ScrollView {
-                    Group {
-                        switch step {
-                        case .style:
-                            NewProjectStyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
-                                      onMood: choose)
-                                .transition(stepTransition(edge: .leading))
-                        case .song:
-                            NewProjectSongStep(draft: $draft, wide: wide)
-                                .transition(stepTransition(edge: .trailing))
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        Group {
+                            switch step {
+                            case .style:
+                                NewProjectStyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
+                                          onMood: choose, onlyMood: guided ? Onboarding.mood : nil)
+                                    .transition(stepTransition(edge: .leading))
+                            case .song:
+                                NewProjectSongStep(draft: $draft, wide: wide, locked: onboarding.locksSettings)
+                                    .transition(stepTransition(edge: .trailing))
+                            }
+                        }
+                        .padding(.horizontal, SaudadeSpace.contentInset)
+                        .padding(.vertical, SaudadeSpace.s20)
+                        .frame(maxWidth: 920, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onChange(of: tutorialSpot) { _, spot in
+                        guard let spot else { return }
+                        withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
+                            proxy.scrollTo(spot, anchor: .center)
                         }
                     }
-                    .padding(.horizontal, SaudadeSpace.contentInset)
-                    .padding(.vertical, SaudadeSpace.s20)
-                    .frame(maxWidth: 920, alignment: .leading)
-                    .frame(maxWidth: .infinity)
                 }
-                .scrollBounceBehavior(.basedOnSize)
                 footer
             }
+        }
+        .onboardingHost(onboarding, cards: false)
+        .onAppear {
+            guard onboarding.isRunning else { return }
+            draft = onboarding.draft
+            // `--onboarding-step` past the mood lands on the song's settings, mood picked.
+            if let at = onboarding.step, at > .mood { mood = Onboarding.mood; step = .song }
+            onboarding.newSongOpened()
+        }
+        // The callout's own "Rainy Study" button moves the tutorial on: pick the mood here too.
+        .onChange(of: draft.name) { _, now in if onboarding.isRunning { onboarding.name = now } }
+        .onChange(of: onboarding.step) { _, now in
+            if now == .name && step == .style { choose(Onboarding.mood) }
         }
         .background(Color.canvas)
         .saudadeStyle(draft.style)
@@ -72,6 +96,15 @@ struct NewProjectFlow: View {
         // the two-column layout.
         .frame(minWidth: welcome ? nil : 760, minHeight: welcome ? nil : 640)
         #endif
+    }
+
+    /// What the tutorial points at on this page, scrolled into view.
+    private var tutorialSpot: OnboardingTarget? {
+        switch onboarding.step {
+        case .name: .name
+        case .settings: .section(onboarding.settingsPart)
+        default: nil
+        }
     }
 
     private var radioAction: (() -> Void)? {
@@ -92,6 +125,7 @@ struct NewProjectFlow: View {
         draft.apply(preset)
         mood = preset
         go(.song)
+        onboarding.moodPicked()
     }
 
     // MARK: Header and footer
@@ -110,7 +144,7 @@ struct NewProjectFlow: View {
             Spacer()
             StepDots(current: step == .style ? 0 : 1)
             if let onCancel {
-                Button("Cancel", action: onCancel)
+                Button("Cancel") { if onboarding.isRunning { onboarding.skip() } else { onCancel() } }
                     .buttonStyle(.saudadePlain)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("new-project-cancel")
@@ -123,7 +157,7 @@ struct NewProjectFlow: View {
 
     private var footer: some View {
         HStack(spacing: SaudadeSpace.s12) {
-            if step == .song {
+            if step == .song && !guided {
                 Button { go(.style) } label: { Label("Back", systemImage: "chevron.left") }
                     .buttonStyle(.saudadeSecondary)
                     .accessibilityIdentifier("new-project-back")
@@ -134,19 +168,26 @@ struct NewProjectFlow: View {
             case .style:
                 Button("Next") { go(.song) }
                     .buttonStyle(.saudadePrimary)
+                    .disabled(guided)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("new-project-next")
             case .song:
-                Button("Create Empty") { session.createProject(from: draft, generate: false) }
-                    .buttonStyle(.saudadeSecondary)
-                    .help("Makes the project without writing any music yet")
-                    .accessibilityHint("Makes the project without writing any music yet")
-                    .accessibilityIdentifier("new-project-create")
-                Button { session.createProject(from: draft, generate: true) } label: {
+                if !guided {
+                    Button("Create Empty") { session.createProject(from: draft, generate: false) }
+                        .buttonStyle(.saudadeSecondary)
+                        .help("Makes the project without writing any music yet")
+                        .accessibilityHint("Makes the project without writing any music yet")
+                        .accessibilityIdentifier("new-project-create")
+                }
+                Button {
+                    // In the tutorial the song has been writing since launch: it opens as is.
+                    if guided { onboarding.generate(name: draft.name) } else { session.createProject(from: draft, generate: true) }
+                } label: {
                     Label("Generate", systemImage: "sparkles")
                 }
                 .buttonStyle(.saudadePrimary)
-                .disabled(!isReady)
+                .disabled(guided ? onboarding.step != .generate : !isReady)
+                .onboardingTarget(.generate)
                 .keyboardShortcut(.defaultAction)
                 .help("Makes the project and writes its first take")
                 .accessibilityHint("Makes the project and writes its first take")
@@ -194,6 +235,8 @@ struct NewProjectStyleStep: View {
     var onRadio: (() -> Void)? = nil
     let next: () -> Void
     let onMood: (ScenePreset) -> Void
+    /// The tutorial: only this mood can be picked, and the styles are fixed.
+    var onlyMood: ScenePreset? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s28) {
@@ -207,6 +250,7 @@ struct NewProjectStyleStep: View {
                     .simultaneousGesture(TapGesture(count: 2).onEnded { draft.style = style; next() })
                 }
             }
+            .disabled(onlyMood != nil)
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
                 Text("Start from a mood")
@@ -214,8 +258,9 @@ struct NewProjectStyleStep: View {
                     .foregroundStyle(Color.ink)
                     .accessibilityAddTraits(.isHeader)
                     .help("A mood fills in the style, tempo, key, feel and sound.")
-                MoodStrip(selected: mood, onSelect: onMood)
+                MoodStrip(selected: mood, only: onlyMood, onSelect: onMood)
                     .padding(.horizontal, -SaudadeSpace.contentInset)
+                    .onboardingTarget(.moods)
             }
 
             if let onRadio {
@@ -336,6 +381,9 @@ private struct BandChoiceStyle: ButtonStyle {
 struct NewProjectSongStep: View {
     @Binding var draft: ProjectDraft
     let wide: Bool
+    /// The tutorial: everything but the name is shown and locked, so the song written in the
+    /// background still matches.
+    var locked = false
 
     var body: some View {
         if wide {
@@ -349,7 +397,8 @@ struct NewProjectSongStep: View {
     }
 
     private var song: some View {
-        SettingsGroup("Song") {
+        SettingsGroup("Song", target: .song,
+                      about: "Length sets how long the song is: shorter songs are written faster. Style picks the instruments and the feel: Lo-Fi is night, dusty keys and a swung beat; Bossa Nova is day, nylon guitar and light percussion.") {
             SettingRow("Name") {
                 TextField("Name", text: $draft.name, prompt: Text("Untitled"))
                     .textFieldStyle(.roundedBorder)
@@ -357,6 +406,9 @@ struct NewProjectSongStep: View {
                     .accessibilityIdentifier("new-project-name")
             }
             .help("Leave it empty for a numbered name")
+            .onboardingTarget(.name)
+            .id(OnboardingTarget.name)
+            Group {
             SettingRow("Length") {
                 Slider(value: $draft.length, in: ProjectDraft.lengthRange, step: 15)
                     .accessibilityLabel("Length").accessibilityValue(formatTimecode(draft.length))
@@ -381,20 +433,25 @@ struct NewProjectSongStep: View {
                 .labelsHidden()
                 .accessibilityIdentifier("new-project-style")
             }
+            }
+            .disabled(locked)
         }
     }
 
     private var feel: some View {
-        SettingsGroup("Feel") {
+        SettingsGroup("Feel", target: .feel,
+                      about: "Busyness is how many of the model's notes are kept. Note Length stretches short notes, Groove pulls notes onto the beat, and Dynamics gives the song louder and softer moments.") {
             FeelRow(title: "Busyness", low: "Sparse", high: "Busy", id: "busyness", value: $draft.busyness)
             FeelRow(title: "Note Length", low: "Short", high: "Long", id: "noteLength", value: $draft.noteLength)
             FeelRow(title: "Groove", low: "Loose", high: "Tight", id: "groove", value: $draft.groove)
             FeelRow(title: "Dynamics", low: "Flat", high: "Expressive", id: "dynamics", value: $draft.dynamics)
         }
+        .disabled(locked)
     }
 
     private var keyAndTempo: some View {
-        SettingsGroup("Key and Tempo") {
+        SettingsGroup("Key and Tempo", target: .keyAndTempo,
+                      about: "On Auto the model picks a key and a tempo, and the app detects them from what it writes. Choose a key to keep the notes in it, or set your own tempo.") {
             SettingRow("Key") {
                 Picker("Key", selection: $draft.key) {
                     Text("Auto").tag(String?.none)
@@ -430,16 +487,20 @@ struct NewProjectSongStep: View {
                 }
             }
         }
+        .disabled(locked)
     }
 
     private var sound: some View {
-        SettingsGroup("Sound", help: "A bed of sound under the music while it plays") {
+        SettingsGroup("Sound", help: "A bed of sound under the music while it plays", target: .sound,
+                      about: "A bed of rain, sea, wind or soft noise plays under the music. It carries over to every new take and goes into exports.") {
             BackgroundSoundPicker(background: $draft.background)
         }
+        .disabled(locked)
     }
 
     private var seed: some View {
-        SettingsGroup("Seed", help: "The same seed and settings write the same song, so a take can be made again") {
+        SettingsGroup("Seed", help: "The same seed and settings write the same song, so a take can be made again",
+                      about: "The same seed and settings write the same song. Keep New Each Time for a fresh take on every Generate, or fix the seed to make a take again.") {
             Picker("Seed", selection: Binding(
                 get: { draft.seed == nil },
                 set: { draft.seed = $0 ? nil : (draft.seed ?? UInt32.random(in: 1...999_999)) })) {
@@ -470,6 +531,7 @@ struct NewProjectSongStep: View {
                 }
             }
         }
+        .disabled(locked)
     }
 }
 
@@ -477,25 +539,44 @@ struct NewProjectSongStep: View {
 private struct SettingsGroup<Content: View>: View {
     let title: LocalizedStringKey
     var help: LocalizedStringKey?
+    /// What the tutorial calls this section (it points at the heading).
+    var target: Onboarding.SettingsPart?
+    /// The ? beside the heading.
+    var about: LocalizedStringKey?
     @ViewBuilder var content: Content
 
-    init(_ title: LocalizedStringKey, help: LocalizedStringKey? = nil, @ViewBuilder content: () -> Content) {
+    init(_ title: LocalizedStringKey, help: LocalizedStringKey? = nil, target: Onboarding.SettingsPart? = nil,
+         about: LocalizedStringKey? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
         self.help = help
+        self.target = target
+        self.about = about
         self.content = content()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
             Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
-            Text(title)
-                .saudadeFont(.headline)
-                .foregroundStyle(Color.ink)
-                .accessibilityAddTraits(.isHeader)
-                .modifier(OptionalHelp(text: help))
+            HStack(spacing: 6) {
+                Text(title)
+                    .saudadeFont(.headline)
+                    .foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .modifier(OptionalHelp(text: help))
+                if let about { SectionHelp(title: title, text: about).padding(.vertical, -10) }
+            }
+            .modifier(TutorialTarget(part: target))
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .id(target.map(OnboardingTarget.section))
+    }
+}
+
+private struct TutorialTarget: ViewModifier {
+    let part: Onboarding.SettingsPart?
+    func body(content: Content) -> some View {
+        if let part { content.onboardingTarget(.section(part)) } else { content }
     }
 }
 
