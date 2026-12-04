@@ -1,168 +1,88 @@
-# Saudade — Lo-Fi & Bossa
+<div align="center">
 
-An app for Mac, iPad, iPhone and iPhone Duo that writes background music for vlogs. It
-generates a four-track song (piano, guitar, bass, drums) with a symbolic music model running
-locally, keeps every take as a version you can go back to, and lets you mix each track, swap
-its instrument, rewrite just one part, or open a piano roll and edit the notes by hand. Three
-optional tracks (Keys & Pads, Lead, Vibes) can be added from the Track menu or the "Add Track"
-row; each add or remove is a version, and the four core tracks always stay. You can lock tracks
-so the next take is written around them, extend a song from where it ends, and set its key,
-note length and busyness. Generating needs the Mac for now: the iPhone and iPad apps play,
-mix, edit and export, but can't write new music yet (see [Known limitations](#known-limitations)).
+<img src="app/Assets.xcassets/Characters/character-dj.dataset/character-dj.png" width="300" alt="A little clay DJ in big headphones at the turntables, with a lamp and a plant">
 
-![The library: a project grid with a first-launch welcome screen, style cards and a length slider](docs/screenshots/first_launch.png)
+# Saudade
 
-> **Status: working Mac app, iOS layouts built, model fine-tuned.** On the Mac, projects,
-> versions, generation, per-track rewriting, the mixer, effects and export all work end to
-> end, built to a design produced with Claude Design (the handoff is in `docs/design/`). The
-> iPhone, iPad and iPhone Duo layouts are built and run in the Simulator. Both styles have been
-> fine-tuned on all seven tracks; the checkpoints aren't in this repository (see
-> [Fine-tuning](#fine-tuning)). See [Known limitations](#known-limitations) and
-> [Roadmap](#roadmap): next is running the model on the device with Core AI.
+**Lo-fi and bossa nova, written on your device.**
+
+A music app for Mac, iPad, iPhone and iPhone Duo with a music model built in.
+Pick a mood, press Generate, and in about twenty seconds you have a four-track song you can play, remix, rewrite, edit by hand and export.
+No server, no account, no internet.
+
+*Built for the Swift Student Challenge 2027.*
+
+</div>
+
+## Highlights
+
+| | |
+|---|---|
+| 🧠 **A real model, on the device** | A 128M-parameter [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620), fine-tuned for lo-fi and bossa and running through Core AI with a KV cache. It writes notes, not audio, so every note can be edited. |
+| 🎚 **Every take is kept** | Generate, rewrite, edit and restore all add a version. Listen to an old one from the playhead, star the good ones, and go back any time. Nothing is lost. |
+| ✍️ **Rewrite just one part** | The model writes a new bass (or a new 8 bars of guitar) that fits around everything else, which stays exactly as it was. |
+| 🎹 **A piano roll** | Draw, move, stretch and shape notes by hand, with the other parts as ghost notes. |
+| 📻 **Radio** | Endless lo-fi or bossa written live while you listen. Each song is written a minute ahead and crossfades into the next, within an Eco, Balanced or Fast budget. |
+| 🎬 **Soundtrack a video** | Pick a video, match the song to its length, and export the video with the music mixed in. |
+| 🧑‍🎤 **A friendly first launch** | A short tutorial walks you through your first song while the app quietly writes it, so it's almost ready when you press Generate. |
 
 ## What it does
 
-- **Projects, autosaved.** A library of songs, each saved under
-  `~/Library/Application Support/LoFiBossa/`, no Save command needed. Rename, duplicate,
-  delete (to Recently Deleted for 30 days, then gone), search.
-- **Generate** a 15–180 second song in a chosen style, with a seed field: pin a seed to
-  reproduce a take, or leave it on "random" and copy out whichever seed you liked.
-- **Versions.** Every generate, rewrite, note-editing session and restore adds a version.
-  Listen to an old one from the current playhead position without disturbing the current
-  take, star ones worth keeping, and restore one as a new version (nothing is ever lost).
-- **Rewrite one track**: the model writes a new part for that instrument that fits the
-  other three, which come back unchanged.
-- **Edit a section of one instrument**: drag on a track's lane to pick a stretch of time
-  (snapped to a quarter second), then cut, copy, paste at the playhead, duplicate, delete, or
-  drag the picked stretch to move it. A small pill over the selection, the lane's right-click
-  menu and the keyboard (`⌘X ⌘C ⌘V ⌘D`, `⌫`, `Esc`) all do the same things. Pasting replaces
-  what was there, a note is never left ringing into a cleared stretch, and each edit is a
-  version, so Undo and the Versions tab cover it.
-- **Edit notes by hand** in a piano-roll editor: select, draw, move, resize, delete, snap,
-  with the other three parts visible as ghost notes for context. It zooms and scrolls in time
-  (pinch, `⌘+` / `⌘−` / `⌘0`, or the buttons), has its own ruler (click to seek, drag to loop),
-  opens on the part's own pitch range, and can follow the playhead. Notes sound as you click,
-  draw or drag them. Drag the stems in the Loudness lane to set how hard each note is played.
-  Keys: `V` select, `P` draw, `⌘A`, `⌘C` `⌘X` `⌘V` (pastes at the playhead) `⌘D`, `⌫`, `←` `→`
-  nudge by the snap, `↑` `↓` a semitone, `⇧↑` `⇧↓` an octave, `Esc`. Shift-click adds to the
-  selection; Option-drag drags a copy.
-
-![The piano roll zoomed in on a guitar part, with its own ruler and loudness stems](docs/screenshots/piano-roll-zoom.png)
-- **Mix**: mute, solo, volume and instrument per track, plus master Warmth (low-pass),
-  Reverb and Vinyl hiss/crackle, each with a style default and a one-click Reset.
-- **Effects per track**: the slider button on each track row opens Warmth, Grit (a crunchy
-  tape-like texture), Echo, Reverb and Pan for just that instrument. Lo-Fi starts with a
-  little grit and warmth on piano and drums, Bossa Nova with a little room on the guitar. They
-  are part of exports too.
-- **Rewrite just a section** with the model: select a stretch of one instrument and press the
-  rewrite button (or right-click, Rewrite Section). Only that stretch is regenerated, written
-  around the other three instruments and the same instrument's music before and after it.
-  Everything else is untouched, and it is one version you can undo.
-- **Loop a range** of the song for preview or for export.
-- **Export** to WAV or M4A (rendered offline, faster than real time) or notes-only MIDI,
-  for the whole song or just the loop range.
-- **Radio**: endless lo-fi or bossa, written live on the device while you listen. Pick a
-  mood (Rainy study, Beach sunset…), a style and a background sound, then press play. A
-  short intro is written first, then each 2–3 minute song is written about a minute ahead
-  and crossfades into the next, drifting a little in key and tempo. **Next Song** starts a
-  new one, **Save Song** keeps the one playing as a project to edit and export, and the lock
-  screen, Control Center and the Mac's media keys control it. A budget (Eco, Balanced, Fast)
-  sets how far ahead it writes and how much of the time the model may work. When the device
-  is hot or in Low Power Mode it drops a level and writes sparser songs. It's in the
-  sidebar on the Mac and iPad, at the top of the library on iPhone, and on the first-launch
-  screen.
-- **The app starts its own generator.** No terminal step: launching the app launches
-  `training/server.py` for you (see [How it works](#how-it-works)).
-
-![A guitar section selected on the timeline, with the cut, copy, paste, duplicate, delete, loop and rewrite pill over it](docs/screenshots/sections.png)
-
-| Working on a song | Piano-roll editor |
-|---|---|
-| ![A loaded bossa nova project: four track rows with notes, the seed field, versioning in the toolbar, and the Sound inspector](docs/screenshots/project.png) | ![The piano-roll editor open on the guitar track, with the other three tracks shown as compact rows above](docs/screenshots/editor.png) |
+- **Moods and settings.** Start from a mood (Rainy study, Beach sunset…) or set things yourself: style, length (15 s to 3 min), busyness, note length, groove, dynamics, key and tempo, and a background sound (rain, forest, ocean, vinyl…).
+- **Generate, with a seed.** Pin a seed to get the same take again, or leave it random and copy out the one you liked.
+- **Versions.** Every generate, rewrite, note-editing session and restore adds a version. Undo and Redo step through them.
+- **Rewrite a track or a section.** Select a stretch of one instrument and the model rewrites only that, around the other instruments and the music before and after it.
+- **Lock and extend.** Lock a track and the next take is written around it. Extend continues the song from where it ends, up to 3:00.
+- **Seven tracks.** Piano, guitar, bass and drums always, plus optional Keys & Pads, Lead and Vibes.
+- **Edit sections** of a lane: cut, copy, paste, duplicate, delete, move (`⌘X ⌘C ⌘V ⌘D`, `⌫`).
+- **Piano roll**: select, draw, move, resize, snap to the beat grid, zoom, follow the playhead, and drag loudness stems. Notes sound as you touch them.
+- **Mix and effects.** Mute, solo, volume and instrument per track. Warmth, Grit, Echo, Reverb and Pan per track, and master Warmth, Reverb and Vinyl.
+- **Clean songs.** After the model writes, every part is tidied (chord sizes, repeats, rests, a notes-per-second cap) and the parts are arranged against each other, so they don't all play at once.
+- **Export** WAV, M4A or MIDI, for the whole song or a loop, or a video with the song mixed in.
+- **Song pictures**: a sleeve and a cover for each song, from your photos or drawn from its mood.
+- **Every layout**: Mac (sidebar, stage and inspector), iPad, iPhone, and iPhone Duo (two pages, or tabletop when half-open).
+- **Accessible**: VoiceOver labels on every control and note, Dynamic Type, Reduce Motion (the characters hold still) and Increase Contrast.
 
 ## How it works
 
 ```
-┌────────────────────── macOS app (Swift) ───────────────────────┐   ┌─── Python (local) ──┐
-│ SwiftUI (library, stage, piano roll, inspector)                 │   │ FastAPI server       │
-│   └ ProjectViewModel ── GeneratorClient ────────────────────────┼─HTTP─ cached sampler     │
-│        │                    │                                   │ JSON │  Anticipatory     │
-│   ProjectStore         GeneratorProcess ─ launches & supervises ─┼──────│  Music Transformer│
-│   (autosave JSON)           │                                   │      │  (128M)           │
-│                       AVAudioEngine                              │   └──────────────────────┘
-│            4 samplers → mix → low-pass → reverb → output         │
-│                        vinyl noise ───────┘                      │
-└───────────────────────────────────────────────────────────────┘
+┌──────────────────────────────── Saudade (Swift, on the device) ────────────────────────────────┐
+│                                                                                                 │
+│  SwiftUI views ── ProjectViewModel ── OnDeviceGeneratorClient                                    │
+│        │                │                    │                                                   │
+│   ProjectStore     AVAudioEngine        MusicEngine ── generate · rewrite · extend · lock         │
+│   (autosave)    7 samplers → effects        │                                                    │
+│                 → mix → master         Sampler ── KV cache, instrument masks, key/tempo bias      │
+│                                             │                                                    │
+│                                        MusicModel ── Core AI, int8 (.aimodel, ~125 MB per style)  │
+│                                             │                                                    │
+│                                        Cleanup ── Tidy (per part) · Arrange (parts together)      │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Model.** [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620)
-  (`stanford-crfm/music-small-800k`, Apache 2.0). It models notes, not audio, and can write
-  around notes that are held fixed, which is what makes single-track rewriting possible.
-- **Sampler** (`training/sampler.py`). A replacement for the library's sampling loop with
-  key/value caching, an instrument whitelist, a notes-per-second cap, and a retry that stops
-  the model from answering with a silent (or endlessly silent) track.
-- **Generator process.** `GeneratorProcess.swift` launches `training/server.py` itself as a
-  child process and supervises it (the "Generator offline/starting/ready" pill and the
-  "Restart Generator" button), rather than expecting you to start it by hand. Because of how
-  it locates the repo (see the comment in that file), this only works run straight from a
-  checkout on the machine that built the app — exactly how this project is used.
-- **Audio.** The app plays the notes itself through `AVAudioEngine` with one sampler per
-  track. On the Mac it uses the General MIDI sound bank that ships with macOS; iOS has none, so
-  the iOS app bundles [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS)
-  (`app/SoundBank/`, about 31 MB). Nothing has to be downloaded for sound.
-
-Measured on an M1 Pro (16 GB): a 20 s song generates in well under a minute, and rewriting
-one track takes a few seconds.
+- **Model.** The [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620) (`stanford-crfm/music-small-800k`, Apache 2.0), fine-tuned once per style on openly licensed data only. It models notes and can write *around* notes that are held fixed, which is what makes rewriting one track, locking and extending possible.
+- **On the device.** `training/export_coreai.py` exports each style as a Core AI model with two entry points, `prefill` and `decode`, that share a KV cache held as model state. `Engine/Sampler.swift` is the sampling loop: instrument masks, a notes-per-second cap, key and tempo leanings, and retries against silent parts. `Engine/MusicEngine.swift` does whole songs, locked tracks, rewrites and extensions.
+- **Clean-up.** `Engine/Cleanup/` tidies each part (chord caps, thinned repeats, rests) and then arranges the parts against each other, so the piano and guitar take turns instead of stacking.
+- **Sound.** `AVAudioEngine` with one sampler per track and per-track effects. The Mac uses its built-in General MIDI bank; iOS bundles [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS).
+- **Radio.** `Radio/` writes each song a minute ahead on a budget, paced so the model only works part of the time, and drops a level when the device is hot or in Low Power Mode.
 
 ## Run it
 
-Requirements: macOS 14+, Xcode command line tools (Swift 5.10+), Python 3.10–3.13. The
-iPhone and iPad app needs iOS 27 and full Xcode.
-The first generation downloads the model weights (about 500 MB) from Hugging Face.
+Requirements: Xcode 27 with the macOS 27 / iOS 27 SDK (Core AI).
 
-1. Install the Python side:
+1. Open `app/LofiBossa.xcodeproj`.
+2. Pick the `LofiBossa` scheme (Mac) or `LofiBossaiOS` (iPhone, iPad, Duo) and press Run.
 
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r training/requirements.txt
-```
+**The models.** The apps bundle `bossa.aimodel` and `lofi.aimodel` (int8, about 125 MB each) from `app/Models/`. They are git-ignored, so on a fresh checkout put the CC BY fine-tuned checkpoints in `checkpoints/ccby/bossa` and `checkpoints/ccby/lofi` and run `training/export_app_models.sh`. Without them the app still builds and says the model isn't in this build; on the Mac it falls back to the Python server below.
 
-2. Start the app — it launches the generator itself:
+Keys: `⌘↩` generates, `Space` plays and pauses, `⌘Z` / `⇧⌘Z` step through versions, `⌘E` exports, and double-clicking a track opens its piano roll. Help ▸ Keyboard Shortcuts (`⌘/`) lists them all.
 
-```bash
-cd app && swift run
-```
+The project picks up every file under `app/Sources/LofiBossa/` by itself, so new Swift files need no project changes. `app/Package.swift` builds the same sources with `swift run` (Mac only, without the asset catalog).
 
-The pill in the bottom-left reads "Generator starting…" for a few seconds, then
-"Generator ready". If you'd rather run the generator yourself (for the server API below, or
-to watch its log in a terminal), start `.venv/bin/python training/server.py` first; the app
-detects it's already running and uses it instead of starting its own.
+<details>
+<summary><b>Dev flags</b></summary>
 
-`⌘↩` generates, `Space` plays and pauses, double-click a track
-opens its piano-roll editor, `⌘Z`/`⌘⇧Z` undo and redo, `⌘E` exports.
-
-### In Xcode
-
-Open `app/LofiBossa.xcodeproj` and press Run (`⌘R`). This builds a regular `LofiBossa.app`
-bundle, with its own icon. The project picks up every file under `app/Sources/LofiBossa/`
-automatically, so new Swift files added to that folder need no project changes.
-
-For iPhone, iPad and iPhone Duo, pick the `LofiBossaiOS` scheme and a simulator. It builds
-the same sources; the layout follows the window's size class and the Duo's fold
-(`Views/Phone/`, `Views/Pad/`, `Views/Duo/`, chosen in `Views/AdaptiveRootView.swift`).
-
-`app/Package.swift` builds the same sources from the command line (`swift run`, Mac only).
-
-**The music models in the app.** Both apps bundle `bossa.aimodel` and `lofi.aimodel` (int8,
-~125 MB each) from `app/Models/` with the "Bundle models" build phase
-(`app/tools/bundle_models.sh`). They are git-ignored, so on a new checkout put the CC BY
-fine-tuned checkpoints in `checkpoints/ccby/bossa` and `checkpoints/ccby/lofi` and run
-`training/export_app_models.sh`. Without them the app still builds (with a build warning) and
-says the on-device model isn't in this build. Only the CC BY fine-tunes (Lakh MIDI selection
-and Groove MIDI) ship; the older GigaMIDI fine-tunes (CC BY-NC) never go in the app.
-
-### Dev flags
-
-A few command-line flags, kept for this project's own testing (and handy if you're changing
+Command-line flags, kept for this project's own testing (and handy if you're changing
 the app): `--render song.json style out.wav` renders a generator wire-format song to audio
 without a window; `--screenshot out.png [delaySeconds]` saves a picture of the window and
 quits; `--window WIDTHxHEIGHT` sets an exact frame (bypassing AppKit's restored window size);
@@ -183,11 +103,17 @@ measures how long the model takes per second of Radio music.
 On iOS, `--layout compact|regular|twoPage|tabletop` forces a layout on any
 simulator, and `--local-generator` uses a server already running on the Mac.
 
-Tests: `cd app && swift test` (decoding of projects saved by older versions, among others).
+First launch: `--onboarding` forces the tutorial and `--onboarding-step N` jumps to a step.
+`--model-dir PATH` loads the `.aimodel` files from a folder, and `--server-generator` (Mac)
+uses the Python server instead of the model in the app.
 
-### Server API
+</details>
 
-The server can be used without the app:
+<details>
+<summary><b>The Python server (development)</b></summary>
+
+`training/server.py` is the reference implementation the Swift engine was ported from (tests
+compare the two). It is handy for trying settings from a terminal.
 
 ```bash
 curl -o song.mid -H 'Content-Type: application/json' -d '{"style":"bossa","seconds":30}' localhost:8765/generate
@@ -242,136 +168,54 @@ current `song` and a `locked` list). Extend (⇧⌘↩) continues the whole song
 up to 3:00, starting from where it ends (`POST /extend` with the `song` and `seconds`); the song's
 own notes come back unchanged. Both are versions, so Undo goes back.
 
+</details>
+
 ## Training data
 
-There is no ready-made dataset for either style, and no public collection labels them:
-**GigaMIDI has zero files tagged bossa nova or lo-fi** among its 2.1 million, and MidiCaps has
-none either. The training set is therefore assembled like this:
+Only openly licensed data goes into the models that ship (see [training/DATA_LICENSES.md](training/DATA_LICENSES.md)):
 
-- **Bossa nova** is found in [GigaMIDI](https://huggingface.co/datasets/Metacreation/GigaMIDI)
-  by artist (Jobim, João Gilberto, Bonfá, Baden Powell and others) and by standard song titles
-  (Desafinado, Corcovado, Garota de Ipanema and so on). A wider tier adds other Brazilian
-  popular music, sambas and files labelled latin.
-- **Lo-fi** has no direct source. It is approximated by hip-hop and downtempo files at
-  55–105 BPM, with jazz, R&B, soul and funk at the same tempos as the wider tier. Much of
-  what makes lo-fi sound like lo-fi is production, which the app's sound design covers.
-- [GuitarSet](https://zenodo.org/records/3371780) adds real bossa nova guitar comping and
-  [Groove MIDI](https://magenta.tensorflow.org/datasets/groove) adds human-played drums.
+| Source | License | Used for |
+|---|---|---|
+| Anticipatory Music Transformer | Apache 2.0 | The base model |
+| [Lakh MIDI Dataset](https://colinraffel.com/projects/lmd/) | CC BY 4.0 | Lo-fi-like and bossa-like songs, picked from the music itself (`training/sources/lakh.py`) |
+| [Groove MIDI](https://magenta.tensorflow.org/datasets/groove) | CC BY 4.0 | Human-played drums |
+| [GuitarSet](https://zenodo.org/records/3371780) | CC BY 4.0 | Real bossa nova guitar comping |
 
-Every file is reduced to the four tracks. What that produced:
-
-| Style | Tier | Files | Hours |
-|---|---|---|---|
-| Bossa nova | core | 304 | 9.3 |
-| Bossa nova | wide | 1,937 | 39.6 |
-| Lo-fi | core | 554 | 30.7 |
-| Lo-fi | wide | 1,975 | 107.6 |
-
-665 of the bossa-side files and 900 of the lo-fi-side files have all four tracks; the rest
-have one to three (solo piano or guitar arrangements, drum takes) and are still used.
-
-| Dataset | License |
-|---|---|
-| GigaMIDI | CC BY-NC 4.0, access on request |
-| GuitarSet | CC BY 4.0 |
-| Groove MIDI | CC BY 4.0 |
-
-### Build the training set
-
-Download GigaMIDI's `Final_GigaMIDI_V1.1_Final` folder into `data/` and log in to Hugging
-Face (`hf auth login`) with an account that has access. Then:
-
-```bash
-.venv/bin/python training/data/gigamidi_meta.py
-```
-
-```bash
-.venv/bin/python training/data/download.py groove guitarset
-```
-
-```bash
-.venv/bin/python training/data/build_manifest.py
-```
-
-```bash
-.venv/bin/python training/data/gigamidi_extract.py
-```
-
-```bash
-.venv/bin/python training/preprocess.py
-```
-
-The result is `processed/` (clean four-track MIDI, an index and `report.md`). Style rules
-are in `training/data/styles.py`.
+No public collection labels lo-fi or bossa nova, so `sources/lakh.py` picks files by what they sound like: instruments (nylon guitar, brushes, electric piano, upright bass, pads), tempo, swing, syncopation and how often chords carry 7ths and 9ths. Every file is reduced to the app's seven tracks. GigaMIDI (CC BY-NC) was used in early experiments only and never ships.
 
 ## Fine-tuning
 
-Preprocessing keeps all seven tracks (keys, lead and vibes as their own instruments; which files
-are kept still depends only on the four core tracks), and training uses rare-track boosts
-(`--boost-vibes`, `--boost-lead`) and `--transpose`. Each checkpoint records the tracks it knows
-in `tracks.json`; the server uses the pretrained model for tracks a checkpoint wasn't trained
-on (an older four-track one). Defaults guard against overfitting (low learning rate, weight decay, early stopping, per-track validation loss; `--freeze-layers`/`--dropout` if needed), and `training/blend.py` mixes the result with the base model. Step-by-step cloud instructions: [training/cloud/README.md](training/cloud/README.md).
-
-Fine-tuning is meant for a CUDA GPU. Copy the repository and the `processed/` folder to
-the GPU machine, install the requirements, and run one job per style:
+One job per style on a CUDA GPU; the step-by-step is in [training/cloud/README.md](training/cloud/README.md).
 
 ```bash
-.venv/bin/python training/finetune.py --style bossa --batch-size 16
+.venv/bin/python training/finetune.py --style bossa --licenses cc-by
 ```
 
-```bash
-.venv/bin/python training/finetune.py --style lofi --batch-size 16
-```
-
-With the default settings the bossa set is 47,249 training sequences of 1,024 tokens and the
-lo-fi set is 105,628 (about 2,950 and 6,600 steps per epoch at batch size 16).
-
-Each run builds its training sequences once (cached in `processed/sequences/`), reports the
-validation loss before training, and saves the checkpoint with the lowest validation loss to
-`checkpoints/<style>/`. Copy that folder back next to the server and it is used automatically
-for that style. `checkpoints/<style>/training_log.json` records the losses.
-
-Each file is used several times: once plain, and several times with a random subset of its
-tracks held fixed while the model learns to write the others. That second form is what
-per-track regeneration relies on.
-
-Useful options: `--tiers core` trains on the core tier only, `--epochs`, `--lr`,
-`--save-last` (also keep the final weights), and `--limit-files 40 --max-steps 30
---batch-size 2` for a two-minute check on a Mac.
-
-**Run at full scale** (one epoch per style, a 24 GB GPU, the defaults above): validation loss
-went from 0.919 to 0.891 for bossa and from 0.926 to 0.884 for lo-fi, with every track improving,
-and no overfitting (it kept improving to the end). A first run with three epochs and a higher
-learning rate overfit, which is what the current defaults guard against. The checkpoints live
-in `checkpoints/` and are not in git (they're large, and trained on non-commercial data); a
-fresh clone uses the pretrained model until you train or copy them in. How much better they
-sound is for your ears; the numbers say the gain is modest.
+Training uses each file several ways: plain, and with a random subset of tracks held fixed while the model learns to write the others (what rewriting relies on). Defaults guard against overfitting (low learning rate, weight decay, early stopping, per-track validation loss). `training/export_app_models.sh` then exports both styles to `app/Models/`.
 
 ## Repository layout
 
 ```
-training/
-  data/            download, style rules, manifest builder
-  preprocess.py    collapse any MIDI to piano / guitar / bass / drums
-  sequences.py     training sequences from the preprocessed files
-  finetune.py      fine-tune one checkpoint per style
-  tracks.py        track definitions, model events <-> MIDI
-  sampler.py       cached, instrument-restricted sampling
-  server.py        local HTTP API used by the app
-  check_model.py   smoke test for the pretrained checkpoint
 app/
-  Assets.xcassets/   app icon only (see "Design tokens" below for why colors aren't here)
   Sources/LofiBossa/
-    DesignSystem/    Saudade tokens, type, buttons — see docs/design/saudade/code.md
-    Models/          Project, Version, SongSnapshot, Track, Note, TrackID, MusicStyle
-    Services/        API client, GeneratorClient/GeneratorProcess, ProjectStore (autosave)
-    ViewModels/      ProjectViewModel: generation, versions, transport, mix, export
-    Views/           library, project stage, piano roll, inspector, export sheet
-docs/
-  design/            the Saudade design system (saudade/) and the design handoff docs (text only; no binaries)
+    Engine/          the model (Core AI), sampler, MusicEngine, clean-up
+    Radio/           the endless station
+    Onboarding/      the first-launch tutorial
+    Models/          Project, Version, SongSnapshot, Track, Note
+    Services/        generator clients, ProjectStore (autosave), export
+    ViewModels/      AppSession, ProjectViewModel
+    Views/           Mac, Pad/, Phone/, Duo/, Radio/, Components/
+    DesignSystem/    Saudade tokens, type, buttons
+  Assets.xcassets/   icon and the clay characters (looping APNGs)
+  Models/            the .aimodel files (git-ignored)
+  tools/             cutout.swift (green-screen GIF to APNG), bundle_models.sh
+training/            data, fine-tuning, Core AI export, the reference server
+docs/                design handoff and screenshots
 ```
 
-## Design tokens
+<details>
+<summary><b>Design tokens</b></summary>
+
 
 Colors are defined in Swift (`DesignSystem/Tokens.swift`) as dynamic values for light, dark and
 both Increase Contrast appearances, not
@@ -384,6 +228,8 @@ The display face, Fraunces (SIL OFL), is bundled from `app/Fonts/` by the Xcode 
 lives only in `app/Assets.xcassets/` (outside `Sources/LofiBossa/`, so SwiftPM's build
 ignores it and only the Xcode build picks it up).
 
+</details>
+
 ## Keyboard shortcuts
 
 Help ▸ Keyboard Shortcuts (⌘/) lists them all. The menus carry them: Edit (⌘Z / ⇧⌘Z step through
@@ -394,13 +240,19 @@ piano-roll keys work when those have focus.
 ## Tests
 
 ```bash
-cd app && swift test                                   # unit tests, ~20 s, no screen needed
-xcodebuild -project app/LofiBossa.xcodeproj -scheme LofiBossa test   # unit + UI tests
-.venv/bin/python -m unittest discover training/tests  # clean-up, keys, training helpers
+xcodebuild test -project app/LofiBossa.xcodeproj -scheme LofiBossa -destination 'platform=macOS' -only-testing:LofiBossaTests -parallel-testing-enabled NO
 ```
 
-- **Unit tests** (`app/LofiBossaTests`): note editing, project coding, the audio engine,
-  and the view model (generate, versions, undo, listening to a past version, section edits and
+```bash
+.venv/bin/python -m unittest discover training/tests
+```
+
+The unit tests take about a minute (run them one at a time: the audio-export tests compete for
+the audio engine in parallel). The Python tests cover the reference clean-up and training helpers.
+
+- **Unit tests** (`app/LofiBossaTests`, about 260): the Swift engine checked against fixtures
+  from the Python reference, clean-up, the tutorial, note editing, project coding, the audio
+  engine, and the view model (generate, versions, undo, listening to a past version, section edits and
   rewrites, piano-roll sessions) against `FakeGeneratorClient` and a temporary project folder.
   Several listen to the real output level while playing, because "it plays but is silent" has
   happened more than once.
@@ -410,57 +262,16 @@ xcodebuild -project app/LofiBossa.xcodeproj -scheme LofiBossa test   # unit + UI
 
 ## Known limitations
 
-- **iPhone and iPad can't generate yet.** The Python server runs only on the Mac, so the iOS
-  apps show "Generator offline" and can play, mix, edit and export songs but not write new
-  ones. The model has been converted to Core AI and its output matches PyTorch
-  (`training/COREAI_SPIKE.md`), but the in-app engine isn't built and its speed on a real
-  device hasn't been measured.
-- **Fine-tuned checkpoints aren't in the repository.** A fresh clone uses the general
-  pretrained model until you train (`training/cloud/`) or copy the checkpoints in. Even
-  fine-tuned, the gain is modest and quality varies a lot from seed to seed.
-- **Tempo and dynamics are added around the model, not learned by it.** The model works in
-  absolute time and never writes a loudness, so the server leans its onsets toward a tempo's
-  grid, pulls them onto it (Groove), estimates the tempo on Auto, and writes velocities from
-  rules (Dynamics: accents, phrase arcs, drum roles). Only 4/4 is drawn and snapped to, and a
-  tempo can't change inside a song.
-- **iOS instruments sound different from the Mac's.** iOS has no built-in General MIDI bank,
-  so the iOS app plays the same programs from the bundled GeneralUser GS bank instead of
-  Apple's. A song mixed on one platform won't sound identical on the other, and the bank adds
-  about 31 MB to the iOS app (about 28 MB compressed).
-- **Untested on real hardware.** The iOS layouts were checked in the Simulator only. The
-  iPhone Duo's fold detection has never run (no Duo simulator with iOS 27.1 yet; the layouts
-  were checked by forcing them), and Apple Pencil, Stage Manager sizes and a hardware keyboard
-  on iPad are untested.
+- **Tested in the Simulator and on the Mac.** iPad with Pencil, Stage Manager and a hardware keyboard, and a real iPhone Duo, haven't been tried.
+- **Tempo and dynamics are added around the model.** It works in absolute time and writes no loudness, so tempo, groove and accents come from rules. Only 4/4, one tempo per song.
 - **Songs top out at 3:00**, including with Extend.
-- **Undo outside the piano roll steps through versions.** While a roll is open, ⌘Z undoes
-  single note edits (through the system undo manager); otherwise it moves between versions.
-- **The write-head streaming animation isn't wired up.** The server returns a finished song,
-  not a stream, so whole-song generation shows the per-track sweep rather than notes appearing
-  as they're written.
-- **Drums has no custom SF Symbol**; its track tile draws four small dots instead.
-- Rewriting a track on an extremely dense song can still come back nearly empty.
+- **Quality varies from seed to seed**, as with any sampled model. Rewriting a track on a very dense song can still come back thin.
+- **iOS instruments sound a little different** from the Mac's (a different General MIDI bank).
 
-## Roadmap
+## Credits and licenses
 
-1. Run the model inside the app with Core AI (port the sampler, tokenizer and clean-up to
-   Swift behind the existing `GeneratorClient`), first measuring real speed on a device. This
-   is what makes generation work on iPhone and iPad.
-2. Test on real devices: iPhone, iPad (Pencil, Stage Manager, keyboard) and an iPhone Duo.
-3. Listen to the Radio for long stretches on a device with the real model: no gaps, memory
-   and heat within the budget.
-4. Time signatures other than 4/4; tempo changes within a song.
+Music model: Anticipatory Music Transformer by John Thickstun, David Hall, Chris Donahue and Percy Liang (Stanford CRFM), Apache 2.0. Fine-tuned on the Lakh MIDI Dataset by Colin Raffel (CC BY 4.0), the Groove MIDI Dataset by Google Magenta (CC BY 4.0) and GuitarSet (CC BY 4.0).
 
-## Licensing notes
+The iOS app bundles the GeneralUser GS v2.0.3 SoundFont by S. Christian Collins ([license](app/SoundBank/LICENSE-GeneralUser-GS.txt)). The display face is Fraunces (SIL OFL). The clay characters were made for this project.
 
-The pretrained model is Apache 2.0. Several candidate datasets are non-commercial
-(GigaMIDI is CC BY-NC), so a model fine-tuned on them is for personal, non-commercial use.
 This repository has no license file yet.
-
-The iOS app bundles the GeneralUser GS v2.0.3 SoundFont by S. Christian Collins
-(`app/SoundBank/GeneralUser-GS.sf2`, from
-[mrbumpy409/GeneralUser-GS](https://github.com/mrbumpy409/GeneralUser-GS) at commit
-`684543d`). Its license ([`app/SoundBank/LICENSE-GeneralUser-GS.txt`](app/SoundBank/LICENSE-GeneralUser-GS.txt))
-allows use without restriction in music, private or commercial, and invites use in software
-projects. It notes that the origin of a few samples can't be fully traced, which matters only
-for a commercial product. The Mac app doesn't include it; it uses the sound bank built into
-macOS.
