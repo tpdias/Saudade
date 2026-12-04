@@ -1,13 +1,14 @@
 import ImageIO
 import SwiftUI
 
-/// The little clay characters: the DJ and the dancer behind the library, and the head in
-/// headphones on a song's band. Each is a looping animated PNG (cut out of the artist's GIFs by
-/// `tools/cutout.swift`) kept as a data set in the asset catalog.
+/// The little clay character: at the turntables behind the library, and on a song's band either
+/// nodding in headphones or writing in a notebook while the model writes. Each is a looping
+/// animated PNG (keyed out of the artist's green-screen GIFs by `tools/cutout.swift`) kept as a
+/// data set in the asset catalog.
 enum CharacterArt: String {
     case dj = "character-dj"
-    case dancer = "character-dancer"
     case vibing = "character-vibing"
+    case thinking = "character-thinking"
 
     /// Every frame, decoded once and kept for the app's lifetime (a few MB each).
     @MainActor fileprivate var frames: Frames? {
@@ -79,23 +80,31 @@ struct CharacterView: View {
     }
 }
 
-/// The DJ and the dancer in the bottom corners, behind the library's content.
+/// A song's character: writes in its notebook while the model writes (or rewrites) the song,
+/// nods along in headphones while it plays, and sits still otherwise.
+struct SongCharacter: View {
+    let model: ProjectViewModel
+
+    var body: some View {
+        let thinking = model.isGeneratorBusy
+        CharacterView(art: thinking ? .thinking : .vibing, isPlaying: thinking || model.isPlaying)
+            .id(thinking)
+            .transition(.opacity)
+            .animation(.easeInOut(duration: 0.25), value: thinking)
+    }
+}
+
+/// The DJ at the bottom centre of the library, behind its content.
 struct LibraryCharacters: View {
-    /// iPhone and other narrow screens: smaller, so they stay in the corners.
+    /// iPhone and other narrow screens: smaller.
     var compact = false
 
     var body: some View {
-        HStack(alignment: .bottom) {
-            CharacterView(art: .dj)
-                .frame(width: compact ? 150 : 240)
-            Spacer(minLength: 0)
-            CharacterView(art: .dancer)
-                .frame(width: compact ? 90 : 140)
-        }
-        .padding(.horizontal, compact ? SaudadeSpace.s8 : SaudadeSpace.s24)
-        .padding(.bottom, compact ? 0 : SaudadeSpace.s16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        CharacterView(art: .dj)
+            .frame(width: compact ? 180 : 280)
+            .padding(.bottom, compact ? 0 : SaudadeSpace.s16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
