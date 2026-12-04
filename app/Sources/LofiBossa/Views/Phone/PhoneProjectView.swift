@@ -166,9 +166,9 @@ struct PhoneProjectView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
-        // The head in headphones, between Back and Undo: nods along while the song plays.
+        // The character, between Back and Undo: writes while the song is written, nods along while it plays.
         ToolbarItem(placement: .topBarLeading) {
-            CharacterView(art: .vibing, isPlaying: model.isPlaying)
+            SongCharacter(model: model)
                 .frame(width: 54, height: 44)
                 .padding(.leading, SaudadeSpace.s20)
         }
