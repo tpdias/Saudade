@@ -93,9 +93,9 @@ struct SectionSelectable: ViewModifier {
             GeometryReader { geo in
                 let f = frame(selection, in: geo.size.width)
                 VStack(spacing: 0) {
-                    Rectangle().fill(style.glow).frame(height: SaudadeStroke.playhead)
-                    Rectangle().fill(style.glow.opacity(0.14))
-                    Rectangle().fill(style.glow).frame(height: SaudadeStroke.playhead)
+                    Rectangle().fill(style.stageGlow).frame(height: SaudadeStroke.playhead)
+                    Rectangle().fill(style.stageGlow.opacity(0.14))
+                    Rectangle().fill(style.stageGlow).frame(height: SaudadeStroke.playhead)
                 }
                 .frame(width: f.w)
                 .offset(x: f.x)

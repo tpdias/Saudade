@@ -46,8 +46,8 @@ struct StageTransport: View {
                     .accessibilityShowsLargeContentViewer { Label("Loop", systemImage: "repeat") }
             }
 
-            (Text(verbatim: formatTimecode(model.position)).foregroundStyle(Color.stageInk)
-             + Text(verbatim: " / \(formatTimecode(model.duration))").foregroundStyle(Color.stageInk2))
+            (Text(verbatim: formatTimecode(model.position)).foregroundStyle(Color.sgInk)
+             + Text(verbatim: " / \(formatTimecode(model.duration))").foregroundStyle(Color.sgInk2))
                 .saudadeFont(.timecode)
                 .monospacedDigit()
                 .fixedSize()
@@ -61,7 +61,7 @@ struct StageTransport: View {
                 HStack(spacing: SaudadeSpace.s4) {
                     Text(verbatim: "\(formatTimecode(range.lowerBound))–\(formatTimecode(range.upperBound))")
                         .saudadeFont(.readout)
-                        .foregroundStyle(model.isLoopEnabled ? style.glow : Color.stageInk2)
+                        .foregroundStyle(model.isLoopEnabled ? style.stageGlow : Color.sgInk2)
                         .accessibilityLabel("Loop range")
                         .accessibilityValue("\(formatTimecode(range.lowerBound)) to \(formatTimecode(range.upperBound))")
                     Button { model.clearLoop() } label: { Image(systemName: "xmark") }
@@ -75,8 +75,7 @@ struct StageTransport: View {
         }
         .padding(.horizontal, SaudadeSpace.contentInset)
         .frame(height: SaudadeSize.transportHeight())
-        .background(style.transport)
-        .environment(\.colorScheme, .dark)   // part of the stage: dark in every appearance
+        .background(style.transportGround)
     }
 
     private func togglePlay() {
@@ -121,7 +120,7 @@ struct GeneratorStateText: View {
 
     private struct StateTextStyle: ViewModifier {
         func body(content: Content) -> some View {
-            content.saudadeFont(.label).foregroundStyle(Color.stageInk2)
+            content.saudadeFont(.label).foregroundStyle(Color.sgInk2)
                 .accessibilityElement(children: .combine)
         }
     }
@@ -150,10 +149,10 @@ struct StageIconButtonStyle: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: SaudadeRadius.control, style: .continuous)
             configuration.label
                 .font(.system(size: size >= 40 ? 17 : 13, weight: .semibold))
-                .foregroundStyle(isOn ? style.glow : (hovered || configuration.isPressed ? Color.stageInk : .stageInk2))
+                .foregroundStyle(isOn ? style.stageGlow : (hovered || configuration.isPressed ? Color.sgInk : .sgInk2))
                 .frame(width: size, height: size)
-                .background(shape.fill(isOn ? style.glow.opacity(0.16)
-                                       : Color.white.opacity(configuration.isPressed ? 0.12 : (hovered ? 0.06 : 0))))
+                .background(shape.fill(isOn ? style.stageGlow.opacity(0.16)
+                                       : Color.sgInk.opacity(configuration.isPressed ? 0.12 : (hovered ? 0.06 : 0))))
                 .contentShape(shape)
                 .opacity(isEnabled ? 1 : 0.4)
                 .saudadeFocusRing(isFocused, in: shape, onStage: true)

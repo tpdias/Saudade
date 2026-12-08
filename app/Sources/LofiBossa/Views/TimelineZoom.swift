@@ -55,8 +55,8 @@ enum TimelineRuler {
                 var tick = Path()
                 tick.move(to: CGPoint(x: x, y: size.height - style.tickHeight))
                 tick.addLine(to: CGPoint(x: x, y: size.height))
-                ctx.stroke(tick, with: .color(.stageLineStrong))
-                ctx.draw(Text(formatTimecode(t)).font(style.font).foregroundStyle(Color.stageInk2),
+                ctx.stroke(tick, with: .color(.sgLineStrong))
+                ctx.draw(Text(formatTimecode(t)).font(style.font).foregroundStyle(Color.sgInk2),
                          at: CGPoint(x: x + style.labelInset, y: size.height - style.labelRise), anchor: .leading)
             }
             t += step
@@ -79,7 +79,7 @@ extension TimelineRuler {
             var tick = Path()
             tick.move(to: CGPoint(x: x, y: size.height - h))
             tick.addLine(to: CGPoint(x: x, y: size.height))
-            ctx.stroke(tick, with: .color(b.isBar ? Color.stageLineStrong : Color.stageLine),
+            ctx.stroke(tick, with: .color(b.isBar ? Color.sgLineStrong : Color.sgLine),
                        lineWidth: b.isBar ? 1.2 : 0.8)
         }
     }
@@ -95,7 +95,7 @@ extension TimelineRuler {
             var line = Path()
             line.move(to: CGPoint(x: x, y: 0))
             line.addLine(to: CGPoint(x: x, y: size.height))
-            ctx.stroke(line, with: .color(b.isBar ? Color.stageLineStrong : Color.stageLine), lineWidth: 1)
+            ctx.stroke(line, with: .color(b.isBar ? Color.sgLineStrong : Color.sgLine), lineWidth: 1)
         }
     }
 }

@@ -33,13 +33,12 @@ struct SectionBar: View {
         .padding(4)
         .frame(height: height)
         .modifier(GlassTile())
-        .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Section")
     }
 
     private var divider: some View {
-        Rectangle().fill(Color.stageLineStrong).frame(width: 1, height: height * 0.5).padding(.horizontal, 3)
+        Rectangle().fill(Color.sgLineStrong).frame(width: 1, height: height * 0.5).padding(.horizontal, 3)
     }
 
     private func item(_ symbol: String, _ title: LocalizedStringKey, _ action: SectionAction,
@@ -85,11 +84,11 @@ private struct SectionBarButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 12, weight: primary ? .semibold : .medium))
                 .lineLimit(1)
-                .foregroundStyle(primary ? style.onGlow : (isEnabled ? Color.stageInk : .stageInk2.opacity(0.6)))
+                .foregroundStyle(primary ? style.onGlow : (isEnabled ? Color.sgInk : .sgInk2.opacity(0.6)))
                 .padding(.horizontal, 8)
                 .frame(minWidth: height, minHeight: height)
                 .background(shape.fill(primary ? style.glow
-                                       : .white.opacity(configuration.isPressed ? 0.14 : (hovered ? 0.08 : 0))))
+                                       : Color.sgInk.opacity(configuration.isPressed ? 0.14 : (hovered ? 0.08 : 0))))
                 .contentShape(shape)
                 .saudadeFocusRing(isFocused, in: shape, onStage: true)
                 .focusEffectDisabled()

@@ -50,7 +50,7 @@ extension View {
     /// Content that is chrome again (a popover from a track tag): the window's appearance.
     func chromeAppearance() -> some View { modifier(ChromeAppearance()) }
 
-    /// The stage: dark in every appearance. Remembers the window's appearance for `chromeAppearance`.
+    /// The stage: it follows the window's appearance (see StagePalette). Remembers the window's appearance for `chromeAppearance`.
     func stageAppearance() -> some View { modifier(StageAppearance()) }
 }
 
@@ -65,7 +65,6 @@ private struct StageAppearance: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         content
-            .environment(\.colorScheme, .dark)
             .environment(\.chromeColorScheme, chrome ?? scheme)
     }
 }

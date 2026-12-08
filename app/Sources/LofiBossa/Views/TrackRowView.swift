@@ -67,12 +67,12 @@ struct TrackRowView: View {
     var body: some View {
         HStack(spacing: 0) {
             tag
-            Rectangle().fill(Color.stageLine).frame(width: SaudadeStroke.hairline)
+            Rectangle().fill(Color.sgLine).frame(width: SaudadeStroke.hairline)
             lane
         }
         .frame(height: compact ? metrics.laneCompact : nil)
         .frame(minHeight: compact ? nil : metrics.laneMin)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.stageLine).frame(height: SaudadeStroke.hairline) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.sgLine).frame(height: SaudadeStroke.hairline) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(track.id.title) track")
     }
@@ -85,7 +85,7 @@ struct TrackRowView: View {
                 TrackGlyph(id: track.id, size: metrics.isTouch ? 22 : 18, onStage: true)
                 Text(track.id.title)
                     .saudadeFont(.headline)
-                    .foregroundStyle(Color.stageInk)
+                    .foregroundStyle(Color.sgInk)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 keys
@@ -105,7 +105,7 @@ struct TrackRowView: View {
         .frame(maxHeight: .infinity)
         .background(tagBackground)
         .overlay(alignment: .leading) {
-            if isSelected { Rectangle().fill(style.glow).frame(width: SaudadeStroke.playhead) }
+            if isSelected { Rectangle().fill(style.stageGlow).frame(width: SaudadeStroke.playhead) }
         }
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -126,9 +126,9 @@ struct TrackRowView: View {
 
     private var tagBackground: some View {
         ZStack {
-            style.stage
+            style.ground
             if isSelected { style.wash }
-            if hovered { Color.white.opacity(0.06) }
+            if hovered { Color.sgInk.opacity(0.06) }
         }
     }
 
@@ -160,7 +160,7 @@ struct TrackRowView: View {
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
             }
             .saudadeFont(.label)
-            .foregroundStyle(Color.stageInk2)
+            .foregroundStyle(Color.sgInk2)
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -206,19 +206,19 @@ struct TrackRowView: View {
                 .frame(height: 16)
         } else {
             HStack(spacing: 6) {
-                Image(systemName: "speaker.wave.2.fill").font(.system(size: 10)).foregroundStyle(Color.stageInk2)
+                Image(systemName: "speaker.wave.2.fill").font(.system(size: 10)).foregroundStyle(Color.sgInk2)
                     .accessibilityHidden(true)
                 if showsTools || metrics.isTouch {
                     Slider(value: $track.volume, in: 0...1)
                         .controlSize(.mini)
-                        .tint(track.id.stageColor)
+                        .tint(track.id.sgNoteColor)
                         .accessibilityLabel("\(track.id.title) volume")
                         .accessibilityValue("\(Int(track.volume * 100)) percent")
                 } else {
                     Spacer(minLength: 0)
                 }
                 Text(verbatim: "\(Int((track.volume * 100).rounded()))")
-                    .saudadeFont(.readout).foregroundStyle(Color.stageInk2)
+                    .saudadeFont(.readout).foregroundStyle(Color.sgInk2)
                     .frame(width: 28, alignment: .trailing)
                     .accessibilityHidden(true)
             }
@@ -268,9 +268,9 @@ struct TrackRowView: View {
 
     private var lane: some View {
         ZStack {
-            style.stage
+            style.ground
             NoteLaneView(notes: track.notes, duration: duration, window: window,
-                         color: track.id.stageColor, onSeek: onSeek, grid: grid,
+                         color: track.id.sgNoteColor, onSeek: onSeek, grid: grid,
                          glows: !track.isMuted && !isDimmedBySolo, isDrums: track.id == .drums,
                          noteThickness: SaudadeSize.noteThickness(), dimsAhead: true)
                 .opacity(laneOpacity)
@@ -320,7 +320,7 @@ struct TrackRowView: View {
             let x = window.x(for: range.lowerBound, width: geo.size.width, duration: duration)
             let w = max(window.width(of: range.upperBound - range.lowerBound, width: geo.size.width, duration: duration), 2)
             ZStack {
-                style.stage.opacity(0.75)
+                style.ground.opacity(0.75)
                 WriteHead(startedAt: writeStartedAt, expected: 5)
             }
             .frame(width: w)
@@ -361,10 +361,10 @@ struct StageKeyToggleStyle: ToggleStyle {
             } label: {
                 symbol
                     .font(.system(size: size.height >= 30 ? 13 : 10, weight: .bold))
-                    .foregroundStyle(on ? onInk : Color.stageInk2)
+                    .foregroundStyle(on ? onInk : Color.sgInk2)
                     .frame(width: size.width, height: size.height)
                     .background(shape.fill(on ? fill : .clear))
-                    .overlay(shape.strokeBorder(on ? .clear : Color.stageLineStrong, lineWidth: SaudadeStroke.control))
+                    .overlay(shape.strokeBorder(on ? .clear : Color.sgLineStrong, lineWidth: SaudadeStroke.control))
                     .contentShape(shape.inset(by: size.height < 30 ? 0 : -4))
             }
             .buttonStyle(.plain)
@@ -385,16 +385,16 @@ struct StageKeyToggleStyle: ToggleStyle {
 
         private var fill: Color {
             switch kind {
-            case .mute: .stageInk2
+            case .mute: .sgInk2
             case .solo: style.glow
-            case .lock: .stageInk
+            case .lock: .sgInk
             }
         }
 
         private var onInk: Color {
             switch kind {
             case .solo: style.onGlow
-            case .mute, .lock: style.stage
+            case .mute, .lock: style.ground
             }
         }
     }
@@ -413,7 +413,7 @@ struct TrackGlyph: View {
     var body: some View {
         HStack(spacing: max(size * 0.14, 2)) {
             TrackShapeCue(track: id, onStage: onStage, size: max(size * 0.46, 8))
-            Glyph(id.glyph, line: onStage ? id.stageColor : id.inkColor)
+            Glyph(id.glyph, line: onStage ? id.sgNoteColor : id.inkColor)
                 .font(.system(size: id.glyph.isSystem ? size * 0.55 : size * 0.78))
         }
         .frame(height: size)
@@ -444,7 +444,7 @@ struct EmptyLane: View {
     @Environment(\.saudadeStyle) private var style
     var body: some View {
         HStack(spacing: 8) {
-            Text("No notes").saudadeFont(.label).foregroundStyle(Color.stageInk2)
+            Text("No notes").saudadeFont(.label).foregroundStyle(Color.sgInk2)
             Button("Write \(trackName)", action: action)
                 .buttonStyle(.plain)
                 .saudadeFont(.label)
