@@ -109,6 +109,7 @@ struct LibraryGridView: View {
                 grid
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { LibraryFooter() }
         .background {
             Color.canvas
             // Behind the songs, in the empty space below them (first launch draws its own).
@@ -165,8 +166,12 @@ struct LibraryGridView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+            if !isTrash {
+                LibraryBrandHeader()
+                    .padding(.bottom, SaudadeSpace.s8)
+            }
             Text(title)
-                .saudadeFont(.displayL)
+                .saudadeFont(isTrash ? .displayL : .headline)
                 .foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)
                 .help(isTrash ? "Deleted songs stay here for 30 days." : "Saved automatically on this device.")
@@ -329,6 +334,8 @@ struct FirstLaunchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SaudadeSpace.s28) {
+                LibraryBrandHeader()
+                    .padding(.horizontal, SaudadeSpace.contentInset)
                 EmptyStateView(
                     title: "No songs yet",
                     message: "Pick a mood and Saudade writes piano, guitar, bass and drums for you. Or just listen to the Radio.",

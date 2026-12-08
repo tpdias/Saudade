@@ -348,7 +348,7 @@ struct PhonePianoRollView: View {
             }
         }
         .overlay {
-            NoteGlowLayer(notes: notes, color: track.stageColor, isDrums: track == .drums) { n, size in
+            NoteGlowLayer(notes: notes, color: track.stageColor, isDrums: track == .drums, sparks: false) { n, size in
                 let r = noteRect(n).insetBy(dx: 0, dy: 1)
                 return r.maxX >= 0 && r.minX <= size.width && r.maxY >= 0 && r.minY <= size.height ? r : nil
             }

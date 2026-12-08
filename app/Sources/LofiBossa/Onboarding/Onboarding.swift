@@ -82,6 +82,17 @@ final class Onboarding {
         }
     }
 
+    /// Credits & Settings ▸ Replay the Tutorial: the same tour on whatever library there is.
+    func replay(_ session: AppSession) {
+        guard step == nil else { return }
+        self.session = session
+        firstSong = nil
+        name = Self.mood.name
+        session.selection = .allProjects
+        step = .welcome
+        startWritingTheSong()
+    }
+
     /// Writes the tutorial's song as soon as the model is ready, in a project that isn't saved
     /// yet.
     private func startWritingTheSong() {
