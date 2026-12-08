@@ -78,11 +78,19 @@ struct CharacterView: View {
             .aspectRatio(frames.aspectRatio, contentMode: .fit)
             .background {
                 if let glow {
+                    // Wider than the character, an eased falloff that reaches nothing before its own edge, so
+                    // no square shows.
                     GeometryReader { geo in
-                        RadialGradient(colors: [glow.opacity(0.6), glow.opacity(0.22), glow.opacity(0)],
-                                       center: .center, startRadius: 0,
-                                       endRadius: max(geo.size.width, geo.size.height) * 0.75)
-                            .scaleEffect(1.35)
+                        RadialGradient(
+                            stops: [.init(color: glow.opacity(0.55), location: 0),
+                                    .init(color: glow.opacity(0.38), location: 0.25),
+                                    .init(color: glow.opacity(0.18), location: 0.5),
+                                    .init(color: glow.opacity(0.06), location: 0.75),
+                                    .init(color: glow.opacity(0), location: 1)],
+                            center: .center, startRadius: 0,
+                            endRadius: min(geo.size.width, geo.size.height) * 0.75)
+                        .frame(width: geo.size.width * 1.5, height: geo.size.height * 1.5)
+                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
                     }
                     .allowsHitTesting(false)
                 }
