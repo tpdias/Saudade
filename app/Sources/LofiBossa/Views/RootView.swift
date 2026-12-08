@@ -20,6 +20,8 @@ struct RootView: View {
             SidebarView(selection: $session.selection)
         } detail: {
             detail
+                .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }
+                .animation(.easeInOut(duration: 0.2), value: session.backgroundModel != nil)
         }
         .onReceive(NotificationCenter.default.publisher(for: .lfbToggleInspector)) { _ in showInspector.toggle() }
         .onReceive(NotificationCenter.default.publisher(for: .lfbShowShortcuts)) { _ in showShortcuts = true }

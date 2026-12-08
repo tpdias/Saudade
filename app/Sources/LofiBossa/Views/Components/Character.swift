@@ -60,6 +60,8 @@ fileprivate struct Frames {
 struct CharacterView: View {
     let art: CharacterArt
     var isPlaying = true
+    /// A soft light behind the character, so it sits in the scene instead of on it.
+    var glow: Color?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -74,6 +76,17 @@ struct CharacterView: View {
                     .aspectRatio(frames.aspectRatio, contentMode: .fit)
             }
             .aspectRatio(frames.aspectRatio, contentMode: .fit)
+            .background {
+                if let glow {
+                    GeometryReader { geo in
+                        RadialGradient(colors: [glow.opacity(0.6), glow.opacity(0.22), glow.opacity(0)],
+                                       center: .center, startRadius: 0,
+                                       endRadius: max(geo.size.width, geo.size.height) * 0.75)
+                            .scaleEffect(1.35)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -84,10 +97,11 @@ struct CharacterView: View {
 /// nods along in headphones while it plays, and sits still otherwise.
 struct SongCharacter: View {
     let model: ProjectViewModel
+    @Environment(\.lfbTheme) private var theme
 
     var body: some View {
         let thinking = model.isGeneratorBusy
-        CharacterView(art: thinking ? .thinking : .vibing, isPlaying: thinking || model.isPlaying)
+        CharacterView(art: thinking ? .thinking : .vibing, isPlaying: thinking || model.isPlaying, glow: theme.glow)
             .id(thinking)
             .transition(.opacity)
             .animation(.easeInOut(duration: 0.25), value: thinking)
@@ -100,9 +114,9 @@ struct LibraryCharacters: View {
     var compact = false
 
     var body: some View {
-        CharacterView(art: .dj)
+        CharacterView(art: .dj, glow: Color(red: 1, green: 0.78, blue: 0.42))
             .frame(width: compact ? 180 : 280)
-            .padding(.bottom, compact ? 0 : SaudadeSpace.s16)
+            .padding(.bottom, compact ? 36 : 40)   // clear of the footer strip
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

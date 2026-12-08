@@ -57,6 +57,9 @@ struct NoteGlowLayer: View {
     let notes: [Note]
     let color: Color
     var isDrums = false
+    /// Off in the piano roll: sparks over a zoomed, scrolling, editable roll made it stutter, so
+    /// there the notes only glow.
+    var sparks = true
     /// Frame of a note in this layer's coordinates, or nil when it is out of view.
     let rect: (Note, CGSize) -> CGRect?
 
@@ -89,7 +92,7 @@ struct NoteGlowLayer: View {
     private func render(_ ctx: inout GraphicsContext, size: CGSize, date: Date, t: Double, playing: Bool) {
         var rng = SystemRandomNumberGenerator()
         let full = mode == .full
-        if full {
+        if full && sparks {
             field.advance(to: date)
             if playing, let last = field.lastPosition, t > last, t - last < 0.4 {
                 for n in notes where n.start > last && n.start <= t {
@@ -109,7 +112,7 @@ struct NoteGlowLayer: View {
                 drawGlow(&ctx, rect: r, velocity: n.velocity, age: age, release: max(t - end, 0), full: full)
             }
         }
-        if full { field.draw(in: &ctx, blend: additive) }
+        if full && sparks { field.draw(in: &ctx, blend: additive) }
     }
 
     /// Glows add like light on a dark surface; on a light one adding does nothing, so they

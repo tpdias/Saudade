@@ -89,6 +89,7 @@ struct PhoneLibraryView: View {
             .padding(.bottom, SaudadeSpace.s28)
         }
         .background { Color.canvas; if !showTrash { LibraryCharacters(compact: true) } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { LibraryFooter() }
     }
 
     @ViewBuilder private var emptyState: some View {

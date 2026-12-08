@@ -38,6 +38,7 @@ final class AppSession {
     /// Starts (or resumes) the Radio. The open project stops first: one thing plays at a time.
     func playRadio() {
         activeModel?.pause()
+        stopBackground()
         let station = radio
         if station.state == .paused { station.resume() } else { station.start() }
     }
@@ -116,20 +117,62 @@ final class AppSession {
         selection = .project(model.project.id)
     }
 
+    /// A song that was playing when the user went somewhere else (another song, the library, the
+    /// Radio's page): it keeps playing and the mini player controls it. Starting anything else
+    /// stops it.
+    private(set) var backgroundModel: ProjectViewModel?
+
+    /// Stops and drops the song playing in the background (the mini player's close button, or
+    /// something else starting to play).
+    func stopBackground() {
+        guard let model = backgroundModel else { return }
+        backgroundModel = nil
+        model.pause()
+        if !model.isGeneratorBusy { model.teardown() }   // a take still being written finishes and saves
+    }
+
+    /// A model leaving the screen: one that is playing carries on in the background, the rest
+    /// are torn down.
+    private func park(_ model: ProjectViewModel?) {
+        guard let model else { return }
+        if model.isPlaying {
+            if backgroundModel !== model { stopBackground() }
+            backgroundModel = model
+        } else if !model.isGeneratorBusy {
+            model.teardown()
+        }
+    }
+
+    private func makeModel(for project: Project) -> ProjectViewModel {
+        let model = ProjectViewModel(project: project, store: store, generator: generator)
+        model.onWillPlay = { [weak self, weak model] in
+            self?.radioIfCreated?.pause()
+            if let self, self.backgroundModel !== model { self.stopBackground() }
+        }
+        return model
+    }
+
     /// Keeps `activeModel` matching `selection`: creates the view model when a project opens and
-    /// tears the old one down when it closes.
+    /// parks or tears the old one down when it closes.
     func syncActiveModel() {
-        if selection == .radio { activeModel?.pause() }   // the Radio is about to take over
+        if selection == .radio {   // the Radio is about to take over
+            activeModel?.pause()
+            stopBackground()
+        }
         guard case .project(let id) = selection,
               let project = store.projects.first(where: { $0.id == id }) else {
-            activeModel = nil   // as before on the Mac: no teardown when going back to the library
+            park(activeModel)
+            activeModel = nil
             return
         }
         if activeModel?.project.id != id {
-            activeModel?.teardown()
-            let model = ProjectViewModel(project: project, store: store, generator: generator)
-            model.onWillPlay = { [weak self] in self?.radioIfCreated?.pause() }
-            activeModel = model
+            park(activeModel)
+            if let model = backgroundModel, model.project.id == id {
+                backgroundModel = nil   // back to the song that was playing: it carries on, now in front
+                activeModel = model
+            } else {
+                activeModel = makeModel(for: project)
+            }
         }
     }
 }
