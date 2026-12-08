@@ -54,13 +54,13 @@ struct EmptyStateView: View {
             VStack(spacing: SaudadeSpace.s8) {
                 title
                     .saudadeFont(.displayM)
-                    .foregroundStyle(onStage ? Color.stageInk : Color.ink)
+                    .foregroundStyle(onStage ? Color.sgInk : Color.ink)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 if let message {
                     message
                         .saudadeFont(.body)
-                        .foregroundStyle(onStage ? Color.stageInk2 : Color.ink2)
+                        .foregroundStyle(onStage ? Color.sgInk2 : Color.ink2)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 320)
@@ -82,7 +82,7 @@ struct EmptyStateView: View {
         if let illustration {
             illustration.resizable().scaledToFit().accessibilityHidden(true)
         } else if let glyph {
-            Glyph(glyph, line: onStage ? .stageInk2 : .ink3, accent: onStage ? style.glow : style.accent)
+            Glyph(glyph, line: onStage ? .sgInk2 : .ink3, accent: onStage ? style.glow : style.accent)
                 .font(.system(size: Self.illustrationSize * 0.45, weight: .light))
         } else {
             RecordDisc(style: style)

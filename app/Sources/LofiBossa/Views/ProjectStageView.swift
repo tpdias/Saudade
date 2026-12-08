@@ -224,19 +224,19 @@ private struct EmptyStage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            style.stage.frame(height: metrics.ruler)
+            style.ground.frame(height: metrics.ruler)
             ForEach(TrackID.core) { id in
                 HStack(spacing: 0) {
                     HStack(spacing: 6) {
                         TrackGlyph(id: id, size: metrics.isTouch ? 22 : 18, onStage: true)
-                        Text(id.title).saudadeFont(.headline).foregroundStyle(Color.stageInk)
+                        Text(id.title).saudadeFont(.headline).foregroundStyle(Color.sgInk)
                         Spacer()
                     }
                     .padding(.horizontal, SaudadeSpace.s12)
                     .frame(width: metrics.tagWidth, alignment: .leading)
-                    Rectangle().fill(Color.stageLine).frame(width: 1)
+                    Rectangle().fill(Color.sgLine).frame(width: 1)
                     ZStack {
-                        style.stage
+                        style.ground
                         if model.isGenerating || model.status == .starting {
                             WriteHead(startedAt: model.writeStartedAt)
                         }
@@ -244,16 +244,16 @@ private struct EmptyStage: View {
                     .clipped()
                 }
                 .frame(minHeight: metrics.laneMin)
-                .overlay(alignment: .bottom) { Rectangle().fill(Color.stageLine).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.sgLine).frame(height: 1) }
             }
         }
-        .background(style.stage)
+        .background(style.ground)
         .overlay {
             if !model.isGenerating {
                 VStack(spacing: SaudadeSpace.s12) {
-                    Text("Nothing written yet").saudadeFont(.displayM).foregroundStyle(Color.stageInk)
+                    Text("Nothing written yet").saudadeFont(.displayM).foregroundStyle(Color.sgInk)
                     Text("Generate writes piano, guitar, bass and drums.")
-                        .saudadeFont(.body).foregroundStyle(Color.stageInk2)
+                        .saudadeFont(.body).foregroundStyle(Color.sgInk2)
                 }
                 .multilineTextAlignment(.center)
                 .padding(SaudadeSpace.s24)
@@ -308,7 +308,7 @@ private struct StageView: View {
                        ? rulerHeight + CGFloat(snapshot.tracks.count) * metrics.laneCompact : nil,
                        alignment: .top)
         }
-        .background(style.stage)
+        .background(style.ground)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { stageWidth = $0 }
         // Section shortcuts. Handled here, not as Edit-menu key equivalents, because Cut/Copy/Paste
         // there belong to the text fields and must keep working in them.
@@ -335,7 +335,7 @@ private struct StageView: View {
                 Button { showAddTracks = true } label: {
                     Label("Add Tracks", systemImage: "plus")
                         .saudadeFont(.label)
-                        .foregroundStyle(Color.stageInk2)
+                        .foregroundStyle(Color.sgInk2)
                         .padding(.horizontal, SaudadeSpace.s12)
                         .frame(maxWidth: .infinity, minHeight: metrics.isTouch ? 44 : 32, alignment: .leading)
                         .contentShape(Rectangle())
@@ -459,8 +459,8 @@ private struct StageView: View {
             }
         }
         .frame(height: rulerHeight)
-        .background(style.stage)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.stageLineStrong).frame(height: 1) }
+        .background(style.ground)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.sgLineStrong).frame(height: 1) }
         .accessibilityElement()
         .accessibilityLabel("Timeline")
         .accessibilityValue("\(formatTimecode(model.position)) of \(formatTimecode(duration))")
@@ -497,19 +497,19 @@ private struct StageView: View {
                 if let range = model.loopRange {
                     let w = max(window.width(of: range.upperBound - range.lowerBound, width: laneW, duration: duration), 6)
                     let x = window.x(for: range.lowerBound, width: laneW, duration: duration)
-                    Capsule().fill(style.glow.opacity(model.isLoopEnabled ? 1 : 0.45))
+                    Capsule().fill(style.stageGlow.opacity(model.isLoopEnabled ? 1 : 0.45))
                         .frame(width: w, height: 6)
                         .offset(x: x, y: rulerHeight - 8)
                     if model.isLoopEnabled {
-                        style.glow.opacity(0.08)
+                        style.stageGlow.opacity(0.08)
                             .frame(width: w)
                             .padding(.top, rulerHeight)
                             .offset(x: x)
                     }
                 }
                 let px = window.x(for: min(model.position, duration), width: laneW, duration: duration)
-                Rectangle().fill(style.glow.opacity(0.35)).frame(width: 10).blur(radius: 4).offset(x: px - 5)
-                Rectangle().fill(Color.playhead).frame(width: SaudadeStroke.playhead).offset(x: px - 1)
+                Rectangle().fill(style.stageGlow.opacity(0.35)).frame(width: 10).blur(radius: 4).offset(x: px - 5)
+                Rectangle().fill(Color.sgPlayhead).frame(width: SaudadeStroke.playhead).offset(x: px - 1)
             }
             .frame(width: laneW + 1, alignment: .topLeading)
             .clipped()

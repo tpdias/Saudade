@@ -125,7 +125,7 @@ struct NoteLaneView: View {
             if let playhead, n.start > playhead { opacity *= 0.62 }
             let bar = Path(roundedRect: box, cornerRadius: radius)
             ctx.fill(bar, with: .color(color.opacity(opacity)))
-            if contrast == .increased { ctx.stroke(bar, with: .color(Color.stageInk.opacity(0.3)), lineWidth: 1) }
+            if contrast == .increased { ctx.stroke(bar, with: .color(Color.sgInk.opacity(0.3)), lineWidth: 1) }
         }
     }
 }

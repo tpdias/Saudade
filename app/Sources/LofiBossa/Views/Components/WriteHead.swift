@@ -27,9 +27,9 @@ struct WriteHead: View {
                     ? 0.45 + 0.55 * (sin(tl.date.timeIntervalSinceReferenceDate * 2 * .pi / SaudadeMotion.writePulse) + 1) / 2
                     : 1
                 ZStack(alignment: .leading) {
-                    Rectangle().fill(style.glow.opacity(0.35 * pulse)).frame(width: 12).blur(radius: 6)
+                    Rectangle().fill(style.stageGlow.opacity(0.35 * pulse)).frame(width: 12).blur(radius: 6)
                         .offset(x: x - 6)
-                    Rectangle().fill(style.glow.opacity(pulse)).frame(width: SaudadeStroke.playhead)
+                    Rectangle().fill(style.stageGlow.opacity(pulse)).frame(width: SaudadeStroke.playhead)
                         .offset(x: x - 1)
                 }
             }
@@ -56,14 +56,14 @@ struct TagWriteProgress: View {
 
     var body: some View {
         if isKept {
-            Text("Kept").saudadeFont(.readout).foregroundStyle(Color.stageInk2)
+            Text("Kept").saudadeFont(.readout).foregroundStyle(Color.sgInk2)
         } else {
             TimelineView(.periodic(from: .now, by: reduceMotion ? 2 : 0.25)) { tl in
                 let p = startedAt.map { WriteHead.estimate(elapsed: tl.date.timeIntervalSince($0), expected: expected) } ?? 0
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.stageLine)
-                        Capsule().fill(track.stageColor).frame(width: max(geo.size.width * CGFloat(p), 6))
+                        Capsule().fill(Color.sgLine)
+                        Capsule().fill(track.sgNoteColor).frame(width: max(geo.size.width * CGFloat(p), 6))
                     }
                 }
                 .frame(height: 6)
