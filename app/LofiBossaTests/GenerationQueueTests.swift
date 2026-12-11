@@ -80,4 +80,29 @@ final class GenerationQueueTests: XCTestCase {
         XCTAssertEqual(second.project.versions.count, 2)
         XCTAssertFalse(second.isQueued)
     }
+
+    func testRewritesLineUpWhileOneIsWritten() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-rw-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProjectStore(root: folder)
+        let fake = FakeGeneratorClient()
+        fake.delay = .milliseconds(150)
+        let session = AppSession(store: store, generator: fake)
+        let song = store.create(name: "S")
+        session.open(song); session.syncActiveModel()
+        let model = try XCTUnwrap(session.activeModel)
+        model.generate()
+        for _ in 0..<100 where !model.project.hasGenerated { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(model.project.hasGenerated)
+        let before = model.project.versions.count
+        model.rewrite(.bass)
+        XCTAssertEqual(model.rewritingTrack, .bass)
+        model.rewrite(.guitar)       // not blocked: waits for the bass
+        model.rewrite(.guitar)       // asking twice does not line it up twice
+        XCTAssertEqual(model.rewriteSlot(of: .guitar), 1)
+        XCTAssertEqual(model.queuedRewrites.count, 1)
+        for _ in 0..<100 where model.project.versions.count < before + 2 { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(model.project.versions.count, before + 2)
+        XCTAssertNil(model.rewriteSlot(of: .guitar))
+    }
 }

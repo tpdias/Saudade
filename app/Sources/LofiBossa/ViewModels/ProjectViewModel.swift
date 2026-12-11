@@ -197,9 +197,12 @@ final class ProjectViewModel {
                                   changed: Set(snapshot.trackIDs).subtracting(locked), snapshot: snapshot)
                 }
                 phase = .idle
+                startNextRewrite()   // rewrites asked for while this take was written work on the new one
             } catch is CancellationError {
+                queuedRewrites = []
                 phase = .idle
             } catch {
+                queuedRewrites = []
                 phase = .failed(message: L("That take didn't finish."),
                                 detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
                                 trackScope: nil)
@@ -256,8 +259,38 @@ final class ProjectViewModel {
         rewrite(sel.track, range: sel.range)
     }
 
+    /// A rewrite asked for while the song is busy writing: it waits and runs when the rest is done.
+    struct PendingRewrite: Equatable {
+        var track: TrackID
+        var range: ClosedRange<Double>?
+    }
+
+    /// Rewrites waiting for their turn, in order (also the tracks `addTracks` writes after the first).
+    private(set) var queuedRewrites: [PendingRewrite] = []
+
+    /// A rewrite can line up behind a take or another rewrite that is being written.
+    var canQueueRewrite: Bool { project.currentSnapshot != nil && (rewritingTrack != nil || isGenerating) }
+
+    /// 1 = next up; nil = this track has no rewrite waiting.
+    func rewriteSlot(of track: TrackID) -> Int? { queuedRewrites.firstIndex { $0.track == track }.map { $0 + 1 } }
+
+    func dequeueRewrite(_ track: TrackID) { queuedRewrites.removeAll { $0.track == track } }
+
+    private func startNextRewrite() {
+        guard !queuedRewrites.isEmpty else { return }
+        let next = queuedRewrites.removeFirst()
+        rewrite(next.track, range: next.range)
+    }
+
     func rewrite(_ track: TrackID, range: ClosedRange<Double>? = nil) {
-        guard !isGeneratorBusy, let snapshot = project.currentSnapshot else { return }
+        if isGeneratorBusy {
+            let pending = PendingRewrite(track: track, range: range)
+            if canQueueRewrite, rewritingTrack != track || rewritingRange != range, !queuedRewrites.contains(pending) {
+                queuedRewrites.append(pending)
+            }
+            return
+        }
+        guard let snapshot = project.currentSnapshot else { return }
         rewritingRange = range
         phase = .rewriting(track, startedAt: .now)
         let attempt = (rewriteAttempts[track] ?? 0) + 1
@@ -283,7 +316,7 @@ final class ProjectViewModel {
                 }
                 rewritingRange = nil
                 phase = .idle
-                if !queuedRewrites.isEmpty { rewrite(queuedRewrites.removeFirst()) }
+                startNextRewrite()
             } catch is CancellationError {
                 rewritingRange = nil
                 queuedRewrites = []
@@ -509,12 +542,9 @@ final class ProjectViewModel {
         snapshot.tracks.sort { TrackID.allCases.firstIndex(of: $0.id)! < TrackID.allCases.firstIndex(of: $1.id)! }
         appendVersion(kind: new.count == 1 ? .addTrack(first) : .addTracks(new), changed: Set(new), snapshot: snapshot)
         selectedTrack = first
-        queuedRewrites = Array(new.dropFirst())
+        queuedRewrites = new.dropFirst().map { PendingRewrite(track: $0, range: nil) }
         rewrite(first)
     }
-
-    /// Tracks still to be written after the one being rewritten (from `addTracks`).
-    private(set) var queuedRewrites: [TrackID] = []
 
     /// Removes an optional track. The four core tracks always stay.
     func removeTrack(_ id: TrackID) {
