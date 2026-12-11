@@ -34,7 +34,7 @@ struct DuoRootView: View {
                 }
             case .radio:
                 DuoRadioView(station: session.radio, axis: mode == .tabletop ? .horizontal : .vertical)
-            case .allProjects, .recentlyDeleted:
+            case .allProjects, .recentlyDeleted, .folder:
                 DuoLibraryView(axis: mode == .tabletop ? .horizontal : .vertical)
             }
         }

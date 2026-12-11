@@ -471,6 +471,8 @@ struct Project: Identifiable, Codable, Hashable {
     var versions: [Version] = []
     var currentVersionID: Version.ID? = nil
     var deletedAt: Date? = nil              // in Recently Deleted until purged
+    /// The folder it is in; nil = at the top of the library. Optional so older projects decode.
+    var folderID: Folder.ID? = nil
     /// How busy the model's notes may be: 0 sparse, 0.5 default, 1 untouched. The server thins
     /// the model's output to this (fewer stacked chords, rests in endless runs) on every
     /// generate and rewrite; the user's own edits are never limited. Optional so projects saved

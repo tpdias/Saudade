@@ -17,6 +17,8 @@ final class ProjectStore {
     static let trashRetentionDays = 30
 
     private(set) var projects: [Project] = []
+    /// Folders, in the order they were made. Kept in `folders.json` next to the project folders.
+    private(set) var folders: [Folder] = []
     private(set) var saveState: SaveState = .saved
     private var pending: [Project.ID: Task<Void, Never>] = [:]
     private var unsaved: [Project.ID: Project] = [:]   // latest value behind each pending debounce
@@ -67,7 +69,88 @@ final class ProjectStore {
             (try? Data(contentsOf: dir.appendingPathComponent("project.json")))
                 .flatMap { try? decoder.decode(Project.self, from: $0) }
         }.sorted { $0.modifiedAt > $1.modifiedAt }
+        folders = ((try? Data(contentsOf: root.appendingPathComponent("folders.json")))
+            .flatMap { try? decoder.decode([Folder].self, from: $0) } ?? [])
         purgeExpiredTrash()
+    }
+
+    // MARK: Folders
+
+    func folder(_ id: Folder.ID?) -> Folder? { id.flatMap { id in folders.first { $0.id == id } } }
+
+    /// Folders directly inside `parent` (nil: the top of the library), by name.
+    func folders(in parent: Folder.ID?) -> [Folder] {
+        folders.filter { $0.parentID == parent }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Live songs directly in `folder` (nil: not in any folder), newest-edited first. A song whose
+    /// folder no longer exists counts as being at the top.
+    func songs(in folder: Folder.ID?) -> [Project] {
+        active.filter { (self.folder($0.folderID)?.id) == folder }.sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    /// The folders above `id`, outermost first, ending with `id` itself.
+    func path(to id: Folder.ID) -> [Folder] {
+        var result: [Folder] = []
+        var current = folder(id)
+        while let f = current, !result.contains(where: { $0.id == f.id }) {
+            result.insert(f, at: 0)
+            current = folder(f.parentID)
+        }
+        return result
+    }
+
+    @discardableResult
+    func createFolder(name: String, in parent: Folder.ID? = nil) -> Folder {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let f = Folder(name: trimmed.isEmpty ? String(localized: "New Folder") : trimmed, parentID: parent)
+        folders.append(f)
+        saveFolders()
+        return f
+    }
+
+    func renameFolder(_ id: Folder.ID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let i = folders.firstIndex(where: { $0.id == id }) else { return }
+        folders[i].name = trimmed
+        saveFolders()
+    }
+
+    /// Deletes the folder; what was in it (songs and folders) moves up to its parent.
+    func deleteFolder(_ id: Folder.ID) {
+        guard let f = folder(id) else { return }
+        for i in folders.indices where folders[i].parentID == id { folders[i].parentID = f.parentID }
+        for p in projects where p.folderID == id { setFolder(f.parentID, for: p) }
+        folders.removeAll { $0.id == id }
+        saveFolders()
+    }
+
+    /// Puts a song in a folder (nil: back at the top). Moving is not an edit of the song, so its
+    /// "last edited" date stays.
+    func move(_ project: Project.ID, to folder: Folder.ID?) {
+        guard let p = projects.first(where: { $0.id == project }), p.folderID != folder else { return }
+        setFolder(folder, for: p)
+    }
+
+    /// Puts a folder inside another (nil: the top). Not into itself or one of its own folders.
+    func moveFolder(_ id: Folder.ID, to parent: Folder.ID?) {
+        guard let i = folders.firstIndex(where: { $0.id == id }), folders[i].parentID != parent else { return }
+        if let parent, path(to: parent).contains(where: { $0.id == id }) { return }
+        folders[i].parentID = parent
+        saveFolders()
+    }
+
+    private func setFolder(_ folder: Folder.ID?, for p: Project) {
+        guard let i = projects.firstIndex(where: { $0.id == p.id }) else { return }
+        projects[i].folderID = folder
+        touch(projects[i])
+    }
+
+    private func saveFolders() {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        try? encoder.encode(folders).write(to: root.appendingPathComponent("folders.json"), options: .atomic)
     }
 
     @discardableResult
