@@ -205,7 +205,7 @@ struct RadioHeroBand: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// "Rainy study · 3", never broken at the dot.
+    /// The song's name (or the mood's), never broken at a " · ".
     private var title: String {
         (station.shownTitle ?? station.settings.mood.name).replacingOccurrences(of: " · ", with: "\u{00A0}·\u{00A0}")
     }

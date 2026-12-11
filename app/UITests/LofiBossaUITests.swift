@@ -146,11 +146,13 @@ final class LofiBossaUITests: XCTestCase {
         let skip = app.buttons["radio-skip"]
         XCTAssertTrue(skip.isEnabled)
         skip.click()
-        let second = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "· 2")).firstMatch
-        XCTAssertTrue(second.waitForExistence(timeout: 20), "Next Song didn't start song 2")
+        // Songs have names now, not numbers: the skipped song moves to Recently Played.
+        XCTAssertTrue(app.buttons["radio-history-save-1"].waitForExistence(timeout: 20), "Next Song didn't start song 2")
 
-        app.buttons["radio-save"].click()
+        let save = app.buttons["radio-save"]
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: save)
+        XCTAssertEqual(XCTWaiter().wait(for: [playing], timeout: 20), .completed, "song 2 never started")
+        save.click()
         let open = app.buttons["radio-open-saved"]
         XCTAssertTrue(open.waitForExistence(timeout: 5), "no confirmation after Save Song")
         open.click()

@@ -77,6 +77,15 @@ final class RadioStation {
     @ObservationIgnored private let tasteDefaults: UserDefaults?
     /// True while `currentSong` is showing because a filler of it plays, not the song itself.
     @ObservationIgnored private var currentIsFiller = false
+    /// Names songs (the on-device model in the app); nil: only the offline names.
+    @ObservationIgnored private let namer: (any RadioSongNaming)?
+    /// The next song's name, asked of `namer` while this one plays, with the mood it is for.
+    @ObservationIgnored private var nextTitle: (mood: String, title: String)?
+    @ObservationIgnored private var naming: Task<Void, Never>?
+    /// The last titles given, so names don't repeat soon.
+    @ObservationIgnored private var recentTitles: [String] = []
+    /// Names draw from their own generator, so naming never changes the music a seed writes.
+    @ObservationIgnored private var nameRNG: SeededGenerator
 
     let generator: any GeneratorClient
     @ObservationIgnored private let output: any RadioOutput
@@ -120,7 +129,8 @@ final class RadioStation {
     init(generator: any GeneratorClient, settings: RadioSettings = RadioSettings(),
          output: (any RadioOutput)? = nil, renderer: (any RadioRendering)? = nil,
          conditions: @escaping () -> RadioConditions = { .current }, timing: Timing = Timing(), seed: UInt64? = nil,
-         tasteDefaults: UserDefaults? = nil) {
+         tasteDefaults: UserDefaults? = nil, namer: (any RadioSongNaming)? = nil) {
+        self.namer = namer
         self.generator = generator
         self.tasteDefaults = tasteDefaults
         tastes = tasteDefaults.map(RadioTaste.saved(in:)) ?? [:]
@@ -130,7 +140,9 @@ final class RadioStation {
         self.output = output ?? RadioPlayer()
         self.conditions = conditions
         self.timing = timing
-        rng = SeededGenerator(seed: seed ?? UInt64.random(in: 0...UInt64.max))
+        let seed = seed ?? UInt64.random(in: 0...UInt64.max)
+        rng = SeededGenerator(seed: seed)
+        nameRNG = SeededGenerator(seed: seed &+ 0x5A0D)
         mixer = RadioMixer(sampleRate: renderer.sampleRate, crossfade: timing.crossfade)
         pacing = settings.budget.effective(under: conditions())
     }
@@ -324,6 +336,34 @@ final class RadioStation {
 
     private func saveTastes() {
         if let tasteDefaults { RadioTaste.save(tastes, in: tasteDefaults) }
+    }
+
+    // MARK: Names
+
+    /// A name for the song about to be written: the one the namer wrote ahead for this mood, or
+    /// an offline one. Then asks the namer for the next song's, in the background.
+    private func title(for mood: ScenePreset) -> String {
+        var title = RadioSongNames.offline(for: mood, avoiding: recentTitles, using: &nameRNG)
+        if let ahead = nextTitle, ahead.mood == mood.name,
+           !recentTitles.contains(where: { $0.caseInsensitiveCompare(ahead.title) == .orderedSame }) {
+            title = ahead.title
+        }
+        nextTitle = nil
+        recentTitles.append(title)
+        if recentTitles.count > 30 { recentTitles.removeFirst(recentTitles.count - 30) }
+        nameNext(in: mood)
+        return title
+    }
+
+    private func nameNext(in mood: ScenePreset) {
+        guard let namer else { return }
+        naming?.cancel()
+        let avoiding = recentTitles, key = mood.key, tempo = mood.tempo
+        naming = Task { [weak self] in
+            let title = await namer.name(mood: mood, key: key, tempo: tempo, avoiding: avoiding)
+            guard let self, !Task.isCancelled, let title else { return }
+            self.nextTitle = (mood.name, title)
+        }
     }
 
     // MARK: Buffer
@@ -534,7 +574,7 @@ final class RadioStation {
         let tracks = TrackID.core
         var snapshot = SongSnapshot.empty(style: settings.style, length: 0, tracks: tracks)
         snapshot.effects = MixEffects(warmth: mood.effects.warmth, reverb: mood.effects.reverb, vinyl: mood.effects.vinyl)
-        let song = RadioSong(id: id, title: "\(mood.name) · \(id)", moodName: mood.name, style: settings.style,
+        let song = RadioSong(id: id, title: title(for: mood), moodName: mood.name, style: settings.style,
                              key: key, tempo: tempo, plannedLength: length, snapshot: snapshot)
         return Plan(song: song,
                     model: generator.finetunedStyles.contains(settings.style) ? .fineTuned : .pretrained,

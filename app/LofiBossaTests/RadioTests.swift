@@ -628,4 +628,59 @@ final class RadioTests: XCTestCase {
         again.resetTaste()
         XCTAssertTrue(RadioTaste.saved(in: defaults).isEmpty)
     }
+
+    // MARK: Song names
+
+    /// Names every song "Named N" for the given mood, counting.
+    final class CountingNamer: RadioSongNaming {
+        private(set) var asked = 0
+        func name(mood: ScenePreset, key: String, tempo: Double, avoiding: [String]) async -> String? {
+            asked += 1
+            return "Named \(asked)"
+        }
+    }
+
+    func testOfflineNamesComeFromTheMoodAndDontRepeat() {
+        var rng = SeededGenerator(seed: 11)
+        for mood in ScenePreset.all {
+            XCTAssertNotNil(RadioSongNames.vocabulary[mood.name], "\(mood.name) has its own words")
+            var given: [String] = []
+            for _ in 0..<20 {
+                let title = RadioSongNames.offline(for: mood, avoiding: given, using: &rng)
+                XCTAssertFalse(given.contains(title), "\(title) repeated")
+                XCTAssertFalse(title.contains(mood.name), "not the mood with a number")
+                XCTAssertNotNil(RadioSongNames.clean(title), "\(title) is a fit title")
+                given.append(title)
+            }
+        }
+    }
+
+    func testModelTitlesAreCleanedOrRefused() {
+        XCTAssertEqual(RadioSongNames.clean("  “Velvet Overpass.”\n"), "Velvet Overpass")
+        XCTAssertEqual(RadioSongNames.clean("Chuva na Janela"), "Chuva na Janela")
+        XCTAssertNil(RadioSongNames.clean(""))
+        XCTAssertNil(RadioSongNames.clean("Title: Rain"))
+        XCTAssertNil(RadioSongNames.clean("A very long title that just keeps going and going on"))
+        XCTAssertNil(RadioSongNames.clean("A Minor Echo"), "no key")
+        XCTAssertNil(RadioSongNames.clean("GoldenHorizonBossa"), "no run-together words")
+        XCTAssertEqual(RadioSongNames.clean("muted grooves"), "Muted Grooves")
+    }
+
+    func testTheNamerNamesTheNextSongAndTheFirstHasAnOfflineName() async throws {
+        let namer = CountingNamer()
+        let renderer = FakeRenderer()
+        let output = ManualOutput(sampleRate: renderer.sampleRate)
+        let station = RadioStation(generator: FakeGeneratorClient(), settings: RadioSettings(mood: ScenePreset.all[0], budget: .eco),
+                                   output: output, renderer: renderer, conditions: { RadioConditions() },
+                                   timing: testTiming, seed: 7, namer: namer)
+        try await tuneIn(station)
+        let first = try XCTUnwrap(station.currentSong)
+        XCTAssertFalse(first.title.hasPrefix("Named"), "the first song can't wait for the model")
+        XCTAssertFalse(first.title.contains("·"))
+        XCTAssertEqual(namer.asked, 1, "the next song's name is asked for while this one plays")
+        await station.skip()
+        await waitForNextSong(station, after: first.id)
+        XCTAssertEqual(station.currentSong?.title, "Named 1")
+        station.stop()
+    }
 }
