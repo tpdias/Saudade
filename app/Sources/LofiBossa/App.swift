@@ -263,6 +263,27 @@ enum DevTools {
                 fflush(stdout)
             }
         }
+        if let count = value("--radio-history").flatMap(Int.init), count > 0 { fillHistory(station, songs: count) }
+    }
+
+    /// `--radio-history N` (screenshots, with `--fake-generator`): plays N songs a moment each,
+    /// liking the first and disliking the second, then likes the one playing, so Recently played
+    /// and the steering readout have something to show.
+    @MainActor private static func fillHistory(_ station: RadioStation, songs count: Int) {
+        Task {
+            for i in 0...count {
+                var waited = 0
+                while station.state != .playing || station.currentSong == nil {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    waited += 1
+                    if waited > 600 || station.state == .idle { return }
+                }
+                if i == count { station.rate(.like); return }
+                if i < 2 { station.rate(i == 0 ? .like : .dislike) }
+                try? await Task.sleep(for: .milliseconds(500))
+                await station.skip()
+            }
+        }
     }
 
     /// `--demo [style] [length]` creates a project and generates, exactly as the UI would, so

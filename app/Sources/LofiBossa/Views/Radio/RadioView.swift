@@ -113,9 +113,13 @@ struct RadioPlayerPanel: View {
                 .fixedSize(horizontal: false, vertical: true)   // the stage, not the band, takes spare height
             RadioLanes(station: station, compact: compact)
                 .frame(maxHeight: .infinity)
-            RadioTransport(station: station, compact: compact, isSaved: isSaved, save: save)
+            RadioTransport(station: station, compact: compact, isSaved: isSaved, save: { save() })
+                .fixedSize(horizontal: false, vertical: true)
+            RadioSteerBar(station: station, compact: compact)
                 .fixedSize(horizontal: false, vertical: true)
             if let saved { savedNote(saved) }
+            RadioHistoryList(station: station) { save($0) }
+                .fixedSize(horizontal: false, vertical: true)
         }
         .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: saved?.id)
         .animation(SaudadeMotion.animation(SaudadeMotion.themeAnimation, reduceMotion: reduceMotion), value: station.shownStyle)
@@ -127,8 +131,9 @@ struct RadioPlayerPanel: View {
 
     private var isSaved: Bool { saved != nil && saved?.name == station.songToSave?.title }
 
-    private func save() {
-        guard let project = session.saveRadioSong() else { return }
+    /// Saves `song` (from Recently played), or the song playing now.
+    private func save(_ song: RadioSong? = nil) {
+        guard let project = session.saveRadioSong(song) else { return }
         saved = project
         AccessibilityNotification.Announcement(L("Saved \(project.name) to your library")).post()
         Task {
@@ -200,7 +205,7 @@ struct RadioHeroBand: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// "Rainy study · 3", never broken at the dot.
+    /// The song's name (or the mood's), never broken at a " · ".
     private var title: String {
         (station.shownTitle ?? station.settings.mood.name).replacingOccurrences(of: " · ", with: "\u{00A0}·\u{00A0}")
     }
@@ -381,6 +386,200 @@ struct RadioTransport: View {
         case .playing: return L("Writing ahead · \(ahead) ready")
         case .paused: return L("\(ahead) ready")
         case .fallingBehind: return L("Writing…")
+        }
+    }
+}
+
+// MARK: Steering
+
+/// 👍 / 👎 on the playing song, under the transport: they nudge the songs written next in this
+/// mood, and an honest line says how ("Leaning slower and sparser"). 👎 also offers to skip.
+struct RadioSteerBar: View {
+    let station: RadioStation
+    var compact = false
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let song = station.shownSong
+        let rating = song.flatMap { station.ratings[$0.id] }
+        Group {
+            if compact || typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                    HStack(spacing: SaudadeSpace.s8) {
+                        rateButton(.like, song: song, rating: rating)
+                        rateButton(.dislike, song: song, rating: rating)
+                        Spacer(minLength: SaudadeSpace.s8)
+                        trailing(rating: rating)
+                    }
+                    readout(rating: rating)
+                }
+            } else {
+                HStack(spacing: SaudadeSpace.s8) {
+                    rateButton(.like, song: song, rating: rating)
+                    rateButton(.dislike, song: song, rating: rating)
+                    readout(rating: rating).padding(.leading, SaudadeSpace.s4).layoutPriority(1)
+                    Spacer(minLength: SaudadeSpace.s12)
+                    trailing(rating: rating)
+                }
+            }
+        }
+        .padding(.horizontal, SaudadeSpace.contentInset)
+        .padding(.vertical, SaudadeSpace.s8)
+        .background(style.transport)
+        .overlay(alignment: .top) { Rectangle().fill(Color.stageLine).frame(height: SaudadeStroke.hairline) }
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Steer the Radio")
+    }
+
+    private func rateButton(_ kind: RadioRating, song: RadioSong?, rating: RadioRating?) -> some View {
+        let isOn = rating == kind
+        let symbol = kind == .like ? "hand.thumbsup" : "hand.thumbsdown"
+        return Button {
+            station.rate(kind)
+            let note = station.taste.readout ?? (kind == .like ? L("More like this") : L("Less like this"))
+            AccessibilityNotification.Announcement(note).post()
+        } label: {
+            Label(kind == .like ? L("Like") : L("Dislike"), systemImage: isOn ? symbol + ".fill" : symbol)
+        }
+        .buttonStyle(RadioStageButtonStyle())
+        .disabled(song == nil)
+        .accessibilityLabel(kind == .like ? L("Like") : L("Dislike"))
+        .accessibilityHint(kind == .like ? L("Writes more songs like this one") : L("Writes fewer songs like this one"))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .help(kind == .like ? L("More like this") : L("Less like this"))
+        .accessibilityIdentifier(kind == .like ? "radio-like" : "radio-dislike")
+    }
+
+    private func readout(rating: RadioRating?) -> some View {
+        Text(station.taste.readout ?? L("Like or dislike to steer the next songs"))
+            .saudadeFont(.caption)
+            .foregroundStyle(Color.stageInk2)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentTransition(.opacity)
+            .accessibilityIdentifier("radio-taste")
+    }
+
+    /// After 👎 on the playing song: Skip. Otherwise Reset, once something has been learnt.
+    @ViewBuilder private func trailing(rating: RadioRating?) -> some View {
+        if rating == .dislike, station.isSounding {
+            Button { Task { await station.skip() } } label: {
+                Label("Skip It", systemImage: "forward.end")
+            }
+            .buttonStyle(RadioStageButtonStyle(showsTitle: true))
+            .fixedSize()
+            .accessibilityHint("Starts a new song now")
+            .accessibilityIdentifier("radio-dislike-skip")
+        } else if !station.taste.isNeutral {
+            Button { station.resetTaste() } label: {
+                Label("Reset", systemImage: "arrow.counterclockwise")
+            }
+            .buttonStyle(RadioStageButtonStyle(showsTitle: true))
+            .fixedSize()
+            .accessibilityLabel("Reset Steering")
+            .accessibilityHint("Forgets your likes and dislikes for this mood")
+            .help("Forget your likes and dislikes for this mood")
+            .accessibilityIdentifier("radio-taste-reset")
+        }
+    }
+}
+
+// MARK: Recently played
+
+/// The last songs heard (newest first, at most five), each with its mood picture, key and tempo
+/// and a Save button, so a song that has gone by can still be kept.
+struct RadioHistoryList: View {
+    let station: RadioStation
+    let save: (RadioSong) -> Void
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        let songs = station.recentlyPlayed
+        VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+            Text("Recently Played")
+                .saudadeFont(.headline).foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            if songs.isEmpty {
+                Text("Songs you hear show up here, so you can still save one after it ends.")
+                    .saudadeFont(.caption).foregroundStyle(Color.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(songs) { song in
+                        if song.id != songs.first?.id {
+                            Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
+                        }
+                        RadioHistoryRow(song: song, rating: station.ratings[song.id],
+                                        isSaved: session.savedRadioSongs[song.id] != nil) { save(song) }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, SaudadeSpace.contentInset)
+        .padding(.vertical, SaudadeSpace.s16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.canvas)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("radio-history")
+    }
+}
+
+/// One song in Recently played: its picture, title, KEY · BPM, its 👍 / 👎 if rated, and Save.
+struct RadioHistoryRow: View {
+    let song: RadioSong
+    let rating: RadioRating?
+    let isSaved: Bool
+    let save: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let stacked = typeSize.isAccessibilitySize
+        HStack(spacing: SaudadeSpace.s12) {
+            RadioSleeve(style: song.style, song: song)
+                .frame(width: 44, height: 44)
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: SaudadeSpace.s8))
+                : AnyLayout(HStackLayout(spacing: SaudadeSpace.s12))
+            layout {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s2) {
+                    Text(song.title.replacingOccurrences(of: " · ", with: "\u{00A0}·\u{00A0}"))
+                        .saudadeFont(.displayS).foregroundStyle(Color.ink)
+                        .lineLimit(2)
+                    HStack(spacing: SaudadeSpace.s4) {
+                        Text(verbatim: "\(song.key) · \(Int(song.tempo)) BPM")
+                            .saudadeFont(.meta).foregroundStyle(Color.ink3)
+                        if let rating {
+                            Image(systemName: rating == .like ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
+                                .font(.caption).foregroundStyle(Color.ink3)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                Button(action: save) {
+                    Label(isSaved ? L("Saved") : L("Save"), systemImage: isSaved ? "bookmark.fill" : "bookmark")
+                }
+                .buttonStyle(.saudadeSecondary)
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(isSaved)
+                .accessibilityLabel(isSaved ? L("Saved \(song.title)") : L("Save \(song.title)"))
+                .accessibilityHint(isSaved ? "" : L("Keeps this song in your library, to edit and export"))
+                .accessibilityIdentifier("radio-history-save-\(song.id)")
+            }
+        }
+        .padding(.vertical, SaudadeSpace.s8)
+        .frame(minHeight: SaudadeSize.hitTarget())
+    }
+
+    private var label: String {
+        let base = L("\(song.title), \(song.key), \(Int(song.tempo)) BPM")
+        switch rating {
+        case .like: return L("\(base), liked")
+        case .dislike: return L("\(base), disliked")
+        case nil: return base
         }
     }
 }

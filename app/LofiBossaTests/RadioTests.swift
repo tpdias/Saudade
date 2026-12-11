@@ -610,4 +610,215 @@ final class RadioTests: XCTestCase {
         session.radio.stop()
         model.pause()
     }
+
+    // MARK: History and steering
+
+    /// Skips until a song newer than `after` plays.
+    private func waitForNextSong(_ station: RadioStation, after id: Int, timeout: Double = 5) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while station.currentSong == nil || station.currentSong!.id <= id || station.state != .playing {
+            if Date() > deadline { return XCTFail("the next song never came") }
+            await settle(station)
+        }
+    }
+
+    func testHistoryKeepsTheLastFiveSongsHeardWhole() async throws {
+        let (station, output, _) = makeStation(budget: .eco)
+        try await tuneIn(station)
+        XCTAssertTrue(station.history.isEmpty)
+        var heard: [Int] = []
+        for _ in 0..<7 {
+            output.advance(3)
+            await settle(station)
+            let song = try XCTUnwrap(station.currentSong)
+            heard.append(song.id)
+            await station.skip()
+            await waitForNextSong(station, after: song.id)
+        }
+        XCTAssertEqual(station.history.count, RadioStation.historyLimit, "bounded at five")
+        XCTAssertEqual(station.history.map(\.id), Array(heard.suffix(5).reversed()), "newest first")
+        for song in station.history {
+            XCTAssertGreaterThan(song.snapshot.tracks.flatMap(\.notes).count, 0, "kept whole: its notes")
+        }
+        let playing = try XCTUnwrap(station.currentSong)
+        XCTAssertFalse(station.recentlyPlayed.contains { $0.id == playing.id })
+        station.stop()
+        XCTAssertEqual(station.history.first?.id, playing.id, "turning off keeps the song that was playing")
+        XCTAssertEqual(station.history.count, RadioStation.historyLimit)
+    }
+
+    func testASongFromHistoryCanBeSavedInItsOwnMood() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-history-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (station, output, _) = makeStation(budget: .eco)
+        try await tuneIn(station)
+        output.advance(2)
+        await settle(station)
+        let first = try XCTUnwrap(station.currentSong)
+        await station.skip()
+        await waitForNextSong(station, after: first.id)
+        let coffee = try XCTUnwrap(ScenePreset.all.first { $0.name == "Morning coffee" })
+        station.settings.choose(coffee)
+        let old = try XCTUnwrap(station.recentlyPlayed.first)
+        XCTAssertEqual(old.id, first.id)
+        station.stop()
+
+        let session = AppSession(store: ProjectStore(root: folder), generator: FakeGeneratorClient())
+        _ = session.radio
+        let project = try XCTUnwrap(session.saveRadioSong(old))
+        XCTAssertEqual(project.name, old.title)
+        let rainy = try XCTUnwrap(old.mood)
+        XCTAssertEqual(project.style, .lofi)
+        XCTAssertEqual(project.busyness, rainy.busyness, "saved in the mood it was written in, not the one chosen now")
+        XCTAssertNotEqual(rainy.busyness, coffee.busyness)
+        XCTAssertEqual(project.key, old.key)
+        XCTAssertEqual(project.tempo, old.tempo)
+        XCTAssertEqual(project.currentSnapshot?.tracks.flatMap(\.notes).count, old.snapshot.tracks.flatMap(\.notes).count)
+        XCTAssertEqual(session.savedRadioSongs[old.id], project.id)
+        XCTAssertNil(session.saveRadioSong(), "nothing playing: nothing to save")
+    }
+
+    private func song(tempo: Double, key: String = "A minor", notes: Int = 40, mood: ScenePreset = ScenePreset.all[0]) -> RadioSong {
+        var snapshot = SongSnapshot.empty(style: mood.style, length: 20)
+        snapshot.tracks[0].notes = (0..<notes).map { Note(pitch: 60, start: Double($0) * 0.4, duration: 0.3, velocity: 80) }
+        return RadioSong(id: 1, title: "\(mood.name) · 1", moodName: mood.name, style: mood.style, key: key,
+                         tempo: tempo, plannedLength: 150, snapshot: snapshot)
+    }
+
+    func testLikesAndDislikesNudgeTempoBusynessAndKeys() {
+        let base = 72.0
+        // 👎 on a faster song: slower, sparser (nothing to compare with), and away from its key.
+        var taste = RadioDrift.nudge(RadioTaste(), .dislike, for: song(tempo: 78, key: "E minor"), around: base, reference: nil)
+        XCTAssertEqual(taste.tempo, -4)
+        XCTAssertEqual(taste.busyness, -0.08, accuracy: 1e-9)
+        XCTAssertEqual(taste.avoidedKeys, ["E minor"])
+        XCTAssertEqual(taste.readout, "Leaning slower and sparser")
+        // 👍 on a slow, busier-than-usual song: tempo halfway toward it, busier, its key favoured.
+        taste = RadioDrift.nudge(taste, .like, for: song(tempo: 62, key: "D minor", notes: 40), around: base, reference: 1)
+        XCTAssertEqual(taste.tempo, -7)
+        XCTAssertEqual(taste.busyness, 0, accuracy: 1e-9)
+        XCTAssertEqual(taste.likedKeys, ["D minor"])
+        XCTAssertEqual(taste.readout, "Leaning slower")
+        // Bounded however many times it is pressed.
+        var loud = RadioTaste()
+        for _ in 0..<20 { loud = RadioDrift.nudge(loud, .dislike, for: song(tempo: 90), around: base, reference: nil) }
+        XCTAssertEqual(loud.tempo, -RadioTaste.tempoLimit)
+        XCTAssertEqual(loud.busyness, -RadioTaste.busynessLimit, accuracy: 1e-9)
+        XCTAssertTrue(RadioTaste().isNeutral)
+        XCTAssertNil(RadioTaste().readout)
+    }
+
+    func testTheDriftFollowsTheTaste() {
+        var rng = SeededGenerator(seed: 3)
+        // Avoided keys are never drifted into; liked neighbours come up more often.
+        let avoid = RadioTaste(avoidedKeys: ["E minor"])
+        for _ in 0..<300 { XCTAssertNotEqual(RadioDrift.nextKey(after: "A minor", taste: avoid, using: &rng), "E minor") }
+        func share(of key: String, _ taste: RadioTaste) -> Double {
+            var hits = 0
+            for _ in 0..<2000 where RadioDrift.nextKey(after: "A minor", taste: taste, using: &rng) == key { hits += 1 }
+            return Double(hits) / 2000
+        }
+        XCTAssertGreaterThan(share(of: "D minor", RadioTaste(likedKeys: ["D minor"])), share(of: "D minor", RadioTaste()) + 0.08)
+        XCTAssertEqual(RadioDrift.firstKey("A minor", taste: RadioTaste(likedKeys: ["C major"], avoidedKeys: ["A minor"])), "C major")
+
+        // A slower lean pulls the tempo down, still at most 6 BPM a song and within ±12 of the mood.
+        let base = 80.0, slower = RadioTaste(tempo: -12)
+        var tempo = base, sum = 0.0
+        for _ in 0..<200 {
+            let next = RadioDrift.nextTempo(after: tempo, around: base, taste: slower, using: &rng)
+            XCTAssertLessThanOrEqual(abs(next - tempo), RadioDrift.tempoStep)
+            XCTAssert((base - 12...base + 12).contains(next))
+            sum += next
+            tempo = next
+        }
+        XCTAssertLessThan(sum / 200, base - 5, "leans slower on average")
+        XCTAssertEqual(RadioDrift.firstTempo(around: base, taste: slower), 68)
+    }
+
+    func testRatingASongSteersTheNextSongAndIsRemembered() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "lfb-taste-\(UUID().uuidString)"))
+        let fake = FakeGeneratorClient()
+        let renderer = FakeRenderer()
+        let output = ManualOutput(sampleRate: renderer.sampleRate)
+        let mood = ScenePreset.all[0]
+        let station = RadioStation(generator: fake, settings: RadioSettings(mood: mood, budget: .eco), output: output,
+                                   renderer: renderer, conditions: { RadioConditions() }, timing: testTiming, seed: 7,
+                                   tasteDefaults: defaults)
+        try await tuneIn(station)
+        let first = try XCTUnwrap(station.currentSong)
+        station.rate(.dislike)
+        station.rate(.dislike)   // the same rating twice nudges once
+        XCTAssertEqual(station.ratings[first.id], .dislike)
+        XCTAssertEqual(station.taste.busyness, -0.08, accuracy: 1e-9)
+        XCTAssertEqual(station.taste.avoidedKeys, [first.key])
+        XCTAssertNotNil(station.taste.readout)
+
+        await station.skip()
+        await waitForNextSong(station, after: first.id)
+        XCTAssertEqual(fake.lastGenerateBusyness[.piano] ?? -1, mood.busyness - 0.08, accuracy: 1e-9,
+                       "the song written after the 👎 is sparser")
+        station.stop()
+
+        let again = RadioStation(generator: fake, settings: RadioSettings(mood: mood), output: output,
+                                 renderer: renderer, timing: testTiming, tasteDefaults: defaults)
+        XCTAssertEqual(again.taste, station.taste, "remembered per mood")
+        XCTAssertTrue(again.taste(for: ScenePreset.all[1].name).isNeutral, "other moods untouched")
+        again.resetTaste()
+        XCTAssertTrue(RadioTaste.saved(in: defaults).isEmpty)
+    }
+
+    // MARK: Song names
+
+    /// Names every song "Named N" for the given mood, counting.
+    final class CountingNamer: RadioSongNaming {
+        private(set) var asked = 0
+        func name(mood: ScenePreset, key: String, tempo: Double, avoiding: [String]) async -> String? {
+            asked += 1
+            return "Named \(asked)"
+        }
+    }
+
+    func testOfflineNamesComeFromTheMoodAndDontRepeat() {
+        var rng = SeededGenerator(seed: 11)
+        for mood in ScenePreset.all {
+            XCTAssertNotNil(RadioSongNames.vocabulary[mood.name], "\(mood.name) has its own words")
+            var given: [String] = []
+            for _ in 0..<20 {
+                let title = RadioSongNames.offline(for: mood, avoiding: given, using: &rng)
+                XCTAssertFalse(given.contains(title), "\(title) repeated")
+                XCTAssertFalse(title.contains(mood.name), "not the mood with a number")
+                XCTAssertNotNil(RadioSongNames.clean(title), "\(title) is a fit title")
+                given.append(title)
+            }
+        }
+    }
+
+    func testModelTitlesAreCleanedOrRefused() {
+        XCTAssertEqual(RadioSongNames.clean("  “Velvet Overpass.”\n"), "Velvet Overpass")
+        XCTAssertEqual(RadioSongNames.clean("Chuva na Janela"), "Chuva na Janela")
+        XCTAssertNil(RadioSongNames.clean(""))
+        XCTAssertNil(RadioSongNames.clean("Title: Rain"))
+        XCTAssertNil(RadioSongNames.clean("A very long title that just keeps going and going on"))
+        XCTAssertNil(RadioSongNames.clean("A Minor Echo"), "no key")
+        XCTAssertNil(RadioSongNames.clean("GoldenHorizonBossa"), "no run-together words")
+        XCTAssertEqual(RadioSongNames.clean("muted grooves"), "Muted Grooves")
+    }
+
+    func testTheNamerNamesTheNextSongAndTheFirstHasAnOfflineName() async throws {
+        let namer = CountingNamer()
+        let renderer = FakeRenderer()
+        let output = ManualOutput(sampleRate: renderer.sampleRate)
+        let station = RadioStation(generator: FakeGeneratorClient(), settings: RadioSettings(mood: ScenePreset.all[0], budget: .eco),
+                                   output: output, renderer: renderer, conditions: { RadioConditions() },
+                                   timing: testTiming, seed: 7, namer: namer)
+        try await tuneIn(station)
+        let first = try XCTUnwrap(station.currentSong)
+        XCTAssertFalse(first.title.hasPrefix("Named"), "the first song can't wait for the model")
+        XCTAssertFalse(first.title.contains("·"))
+        XCTAssertEqual(namer.asked, 1, "the next song's name is asked for while this one plays")
+        await station.skip()
+        await waitForNextSong(station, after: first.id)
+        XCTAssertEqual(station.currentSong?.title, "Named 1")
+        station.stop()
+    }
 }

@@ -14,6 +14,69 @@ struct RadioSong: Identifiable, Equatable {
     var snapshot: SongSnapshot
 
     var writtenSeconds: Double { snapshot.lengthSeconds }
+
+    /// The mood it was written in (nil if that mood no longer exists).
+    var mood: ScenePreset? { ScenePreset.all.first { $0.name == moodName } }
+
+    /// Notes a second across its tracks: how busy it turned out, whatever was asked for.
+    var notesPerSecond: Double {
+        guard writtenSeconds > 0 else { return 0 }
+        return Double(snapshot.tracks.reduce(0) { $0 + $1.notes.count }) / writtenSeconds
+    }
+}
+
+/// 👍 or 👎 on a Radio song.
+enum RadioRating: String, Codable, Equatable {
+    case like, dislike
+}
+
+/// What the listener's 👍 and 👎 taught the station about one mood: a lean in tempo and
+/// busyness, and keys to drift toward or away from. Kept per mood, small and bounded.
+struct RadioTaste: Codable, Equatable {
+    /// BPM to lean from the mood's tempo (±12, the drift's own range).
+    var tempo: Double = 0
+    /// Added to the mood's busyness (±0.25).
+    var busyness: Double = 0
+    /// Keys of liked songs, newest first (at most 3).
+    var likedKeys: [String] = []
+    /// Keys of disliked songs, newest first (at most 3).
+    var avoidedKeys: [String] = []
+
+    static let tempoLimit = 12.0
+    static let busynessLimit = 0.25
+    static let keysKept = 3
+
+    var isNeutral: Bool { self == RadioTaste() }
+
+    enum Lean: Equatable { case slower, faster, sparser, busier }
+
+    /// The leans big enough to hear (tempo first, then busyness).
+    var leans: [Lean] {
+        var result: [Lean] = []
+        if tempo <= -2 { result.append(.slower) } else if tempo >= 2 { result.append(.faster) }
+        if busyness <= -0.04 { result.append(.sparser) } else if busyness >= 0.04 { result.append(.busier) }
+        return result
+    }
+
+    /// The honest readout under the 👍 / 👎: "Leaning slower and sparser" (nil when neutral).
+    var readout: String? {
+        let leans = leans
+        switch (leans.contains(.slower) ? -1 : leans.contains(.faster) ? 1 : 0,
+                leans.contains(.sparser) ? -1 : leans.contains(.busier) ? 1 : 0) {
+        case (-1, -1): return L("Leaning slower and sparser")
+        case (-1, 1): return L("Leaning slower and busier")
+        case (1, -1): return L("Leaning faster and sparser")
+        case (1, 1): return L("Leaning faster and busier")
+        case (-1, _): return L("Leaning slower")
+        case (1, _): return L("Leaning faster")
+        case (_, -1): return L("Leaning sparser")
+        case (_, 1): return L("Leaning busier")
+        default: break
+        }
+        if let key = likedKeys.first { return L("Leaning toward \(key)") }
+        if let key = avoidedKeys.first { return L("Steering away from \(key)") }
+        return nil
+    }
 }
 
 /// A finished song, kept as a line in the station's log.
@@ -77,17 +140,93 @@ enum RadioDrift {
     static let tempoStep = 6.0
 
     /// ±6 BPM from the last song, kept within 12 BPM of the mood's tempo (and the app's range).
-    static func nextTempo(after previous: Double, around base: Double, using rng: inout some RandomNumberGenerator) -> Double {
+    /// A taste that leans slower or faster pulls the step toward `base + taste.tempo` (still at
+    /// most ±6 BPM a song).
+    static func nextTempo(after previous: Double, around base: Double, taste: RadioTaste = RadioTaste(),
+                          using rng: inout some RandomNumberGenerator) -> Double {
         let low = max(Project.tempoRange.lowerBound, base - 12), high = min(Project.tempoRange.upperBound, base + 12)
-        let next = (previous + Double.random(in: -tempoStep...tempoStep, using: &rng)).rounded()
+        let pull = taste.tempo == 0 ? 0 : min(max((base + taste.tempo - previous) / 2, -tempoStep / 2), tempoStep / 2)
+        let step = min(max(Double.random(in: -tempoStep...tempoStep, using: &rng) + pull, -tempoStep), tempoStep)
+        let next = (previous + step).rounded()
         return min(max(next, low), high)
     }
 
-    /// The same key, a fifth up or down (same mode), or the relative major/minor.
-    static func nextKey(after key: String, using rng: inout some RandomNumberGenerator) -> String {
-        let options = neighbours(of: key)
-        guard !options.isEmpty, Double.random(in: 0..<1, using: &rng) >= 0.4 else { return key }
-        return options.randomElement(using: &rng) ?? key
+    /// The same key (40%), a fifth up or down (same mode), or the relative major/minor (20% each).
+    /// A taste drops the keys it avoids and favours liked keys
+    /// and their neighbours.
+    static func nextKey(after key: String, taste: RadioTaste = RadioTaste(),
+                        using rng: inout some RandomNumberGenerator) -> String {
+        let options = keyWeights(after: key, taste: taste)
+        guard options.count > 1 else { return options.first?.key ?? key }
+        var pick = Double.random(in: 0..<options.reduce(0) { $0 + $1.weight }, using: &rng)
+        for option in options {
+            if pick < option.weight { return option.key }
+            pick -= option.weight
+        }
+        return options.last?.key ?? key
+    }
+
+    /// The keys the next song may take after `key`, with their weights.
+    static func keyWeights(after key: String, taste: RadioTaste) -> [(key: String, weight: Double)] {
+        let all = neighbours(of: key)
+        guard !all.isEmpty else { return [(key, 1)] }
+        var options = [(key: key, weight: 2.0)] + all.map { (key: $0, weight: 1.0) }
+        let kept = options.filter { !taste.avoidedKeys.contains($0.key) }
+        if !kept.isEmpty { options = kept }
+        let near = Set(taste.likedKeys.flatMap(neighbours(of:)))
+        for i in options.indices {
+            if taste.likedKeys.contains(options[i].key) { options[i].weight *= 3 } else if near.contains(options[i].key) { options[i].weight *= 2 }
+        }
+        return options
+    }
+
+    /// The first song of a mood: its tempo moved by the taste's lean.
+    static func firstTempo(around base: Double, taste: RadioTaste) -> Double {
+        let low = max(Project.tempoRange.lowerBound, base - 12), high = min(Project.tempoRange.upperBound, base + 12)
+        return min(max((base + taste.tempo).rounded(), low), high)
+    }
+
+    /// The first song of a mood: the mood's key, unless the taste avoids it (then a liked key
+    /// or the first neighbour it doesn't avoid).
+    static func firstKey(_ key: String, taste: RadioTaste) -> String {
+        guard taste.avoidedKeys.contains(key) else { return key }
+        let neighbours = neighbours(of: key)
+        return neighbours.first(where: taste.likedKeys.contains)
+            ?? neighbours.first { !taste.avoidedKeys.contains($0) } ?? key
+    }
+
+    static let tempoNudge = 4.0
+    static let busynessNudge = 0.08
+
+    /// What one 👍 or 👎 teaches. 👍 pulls the tempo lean halfway toward the song's tempo, leans
+    /// busier or sparser if the song was busier or sparser than the others heard (`reference`,
+    /// notes a second), and favours its key. 👎 pushes the tempo 4 BPM away from it, leans away
+    /// from its busyness (sparser when there is nothing to compare with) and avoids its key.
+    static func nudge(_ taste: RadioTaste, _ rating: RadioRating, for song: RadioSong, around base: Double,
+                      reference: Double?) -> RadioTaste {
+        var taste = taste
+        let offset = song.tempo - base
+        let density = song.notesPerSecond
+        let busier: Double = reference.map { density > $0 * 1.1 ? 1 : density < $0 * 0.9 ? -1 : 0 } ?? 0
+        switch rating {
+        case .like:
+            taste.tempo += (offset - taste.tempo) / 2
+            taste.busyness += busier * busynessNudge
+            taste.likedKeys.removeAll { $0 == song.key }
+            taste.likedKeys.insert(song.key, at: 0)
+            taste.avoidedKeys.removeAll { $0 == song.key }
+        case .dislike:
+            taste.tempo += offset >= taste.tempo ? -tempoNudge : tempoNudge
+            taste.busyness -= (busier == 0 ? 1 : busier) * busynessNudge
+            taste.avoidedKeys.removeAll { $0 == song.key }
+            taste.avoidedKeys.insert(song.key, at: 0)
+            taste.likedKeys.removeAll { $0 == song.key }
+        }
+        taste.tempo = min(max(taste.tempo.rounded(), -RadioTaste.tempoLimit), RadioTaste.tempoLimit)
+        taste.busyness = min(max(taste.busyness, -RadioTaste.busynessLimit), RadioTaste.busynessLimit)
+        taste.likedKeys = Array(taste.likedKeys.prefix(RadioTaste.keysKept))
+        taste.avoidedKeys = Array(taste.avoidedKeys.prefix(RadioTaste.keysKept))
+        return taste
     }
 
     private static let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -138,15 +277,34 @@ extension RadioSettings {
     }
 }
 
+// MARK: - Remembering the taste
+
+extension RadioTaste {
+    private static let defaultsKey = "radio.taste"
+
+    /// Every mood's taste, by mood name (empty if none was saved).
+    static func saved(in defaults: UserDefaults) -> [String: RadioTaste] {
+        guard let data = defaults.data(forKey: defaultsKey),
+              let stored = try? JSONDecoder().decode([String: RadioTaste].self, from: data) else { return [:] }
+        return stored
+    }
+
+    static func save(_ tastes: [String: RadioTaste], in defaults: UserDefaults) {
+        let kept = tastes.filter { !$0.value.isNeutral }
+        if let data = try? JSONEncoder().encode(kept) { defaults.set(data, forKey: defaultsKey) }
+    }
+}
+
 // MARK: - Saving a song
 
 extension ProjectStore {
-    /// Keeps a Radio song as a project: its notes so far as the first version, with the mood's
-    /// feel, the song's key and tempo, and the station's background sound.
+    /// Keeps a Radio song (playing now, or one from Recently played) as a project: its notes so
+    /// far as the first version, with its mood's feel (`mood`, else the mood it was written in),
+    /// the song's key and tempo, and the station's background sound.
     @discardableResult
-    func save(_ song: RadioSong, mood: ScenePreset, background: BackgroundSound) -> Project {
+    func save(_ song: RadioSong, mood: ScenePreset? = nil, background: BackgroundSound) -> Project {
         var draft = ProjectDraft()
-        draft.apply(mood)
+        if let mood = mood ?? song.mood { draft.apply(mood) }
         draft.name = song.title
         draft.style = song.style
         draft.key = song.key
