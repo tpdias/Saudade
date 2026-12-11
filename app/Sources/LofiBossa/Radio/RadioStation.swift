@@ -65,6 +65,18 @@ final class RadioStation {
     private(set) var lastError: String?
     /// The songs finished so far, oldest first (the last 50).
     private(set) var songLog: [RadioSongSummary] = []
+    /// The last songs heard, newest first, whole (their notes, to save one later). At most
+    /// `historyLimit`, so memory stays bounded; kept when the Radio is turned off.
+    private(set) var history: [RadioSong] = []
+    static let historyLimit = 5
+    /// 👍 / 👎 on the songs in `history` and the one playing, by song id.
+    private(set) var ratings: [Int: RadioRating] = [:]
+    /// What 👍 / 👎 taught the station, per mood name.
+    private(set) var tastes: [String: RadioTaste]
+    /// Where `tastes` are kept (nil: not kept, as in tests).
+    @ObservationIgnored private let tasteDefaults: UserDefaults?
+    /// True while `currentSong` is showing because a filler of it plays, not the song itself.
+    @ObservationIgnored private var currentIsFiller = false
 
     let generator: any GeneratorClient
     @ObservationIgnored private let output: any RadioOutput
@@ -107,8 +119,11 @@ final class RadioStation {
 
     init(generator: any GeneratorClient, settings: RadioSettings = RadioSettings(),
          output: (any RadioOutput)? = nil, renderer: (any RadioRendering)? = nil,
-         conditions: @escaping () -> RadioConditions = { .current }, timing: Timing = Timing(), seed: UInt64? = nil) {
+         conditions: @escaping () -> RadioConditions = { .current }, timing: Timing = Timing(), seed: UInt64? = nil,
+         tasteDefaults: UserDefaults? = nil) {
         self.generator = generator
+        self.tasteDefaults = tasteDefaults
+        tastes = tasteDefaults.map(RadioTaste.saved(in:)) ?? [:]
         self.settings = settings
         let renderer = renderer ?? RadioRenderer()
         self.renderer = renderer
@@ -171,6 +186,7 @@ final class RadioStation {
         ticker?.cancel()
         writer = nil
         ticker = nil
+        if let current = currentSong { remember(current) }
         output.stop()
         mixer.reset()
         queue = []
@@ -183,6 +199,7 @@ final class RadioStation {
         lastAppendWasFiller = false
         fillersInARow = 0
         currentSong = nil
+        currentIsFiller = false
         secondsAhead = 0
         isRetuning = false
         quickStartNext = false
@@ -214,7 +231,9 @@ final class RadioStation {
         lastRealStretch = nil
         lastAppendWasFiller = false
         fillersInARow = 0
+        remember(current)
         currentSong = nil
+        currentIsFiller = false
         state = .tuningIn
         if songs.keys.max() == current.id {   // the writer is still on it
             skippedSongID = current.id
@@ -259,6 +278,54 @@ final class RadioStation {
         return songs[current.id] ?? current
     }
 
+    // MARK: History
+
+    /// The songs heard lately, newest first, without the one playing now.
+    var recentlyPlayed: [RadioSong] { history.filter { $0.id != currentSong?.id } }
+
+    /// Puts a song that was heard at the top of `history`, with everything written of it.
+    private func remember(_ song: RadioSong) {
+        let whole = songs[song.id] ?? song
+        guard whole.writtenSeconds > 0 else { return }
+        history.removeAll { $0.id == song.id }
+        history.insert(whole, at: 0)
+        if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
+        let oldest = history.map(\.id).min() ?? 0   // ids only grow: older ratings are for songs gone
+        ratings = ratings.filter { $0.key >= oldest }
+    }
+
+    // MARK: Steering
+
+    /// What 👍 / 👎 taught the station about a mood.
+    func taste(for mood: String) -> RadioTaste { tastes[mood] ?? RadioTaste() }
+
+    /// The chosen mood's taste.
+    var taste: RadioTaste { taste(for: settings.mood.name) }
+
+    /// 👍 or 👎 on a song (the one playing if none is given): nudges the songs written after now
+    /// in its mood (`RadioDrift.nudge`). Rating a song the same way twice changes nothing.
+    func rate(_ rating: RadioRating, _ song: RadioSong? = nil) {
+        guard let song = song ?? currentSong, ratings[song.id] != rating else { return }
+        ratings[song.id] = rating
+        let others = (history + [currentSong].compactMap { $0 })
+            .filter { $0.id != song.id && $0.moodName == song.moodName && $0.writtenSeconds > 0 }
+        let reference = others.isEmpty ? nil : others.map(\.notesPerSecond).reduce(0, +) / Double(others.count)
+        let base = song.mood?.tempo ?? settings.mood.tempo
+        tastes[song.moodName] = RadioDrift.nudge(taste(for: song.moodName), rating, for: song, around: base,
+                                                 reference: reference)
+        saveTastes()
+    }
+
+    /// Forgets what 👍 / 👎 taught about the chosen mood.
+    func resetTaste() {
+        tastes[settings.mood.name] = nil
+        saveTastes()
+    }
+
+    private func saveTastes() {
+        if let tasteDefaults { RadioTaste.save(tastes, in: tasteDefaults) }
+    }
+
     // MARK: Buffer
 
     private var playedSeconds: Double { output.playedSeconds }
@@ -300,6 +367,8 @@ final class RadioStation {
         let played = playedSeconds
         while marks.count > 1, marks[1].time <= played { marks.removeFirst() }
         if let first = marks.first, first.time <= played, let song = songs[first.mark.songID], currentSong != song {
+            if let old = currentSong, old.id != song.id, !currentIsFiller { remember(old) }
+            if currentSong?.id != song.id { currentIsFiller = first.mark.isFiller }
             currentSong = song
         }
         if isRetuning, currentMatchesSettings { isRetuning = false }
@@ -453,12 +522,15 @@ final class RadioStation {
         pacing = settings.budget.effective(under: conditions())
         let mood = settings.mood
         let sameMood = previous?.moodName == mood.name && previous?.style == settings.style
-        let key = sameMood ? RadioDrift.nextKey(after: previous!.key, using: &rng) : mood.key
-        let tempo = sameMood ? RadioDrift.nextTempo(after: previous!.tempo, around: mood.tempo, using: &rng) : mood.tempo
+        let taste = taste(for: mood.name)
+        let key = sameMood ? RadioDrift.nextKey(after: previous!.key, taste: taste, using: &rng)
+            : RadioDrift.firstKey(mood.key, taste: taste)
+        let tempo = sameMood ? RadioDrift.nextTempo(after: previous!.tempo, around: mood.tempo, taste: taste, using: &rng)
+            : RadioDrift.firstTempo(around: mood.tempo, taste: taste)
         let id = nextSongID
         nextSongID += 1
         let length = Double.random(in: timing.songLength, using: &rng).rounded()
-        let busy = min(max(mood.busyness + pacing.busynessOffset, 0.05), 1)
+        let busy = min(max(mood.busyness + pacing.busynessOffset + taste.busyness, 0.05), 1)
         let tracks = TrackID.core
         var snapshot = SongSnapshot.empty(style: settings.style, length: 0, tracks: tracks)
         snapshot.effects = MixEffects(warmth: mood.effects.warmth, reverb: mood.effects.reverb, vinyl: mood.effects.vinyl)
