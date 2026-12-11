@@ -51,40 +51,40 @@ private struct StepCopy {
         switch step {
         case .welcome:
             return StepCopy(title: "Make a song",
-                            body: "Saudade writes piano, guitar, bass and drums for you, on this device. Let's make your first one.",
+                            body: "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Let's make your first one.",
                             action: "Start")
         case .newSong:
             return StepCopy(title: "New song", body: "Every song starts here.", action: "New Song", target: .newSong)
         case .mood:
             return StepCopy(title: "Pick a mood",
-                            body: "Each mood sets the tempo, key and sound. Let's start with Rainy study.",
+                            body: "Each mood sets the **tempo, key and sound**. Let's start with **Rainy study**.",
                             action: "Rainy Study", target: .moods)
         case .name:
-            return StepCopy(title: "Name it", body: "Give your song a name, or keep this one.", target: .name)
+            return StepCopy(title: "Name it", body: "Give your song a **name**, or keep this one.", target: .name)
         case .settings:
             switch onboarding.settingsPart {
             case .song:
-                return StepCopy(title: "Song", body: "How long it is, and its style: Lo-Fi at night, Bossa Nova by day.",
+                return StepCopy(title: "Song", body: "How **long** it is, and its **style**: Lo-Fi at night, Bossa Nova by day.",
                                 target: .section(.song))
             case .feel:
                 return StepCopy(title: "Feel",
-                                body: "How busy it is, how long the notes ring, how tight the groove and how much it breathes.",
+                                body: "How **busy** it is, how long the **notes ring**, how tight the **groove** and how much it **breathes**.",
                                 target: .section(.feel))
             case .keyAndTempo:
-                return StepCopy(title: "Key and tempo", body: "Leave them on Auto and the model chooses, or set your own.",
+                return StepCopy(title: "Key and tempo", body: "Leave them on **Auto** and the model chooses, or set your own.",
                                 target: .section(.keyAndTempo))
             case .sound:
                 return StepCopy(title: "Sound",
-                                body: "Rain, sea or a soft noise under the music. Tap ? next to any section to learn more.",
+                                body: "**Rain**, **sea** or a soft noise under the music. Tap **?** next to any section to learn more.",
                                 target: .section(.sound))
             }
         case .generate:
             return StepCopy(title: "Generate",
-                            body: "It has been writing this song since you opened the app, so it's nearly ready.",
+                            body: "It has been **writing this song** since you opened the app, so it's nearly ready.",
                             action: "Generate", target: .generate)
         case .done:
             return StepCopy(title: "You're all set",
-                            body: "Your song plays as soon as it's written. Shape it in Sound; every change is kept in Versions.",
+                            body: "Your song plays **as soon as it's written**. Shape it in **Sound**; every change is kept in **Versions**.",
                             action: "Done")
         }
     }
@@ -165,7 +165,16 @@ private struct OnboardingCard: View {
     /// iPhone-width: full width at the bottom instead of a centred 420 pt card.
     let compact: Bool
 
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focused: Bool
+    @State private var appeared = false
+
+    /// The character on top of the card: the DJ to start, the writer while it writes, the
+    /// headphones at the end.
+    private var art: CharacterArt {
+        switch step { case .welcome: .dj; case .done: .vibing; default: .thinking }
+    }
 
     var body: some View {
         ZStack(alignment: compact ? .bottom : .center) {
@@ -175,41 +184,146 @@ private struct OnboardingCard: View {
                     .padding(.bottom, SaudadeSpace.s16)
                 Text(copy.title)
                     .saudadeFont(.displayM)
-                    .foregroundStyle(Color.ink)
+                    .fontWeight(.bold)
+                    .foregroundStyle(.white)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($focused)
                 Text(copy.body)
                     .saudadeFont(.body)
-                    .foregroundStyle(Color.ink2)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .tint(style.glow)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, SaudadeSpace.s8)
                 HStack {
                     if step != .done {
                         Button("Skip") { onboarding.skip() }
-                            .buttonStyle(.saudadePlain)
+                            .buttonStyle(OnboardingSkipStyle())
                             .keyboardShortcut(.cancelAction)
                             .accessibilityIdentifier("onboarding-skip")
                     }
                     Spacer(minLength: SaudadeSpace.s12)
                     Button(copy.action) { onboarding.next() }
-                        .buttonStyle(.saudadePrimary)
+                        .buttonStyle(OnboardingNextStyle())
                         .keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("onboarding-next")
                 }
                 .padding(.top, SaudadeSpace.s20)
             }
             .padding(24)
+            .padding(.top, 36)   // room for the character
             .frame(maxWidth: compact ? .infinity : 420, alignment: .leading)
-            .background(Color.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .saudadeShadow(.raised, cornerRadius: 20)
+            .background { OnboardingBubbleFill(radius: 24) }
+            .overlay(alignment: .top) {
+                CharacterView(art: art, isPlaying: true, glow: style.glow)
+                    .frame(height: 96)
+                    .offset(y: -52)
+                    .scaleEffect(appeared || reduceMotion ? 1 : 0.6, anchor: .bottom)
+                    .opacity(appeared || reduceMotion ? 1 : 0)
+            }
+            .scaleEffect(appeared || reduceMotion ? 1 : 0.94)
+            .opacity(appeared || reduceMotion ? 1 : 0)
             .padding(.horizontal, 16)
             .padding(.bottom, compact ? 16 : 0)
+            .padding(.top, 56)
             .safeAreaPadding(.bottom)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { appeared = true }
+        }
     }
+}
+
+// MARK: - Look
+
+/// The tutorial's bubbles: the style's colours, deep to bright, with a lit edge, so it reads as
+/// part of the app's night (or day) instead of a white box.
+private struct OnboardingBubbleFill: View {
+    var radius: CGFloat
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape.fill(Color.tutorialGradient(style))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08)],
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+            .shadow(color: style.glow.opacity(0.35), radius: 24, y: 8)
+            .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+    }
+}
+
+extension Color {
+    /// Deep style colour into a brighter one, the same in light and dark.
+    static func tutorialGradient(_ style: SaudadeStyle) -> LinearGradient {
+        switch style {
+        case .lofi: LinearGradient(colors: [Color(red: 0.16, green: 0.12, blue: 0.40), Color(red: 0.36, green: 0.25, blue: 0.80)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+        case .bossa: LinearGradient(colors: [Color(red: 0.07, green: 0.25, blue: 0.27), Color(red: 0.04, green: 0.50, blue: 0.48)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+}
+
+private struct OnboardingNextStyle: ButtonStyle {
+    @Environment(\.saudadeStyle) private var style
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .foregroundStyle(style.onGlow)
+            .padding(.horizontal, 18).padding(.vertical, 8)
+            .background(Capsule().fill(style.glow))
+            .shadow(color: style.glow.opacity(0.6), radius: configuration.isPressed ? 4 : 10)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+private struct OnboardingSkipStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white.opacity(configuration.isPressed ? 0.5 : 0.75))
+            .padding(.vertical, 6)
+    }
+}
+
+/// A hand that taps the target: it bobs onto it, presses and lifts, with a ripple under the tap.
+private struct TapHand: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            let phase = (t.truncatingRemainder(dividingBy: 1.6)) / 1.6   // 0...1 per tap
+            // Down on the target at 0.45, press, then lift away.
+            let reach = phase < 0.45 ? easeOut(phase / 0.45) : (phase < 0.6 ? 1 : 1 - easeOut((phase - 0.6) / 0.4))
+            let press = phase > 0.4 && phase < 0.62 ? 1.0 : 0.0
+            ZStack {
+                Circle()
+                    .stroke(style.glow, lineWidth: 3)
+                    .frame(width: 44, height: 44)
+                    .scaleEffect(0.4 + (phase > 0.45 ? (phase - 0.45) / 0.55 * 1.4 : 0))
+                    .opacity(phase > 0.45 ? 1 - (phase - 0.45) / 0.55 : 0)
+                Image(systemName: "hand.tap.fill")
+                    .font(.system(size: 38))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.45), radius: 5, y: 3)
+                    .shadow(color: style.glow.opacity(0.9), radius: 10)
+                    .scaleEffect(1 - 0.12 * press, anchor: .topLeading)
+                    .offset(x: 26 * (1 - reach), y: 34 * (1 - reach))
+                    .opacity(0.35 + 0.65 * reach)
+                    .offset(x: 14, y: 20)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func easeOut(_ x: Double) -> Double { 1 - pow(1 - min(max(x, 0), 1), 3) }
 }
 
 /// 7 dots, 6 pt, 8 pt apart; the current one in the style's accent with a 3 pt ring.
@@ -221,10 +335,10 @@ private struct StepDotsRow: View {
         HStack(spacing: 8) {
             ForEach(1...Onboarding.stepCount, id: \.self) { i in
                 Circle()
-                    .fill(i == current ? style.accent : Color.controlStroke)
+                    .fill(i == current ? style.glow : (i < current ? style.glow.opacity(0.55) : Color.white.opacity(0.28)))
                     .frame(width: 6, height: 6)
                     .overlay {
-                        if i == current { Circle().stroke(style.accent.opacity(0.3), lineWidth: 3).frame(width: 12, height: 12) }
+                        if i == current { Circle().stroke(style.glow.opacity(0.4), lineWidth: 3).frame(width: 12, height: 12) }
                     }
             }
         }
@@ -243,6 +357,7 @@ private struct CoachMark: View {
 
     @Environment(\.saudadeStyle) private var style
     @AccessibilityFocusState private var focused: Bool
+    @State private var appeared = false
 
     private let pad: CGFloat = 6           // highlight around the target
     private let arrow = CGSize(width: 18, height: 9)
@@ -259,13 +374,14 @@ private struct CoachMark: View {
 
         ZStack(alignment: .topLeading) {
             Scrim(hole: hole)
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(style.glow, lineWidth: 2)
-                .shadow(color: style.glow.opacity(0.9), radius: 8)
-                .frame(width: hole.width, height: hole.height)
+            PulsingRing(size: hole.size)
                 .offset(x: hole.minX, y: hole.minY)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+            TapHand()
+                .frame(width: 80, height: 80)
+                .position(x: hole.midX + min(hole.width * 0.18, 30), y: hole.midY + min(hole.height * 0.18, 18))
+                .allowsHitTesting(false)
             callout(arrowX: arrowX, pointsUp: below)
                 .frame(width: calloutWidth)
                 .fixedSize(horizontal: false, vertical: true)
@@ -273,50 +389,59 @@ private struct CoachMark: View {
                 // here would move the whole ZStack, scrim and all.)
                 .frame(height: below ? nil : max(hole.minY - gap, 0), alignment: .bottom)
                 .offset(x: x, y: below ? hole.maxY + gap : 0)
+                .scaleEffect(appeared ? 1 : 0.9, anchor: below ? .top : .bottom)
+                .opacity(appeared ? 1 : 0)
         }
         .frame(width: container.width, height: container.height, alignment: .topLeading)
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { appeared = true }
+        }
     }
 
     private func callout(arrowX: CGFloat, pointsUp: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(copy.title)
-                .saudadeFont(.headline)
-                .foregroundStyle(Color.ink)
+                .saudadeFont(.displayS)
+                .fontWeight(.bold)
+                .foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($focused)
             Text(copy.body)
                 .saudadeFont(.body)
-                .foregroundStyle(Color.ink2)
+                .fontWeight(.medium)
+                .foregroundStyle(.white.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, SaudadeSpace.s4)
             HStack(spacing: SaudadeSpace.s12) {
                 Spacer(minLength: 0)
                 Button("Skip") { onboarding.skip() }
-                    .buttonStyle(.saudadePlain)
+                    .buttonStyle(OnboardingSkipStyle())
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("onboarding-skip")
                 Button(copy.action) { onboarding.next() }
-                    .buttonStyle(.saudadePrimary)
-                    .controlSize(.small)
+                    .buttonStyle(OnboardingNextStyle())
                     .accessibilityIdentifier("onboarding-next")
             }
             .padding(.top, SaudadeSpace.s12)
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))
+        .padding(pointsUp ? .top : .bottom, arrow.height)   // room for the arrow, which is part of the shape
         .background {
-            CalloutShape(arrowX: arrowX, arrow: arrow, pointsUp: pointsUp, radius: 20)
-                .fill(Color.surface)
-                .saudadeShadow(.raised, in: CalloutShape(arrowX: arrowX, arrow: arrow, pointsUp: pointsUp, radius: 20))
+            let shape = CalloutShape(arrowX: arrowX, arrow: arrow, pointsUp: pointsUp, radius: 20)
+            shape.fill(Color.tutorialGradient(style))
+                .overlay(shape.stroke(.white.opacity(0.3), lineWidth: 1))
+                .shadow(color: style.glow.opacity(0.35), radius: 20, y: 6)
+                .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
         }
-        .padding(pointsUp ? .top : .bottom, arrow.height)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
 }
 
-/// A rounded rectangle with a small arrow on its top or bottom edge at `arrowX`. The arrow
-/// sits outside the rectangle, in the padding the callout leaves for it.
+/// A rounded rectangle with a small arrow on its top or bottom edge at `arrowX`, drawn as one
+/// outline (the arrow is part of the edge, so a stroke has no line across its base). The arrow
+/// sits outside the rectangle, in the padding the callout leaves for it, and its tip is rounded.
 private struct CalloutShape: InsettableShape {
     var arrowX: CGFloat
     var arrow: CGSize
@@ -327,21 +452,60 @@ private struct CalloutShape: InsettableShape {
     func inset(by amount: CGFloat) -> CalloutShape { var s = self; s.inset += amount; return s }
 
     func path(in rect: CGRect) -> Path {
-        let r = rect.insetBy(dx: inset, dy: inset)
-        var p = Path()
-        p.addRoundedRect(in: r, cornerSize: CGSize(width: radius, height: radius), style: .continuous)
+        // The box is the rect without the room left for the arrow.
+        var box = rect.insetBy(dx: inset, dy: inset)
+        if pointsUp { box.origin.y += arrow.height; box.size.height -= arrow.height }
+        else { box.size.height -= arrow.height }
+        let r = min(radius, box.height / 2, box.width / 2)
         let half = arrow.width / 2
-        let x = r.minX + arrowX
+        let ax = min(max(box.minX + arrowX, box.minX + r + half), box.maxX - r - half)
+        let tip = pointsUp ? box.minY - arrow.height : box.maxY + arrow.height
+        let edge = pointsUp ? box.minY : box.maxY
+        let soft: CGFloat = 2.5   // the tip's rounding
+
+        var p = Path()
+        p.move(to: CGPoint(x: box.minX + r, y: box.minY))
+        // Top edge, with the arrow when it points up.
         if pointsUp {
-            p.move(to: CGPoint(x: x - half, y: r.minY + 1))
-            p.addLine(to: CGPoint(x: x, y: r.minY - arrow.height))
-            p.addLine(to: CGPoint(x: x + half, y: r.minY + 1))
-        } else {
-            p.move(to: CGPoint(x: x - half, y: r.maxY - 1))
-            p.addLine(to: CGPoint(x: x, y: r.maxY + arrow.height))
-            p.addLine(to: CGPoint(x: x + half, y: r.maxY - 1))
+            p.addLine(to: CGPoint(x: ax - half, y: edge))
+            p.addLine(to: CGPoint(x: ax - soft, y: tip + soft * 0.6))
+            p.addQuadCurve(to: CGPoint(x: ax + soft, y: tip + soft * 0.6), control: CGPoint(x: ax, y: tip - soft * 0.3))
+            p.addLine(to: CGPoint(x: ax + half, y: edge))
         }
+        p.addLine(to: CGPoint(x: box.maxX - r, y: box.minY))
+        p.addArc(center: CGPoint(x: box.maxX - r, y: box.minY + r), radius: r, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+        p.addLine(to: CGPoint(x: box.maxX, y: box.maxY - r))
+        p.addArc(center: CGPoint(x: box.maxX - r, y: box.maxY - r), radius: r, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        // Bottom edge, right to left, with the arrow when it points down.
+        if !pointsUp {
+            p.addLine(to: CGPoint(x: ax + half, y: edge))
+            p.addLine(to: CGPoint(x: ax + soft, y: tip - soft * 0.6))
+            p.addQuadCurve(to: CGPoint(x: ax - soft, y: tip - soft * 0.6), control: CGPoint(x: ax, y: tip + soft * 0.3))
+            p.addLine(to: CGPoint(x: ax - half, y: edge))
+        }
+        p.addLine(to: CGPoint(x: box.minX + r, y: box.maxY))
+        p.addArc(center: CGPoint(x: box.minX + r, y: box.maxY - r), radius: r, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        p.addLine(to: CGPoint(x: box.minX, y: box.minY + r))
+        p.addArc(center: CGPoint(x: box.minX + r, y: box.minY + r), radius: r, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
         p.closeSubpath()
         return p
+    }
+}
+
+/// The highlight around the target: a glowing ring that breathes.
+private struct PulsingRing: View {
+    let size: CGSize
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            let pulse = (sin(t * 3.2) + 1) / 2
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(style.glow, lineWidth: 2.5)
+                .shadow(color: style.glow.opacity(0.7 + 0.3 * pulse), radius: 6 + 8 * pulse)
+                .frame(width: size.width, height: size.height)
+        }
     }
 }

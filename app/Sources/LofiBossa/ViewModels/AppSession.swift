@@ -140,6 +140,7 @@ final class AppSession {
             backgroundModel = model
         } else if !model.isGeneratorBusy {
             model.teardown()
+            store.removeIfUntouched(model.project.id)   // opened and left without a note: nothing to keep
         }
     }
 

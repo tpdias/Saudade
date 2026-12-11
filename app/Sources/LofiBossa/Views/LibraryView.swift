@@ -18,6 +18,11 @@ struct SidebarView: View {
     var body: some View {
         List(selection: listSelection) {
             Section {
+                SidebarBrand()
+                    .listRowSeparator(.hidden)
+                    .selectionDisabled()
+            }
+            Section {
                 Label("All Projects", systemImage: "square.grid.2x2")
                     .badge(store.active.count)
                     .tag(SidebarSelection.allProjects)
@@ -32,8 +37,7 @@ struct SidebarView: View {
             if !store.recent.isEmpty {
                 Section("Recent") {
                     ForEach(store.recent) { project in
-                        Label(project.name, systemImage: "music.note")
-                            .lineLimit(1)
+                        SidebarSongRow(project: project)
                             .tag(SidebarSelection.project(project.id))
                             .help(ProjectCard.meta(for: project))
                     }
@@ -42,17 +46,20 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button {
-                session.newProject()
-            } label: {
-                Label("New Project", systemImage: "plus")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                Button {
+                    session.newProject()
+                } label: {
+                    Label("New Project", systemImage: "plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.saudadePlain)
+                .accessibilityIdentifier("sidebar-new-project")
+                .onboardingTarget(.newSong)
+                SidebarAboutButton()
             }
-            .buttonStyle(.saudadePlain)
             .padding(.horizontal, SaudadeSpace.s8)
             .padding(.vertical, SaudadeSpace.s8)
-            .accessibilityIdentifier("sidebar-new-project")
-            .onboardingTarget(.newSong)
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: SaudadeSize.sidebar, max: 280)
     }
@@ -109,7 +116,6 @@ struct LibraryGridView: View {
                 grid
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { LibraryFooter() }
         .background {
             Color.canvas
             // Behind the songs, in the empty space below them (first launch draws its own).
@@ -394,5 +400,21 @@ struct MoodStrip: View {
         }
         .scrollTargetBehavior(.viewAligned)
         .scrollClipDisabled()
+    }
+}
+
+/// A recent song in the sidebar: its picture, name and style, so it is easy to find.
+private struct SidebarSongRow: View {
+    let project: Project
+
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            ProjectSleeve(project: project)
+                .frame(width: 30, height: 30)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(project.name).lineLimit(1)
+                Text(project.style.shortTitle).saudadeFont(.meta).foregroundStyle(Color.ink3).lineLimit(1)
+            }
+        }
     }
 }
