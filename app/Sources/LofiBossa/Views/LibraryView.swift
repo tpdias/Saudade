@@ -561,8 +561,6 @@ private struct SidebarSongRow: View {
 
     var body: some View {
         HStack(spacing: SaudadeSpace.s8) {
-            ProjectSleeve(project: project)
-                .frame(width: 30, height: 30)
             VStack(alignment: .leading, spacing: 0) {
                 Text(project.name).lineLimit(1)
                 Text(project.style.shortTitle).saudadeFont(.meta).foregroundStyle(Color.ink3).lineLimit(1)
