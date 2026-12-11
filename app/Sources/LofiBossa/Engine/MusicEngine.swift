@@ -46,6 +46,15 @@ enum MusicEngine {
         return o
     }
 
+    /// Stretches inside the song (not its first or last second) where a track has no onset for longer than `limit`.
+    static func silentStretches(_ notes: [Note], seconds: Double, longerThan limit: Double) -> [ClosedRange<Double>] {
+        guard !notes.isEmpty else { return [] }   // wholly silent tracks are handled by the retry above
+        let edges = [0.0] + notes.map(\.start).sorted() + [seconds]
+        return zip(edges, edges.dropFirst()).compactMap { a, b in
+            b - a > limit && b - a < seconds ? a...b : nil
+        }
+    }
+
     private static func allNotes(_ tracks: [TrackID: [Note]]) -> [Note] { tracks.values.flatMap { $0 } }
     private static func end(_ notes: [Note]) -> Double { notes.map { $0.start + $0.duration }.max() ?? 0 }
 
@@ -84,6 +93,21 @@ enum MusicEngine {
             events = events.filter { !t.modelInstruments.contains($0.instrument) } + part
             byTrack[t] = NoteEvents.notes(from: part)[t] ?? []
             stage("\(t.rawValue): \(byTrack[t]?.count ?? 0) notes")
+        }
+
+        // A rhythm part that drops out for many seconds in the middle of a song sounds like a mistake:
+        // write just that stretch again (a short pass, not the whole song).
+        for t in free where t == .drums || t == .bass {
+            for gap in silentStretches(byTrack[t] ?? [], seconds: seconds, longerThan: t == .drums ? 5 : 8) {
+                stage("\(t.rawValue) is silent from \(Int(gap.lowerBound)) s to \(Int(gap.upperBound)) s: writing it again")
+                let current = free.flatMap { track in byTrack[track]?.isEmpty == false ? NoteEvents.events(for: [track: byTrack[track] ?? []]) : [] }
+                let others = EventOps.sort(fixed + current.filter { e in !t.modelInstruments.contains(e.instrument) })
+                let own = NoteEvents.events(for: [t: byTrack[t] ?? []])
+                let filled = try await Sampler.rewriteRange(model: model, events: EventOps.sort(others + own), instruments: t.modelInstruments,
+                                                           start: gap.lowerBound + 0.25, end: gap.upperBound - 0.25, options: options, seed: seed &+ 7)
+                let fresh = NoteEvents.notes(from: filled)[t] ?? []
+                byTrack[t] = ((byTrack[t] ?? []) + fresh).sorted { ($0.start, $0.pitch) < ($1.start, $1.pitch) }
+            }
         }
 
         let written = free.flatMap { byTrack[$0] ?? [] }
