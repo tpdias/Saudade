@@ -5,7 +5,9 @@ import AVFoundation
 final class AudioEngine {
     enum ExportFormat { case wav, m4a }
 
-    private let engine = AVAudioEngine()
+    /// Optional only so `deinit` can release it inside `AudioGraphLock`; it is never nil before.
+    private var engineStorage: AVAudioEngine? = AVAudioEngine()
+    private var engine: AVAudioEngine { engineStorage! }
     private var samplers: [TrackID: AVAudioUnitSampler] = [:]
     private var chains: [TrackID: TrackChain] = [:]
     private var loadedPrograms: [TrackID: UInt8] = [:]
@@ -78,6 +80,24 @@ final class AudioEngine {
 
     init(soundBank: URL? = AudioEngine.defaultSoundBank) {
         self.soundBank = soundBank
+        AudioGraphLock.run { buildGraph() }
+    }
+
+    /// Stops and releases the engine and sequencer under `AudioGraphLock`. Without this they were
+    /// released after `deinit`, and their dealloc (which stops and uninitializes the graph) could
+    /// overlap the Radio renderer starting its own engine on another thread.
+    deinit {
+        AudioGraphLock.run {
+            sequencer?.stop()
+            sequencer = nil
+            engineStorage?.stop()
+            samplers = [:]
+            chains = [:]
+            engineStorage = nil
+        }
+    }
+
+    private func buildGraph() {
         let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
         for node in [trackMix, lowPass, reverb, vinyl.node, background.node] as [AVAudioNode] { engine.attach(node) }
         for id in TrackID.allCases {
@@ -106,7 +126,9 @@ final class AudioEngine {
     var outputNode: AVAudioNode { engine.mainMixerNode }
 
     func start() throws {
-        if !engine.isRunning { try engine.start() }
+        try AudioGraphLock.run {
+            if !engine.isRunning { try engine.start() }
+        }
     }
 
     // MARK: Sound
@@ -177,6 +199,10 @@ final class AudioEngine {
     // MARK: Song and transport
 
     func load(_ snapshot: SongSnapshot) {
+        AudioGraphLock.run { swapSequencer(for: snapshot) }
+    }
+
+    private func swapSequencer(for snapshot: SongSnapshot) {
         if let old = sequencer {
             old.stop()
             for track in old.tracks { track.destinationAudioUnit = nil }
@@ -283,20 +309,25 @@ final class AudioEngine {
         guard let sequencer else { return [] }
         stop()
         vinylGate = includeVinyl   // the file should have the vinyl, even though nothing plays live
-        engine.stop()
         let renderFormat = AVAudioFormat(standardFormatWithSampleRate: Self.renderRate, channels: 2)!
-        try engine.enableManualRenderingMode(.offline, format: renderFormat, maximumFrameCount: 4096)
+        try AudioGraphLock.run {
+            engine.stop()
+            try engine.enableManualRenderingMode(.offline, format: renderFormat, maximumFrameCount: 4096)
+        }
         reloadInstruments()
         defer {
             vinylGate = false
             sequencer.stop()
-            engine.stop()
-            engine.disableManualRenderingMode()
+            AudioGraphLock.run {
+                engine.stop()
+                engine.disableManualRenderingMode()
+            }
             sequencer.currentPositionInSeconds = 0
             reloadInstruments()
-            if restartsLiveEngine { try? engine.start() }
+            if restartsLiveEngine { try? start() }
         }
-        try engine.start()
+        // The lock covers the start, not the render loop below, which runs unlocked.
+        try AudioGraphLock.run { try engine.start() }
         let start = range?.lowerBound ?? 0
         let end = range?.upperBound ?? seconds
         sequencer.currentPositionInSeconds = start
