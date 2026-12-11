@@ -46,6 +46,19 @@ enum MusicEngine {
         return o
     }
 
+    /// Fewest notes per second a part may have before it counts as "left out" and is written again.
+    /// Measured on 8 songs: parts under these were thin enough to sound like a mistake (a guitar with
+    /// 21 notes in 40 s, drums at 1 hit a second); the drums get more than a chord part because a
+    /// beat is made of many small hits.
+    static func minNotesPerSecond(_ track: TrackID) -> Double {
+        switch track {
+        case .drums: 1.5
+        case .bass: 0.5
+        case .piano, .guitar: 0.6
+        default: 0.25
+        }
+    }
+
     /// Stretches inside the song (not its first or last second) where a track has no onset for longer than `limit`.
     static func silentStretches(_ notes: [Note], seconds: Double, longerThan limit: Double) -> [ClosedRange<Double>] {
         guard !notes.isEmpty else { return [] }   // wholly silent tracks are handled by the retry above
@@ -82,14 +95,14 @@ enum MusicEngine {
         stage("main pass: \(events.count) notes")
         // The model often leaves an instrument out: write a part for any silent track.
         var byTrack = NoteEvents.notes(from: events)
-        for t in free where Double(byTrack[t]?.count ?? 0) < 0.25 * seconds {
+        for t in free where Double(byTrack[t]?.count ?? 0) < minNotesPerSecond(t) * seconds {
             stage("\(t.rawValue) is nearly silent (\(byTrack[t]?.count ?? 0) notes): writing a part for it")
             let others = fixed + events.filter { e in free.contains { $0 != t && $0.modelInstruments.contains(e.instrument) } }
             // It already came back silent once: start with rests discouraged instead of repeating
             // that attempt (each full pass on the device costs tens of seconds).
             let part = try await Sampler.accompany(model: model, fixed: EventOps.sort(others), seconds: seconds,
                                                    instruments: t.modelInstruments, options: options, seed: seed,
-                                                   restPenalties: [4, .infinity])
+                                                   minNotesPerSecond: minNotesPerSecond(t), restPenalties: [4, .infinity])
             events = events.filter { !t.modelInstruments.contains($0.instrument) } + part
             byTrack[t] = NoteEvents.notes(from: part)[t] ?? []
             stage("\(t.rawValue): \(byTrack[t]?.count ?? 0) notes")
