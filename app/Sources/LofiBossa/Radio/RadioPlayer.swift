@@ -75,7 +75,7 @@ final class RadioPlayer: RadioOutput {
     }
 
     func play() throws {
-        if !engine.isRunning { try engine.start() }
+        try AudioGraphLock.run { if !engine.isRunning { try engine.start() } }
         player.volume = 1
         player.play()
         isPlaying = true
@@ -92,7 +92,7 @@ final class RadioPlayer: RadioOutput {
     func stop() {
         generation += 1
         player.stop()
-        engine.stop()
+        AudioGraphLock.run { engine.stop() }
         isPlaying = false
         lastPlayed = 0
         framesInMemory = 0
