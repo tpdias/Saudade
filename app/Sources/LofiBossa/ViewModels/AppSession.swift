@@ -24,7 +24,10 @@ final class AppSession {
         if let radioStorage { return radioStorage }
         // The demo's ratings (`--radio-history`) are not saved over the listener's own.
         let keepsTaste = !CommandLine.arguments.contains("--radio-history")
-        let station = RadioStation(generator: generator, settings: .saved(), tasteDefaults: keepsTaste ? .standard : nil)
+        // Songs are named by the on-device model, except with the fake generator (UI tests).
+        let namer: (any RadioSongNaming)? = CommandLine.arguments.contains("--fake-generator") ? nil : OnDeviceSongNamer()
+        let station = RadioStation(generator: generator, settings: .saved(), tasteDefaults: keepsTaste ? .standard : nil,
+                                   namer: namer)
         radioStorage = station
         nowPlaying = RadioNowPlaying(station: station) { [weak self] in self?.playRadio() }
         return station
