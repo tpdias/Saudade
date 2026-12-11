@@ -9,38 +9,39 @@ final class GenerationQueueTests: XCTestCase {
         let q = GenerationQueue()
         let a = UUID(), b = UUID(), c = UUID()
         var started: [UUID] = []
-        q.request(a) { started.append(a) }
-        q.request(b) { started.append(b) }
-        q.request(c) { started.append(c) }
+        var entries: [GenerationQueue.Entry] = []
+        for id in [a, b, c] { q.request(id) { e in started.append(id); entries.append(e) } }
         XCTAssertEqual(started, [a])
         XCTAssertEqual(q.position(of: b), 1)
         XCTAssertEqual(q.position(of: c), 2)
-        q.finished(a)
+        q.finished(entries[0])
         XCTAssertEqual(started, [a, b])
         XCTAssertEqual(q.position(of: c), 1)
-        q.finished(b); q.finished(c)
+        q.finished(entries[1]); q.finished(entries[2])
         XCTAssertNil(q.running)
     }
 
-    func testLeavingTheLineSkipsThatSong() {
-        let q = GenerationQueue()
-        let a = UUID(), b = UUID(), c = UUID()
-        var started: [UUID] = []
-        q.request(a) { started.append(a) }
-        q.request(b) { started.append(b) }
-        q.request(c) { started.append(c) }
-        XCTAssertTrue(q.leave(b))
-        q.finished(a)
-        XCTAssertEqual(started, [a, c])
-    }
-
-    func testAskingTwiceDoesNotQueueTwice() {
+    func testOneSongCanLineUSeveralTakes() {
         let q = GenerationQueue()
         let a = UUID(), b = UUID()
-        q.request(a) {}
-        q.request(b) {}
-        q.request(b) {}
-        XCTAssertEqual(q.waiting, [b])
+        var order: [UUID] = []
+        var entries: [GenerationQueue.Entry] = []
+        for id in [a, a, b, a] { q.request(id) { e in order.append(id); entries.append(e) } }
+        XCTAssertEqual(q.count(of: a), 2)
+        XCTAssertEqual(q.position(of: b), 2)
+        for i in 0..<4 { q.finished(entries[i]) }
+        XCTAssertEqual(order, [a, a, b, a])
+    }
+
+    func testLeavingTheLineSkipsThatSongsTakes() {
+        let q = GenerationQueue()
+        let a = UUID(), b = UUID(), c = UUID()
+        var order: [UUID] = []
+        var entries: [GenerationQueue.Entry] = []
+        for id in [a, b, b, c] { q.request(id) { e in order.append(id); entries.append(e) } }
+        XCTAssertTrue(q.leave(b))
+        q.finished(entries[0])
+        XCTAssertEqual(order, [a, c])
     }
 
     func testTwoSongsGenerateOneAfterTheOther() async throws {
@@ -61,17 +62,22 @@ final class GenerationQueueTests: XCTestCase {
         XCTAssertTrue(second.isQueued)
         XCTAssertEqual(second.queuePosition, 1)
         XCTAssertFalse(second.isGenerating)
+        // the same song can line up another take while it waits, and the writing one can too
+        second.generate()
+        first.generate()
+        XCTAssertEqual(second.queuedTakes, 2)
+        XCTAssertEqual(first.queuedTakes, 1)
 
         // back to the first song: the same writing view model, not a fresh one
         session.open(a); session.syncActiveModel()
         XCTAssertTrue(session.activeModel === first)
         XCTAssertTrue(first.isGenerating)
 
-        for _ in 0..<100 where !(second.project.hasGenerated && first.project.hasGenerated) {
+        for _ in 0..<200 where first.project.versions.count < 2 || second.project.versions.count < 2 {
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTAssertTrue(first.project.hasGenerated)
-        XCTAssertTrue(second.project.hasGenerated)
+        XCTAssertEqual(first.project.versions.count, 2)
+        XCTAssertEqual(second.project.versions.count, 2)
         XCTAssertFalse(second.isQueued)
     }
 }
