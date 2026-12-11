@@ -91,12 +91,12 @@ struct WritingWave: View {
                 let head = size.width * CGFloat(progress)
                 let step: CGFloat = 7
                 var x: CGFloat = 3
-                while x < size.width {
+                while x < size.width - 1 {
                     let u = Double(x / size.width)
                     // two waves of different speed make it feel like it is being made, not looped
                     let wave = 0.5 + 0.5 * sin(u * 26 - t * 3.2) * (0.6 + 0.4 * sin(u * 7 + t * 1.3))
                     let behind = max(0, 1 - Double((head - x) / max(size.width * 0.35, 1)))   // 1 at the head, 0 far behind
-                    let reach = x <= head ? 0.12 + 0.88 * behind : 0.10        // ahead of the head: faint
+                    let reach = x <= head ? 0.30 + 0.70 * behind : 0.30        // the wave runs the whole lane; it is tallest at the head
                     let h = max(3, size.height * 0.62 * CGFloat(wave * reach + 0.06))
                     let bar = CGRect(x: x, y: (size.height - h) / 2, width: 3, height: h)
                     ctx.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(color.opacity(0.18 + 0.5 * reach)))

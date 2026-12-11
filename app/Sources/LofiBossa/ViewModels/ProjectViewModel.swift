@@ -35,6 +35,12 @@ final class ProjectViewModel {
     private(set) var phase: GenerationPhase = .idle
     var status: GeneratorStatus { generator.currentStatus }
     private var generateTask: Task<Void, Never>?
+    /// One write at a time across songs (set by `AppSession`; nil = no waiting).
+    @ObservationIgnored var queue: GenerationQueue?
+    /// Asked to generate but waiting for another song's write to end.
+    private(set) var isQueued = false
+    /// 1 = next up, while queued.
+    var queuePosition: Int? { queue?.position(of: project.id) }
     private var rewriteAttempts: [TrackID: Int] = [:]
 
     // Transport
@@ -82,6 +88,7 @@ final class ProjectViewModel {
     /// after the view model that scheduled it is gone.
     func teardown() {
         pause()
+        if isQueued { queue?.leave(project.id); isQueued = false }
         generateTask?.cancel()
     }
 
@@ -102,7 +109,7 @@ final class ProjectViewModel {
     var canRedo: Bool { isPianoRollOpen ? canRedoNoteEdit : canRedoVersion }
     var canUndoVersion: Bool { (currentIndex ?? 0) > 0 }
     var canRedoVersion: Bool { (currentIndex ?? -1) < project.versions.count - 1 }
-    var isGeneratorBusy: Bool { if case .idle = phase { false } else { if case .failed = phase { false } else { true } } }
+    var isGeneratorBusy: Bool { isQueued || { if case .idle = phase { false } else { if case .failed = phase { false } else { true } } }() }
     var isGenerating: Bool { if case .generating = phase { true } else { false } }
     var rewritingTrack: TrackID? { if case .rewriting(let t, _) = phase { t } else { nil } }
 
@@ -151,12 +158,23 @@ final class ProjectViewModel {
         return !snapshot.tracks.allSatisfy(\.isLocked)
     }
 
+    /// Writes a new take: right away, or when the song being written now is done.
     func generate() {
         guard !isGeneratorBusy, canGenerate else { return }
+        guard let queue else { startGenerate(); return }
+        isQueued = true
+        queue.request(project.id) { [weak self] in
+            self?.isQueued = false
+            self?.startGenerate()
+        }
+    }
+
+    private func startGenerate() {
         let locked = lockedTracks
         let seed = project.pinnedSeed ?? UInt32.random(in: 0...UInt32.max)
         phase = .generating(startedAt: .now, seed: seed)
         generateTask = Task {
+            defer { queue?.finished(project.id) }
             do {
                 for try await event in generator.generate(
                     style: project.style, model: activeModel, length: project.lengthSeconds,
@@ -224,6 +242,7 @@ final class ProjectViewModel {
     }
 
     func cancelGenerate() {
+        if isQueued, queue?.leave(project.id) == true { isQueued = false; return }
         generateTask?.cancel()
     }
 

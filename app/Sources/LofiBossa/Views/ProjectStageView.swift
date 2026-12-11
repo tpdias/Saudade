@@ -36,9 +36,11 @@ struct ProjectStageView: View {
                         .accessibilityLabel("Redo")
                     Button { showExportSheet = true } label: { Label("Export", systemImage: "square.and.arrow.up") }
                         .disabled(snapshot == nil).help("Export… (⌘E)")
-                    Button { showInspector.toggle() } label: { Image(systemName: "sidebar.trailing") }
-                        .help("Show or hide the inspector (⌥⌘I)")
-                        .accessibilityLabel("Inspector")
+                }
+                // Closed: at the far right of the window. Open, the inspector's own toolbar
+                // (RootView) carries it, so it stays above the inspector and moves with it.
+                if !showInspector {
+                    ToolbarItem(placement: .primaryAction) { InspectorToggleButton(isShown: $showInspector) }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
@@ -173,7 +175,15 @@ private struct BandActions: View {
             .help(L("Continue the song for \(Int(ProjectViewModel.extendStep)) more seconds (up to 3:00)"))
             .accessibilityIdentifier("extend")
             .accessibilityInputLabels(["Extend", "Continue the song", "Make it longer"])
-        if model.isGenerating {
+        if model.isQueued {
+            Button(action: model.cancelGenerate) {
+                Label(model.queuePosition.map { L("#\($0) in line") } ?? L("In line"), systemImage: "hourglass")
+            }
+            .buttonStyle(.saudadeBand())
+            .help("Another song is being written. Yours starts next; click to leave the line.")
+            .accessibilityIdentifier("generate-queued")
+            .accessibilityLabel(model.queuePosition.map { L("Waiting in line, number \($0). Click to leave the line.") } ?? L("Waiting in line"))
+        } else if model.isGenerating {
             Button(action: model.cancelGenerate) { Label("Stop", systemImage: "stop.fill") }
                 .buttonStyle(.saudadeBand())
                 .help("Stop writing; your current take stays")
@@ -237,6 +247,9 @@ private struct EmptyStage: View {
                     Rectangle().fill(Color.sgLine).frame(width: 1)
                     ZStack {
                         style.ground
+                        if model.isGenerating {
+                            WritingWave(color: id.sgNoteColor, startedAt: model.writeStartedAt)
+                        }
                         if model.isGenerating || model.status == .starting {
                             WriteHead(startedAt: model.writeStartedAt)
                         }
@@ -249,7 +262,9 @@ private struct EmptyStage: View {
         }
         .background(style.ground)
         .overlay {
-            if !model.isGenerating {
+            if model.isQueued {
+                QueueCard(position: model.queuePosition)
+            } else if !model.isGenerating {
                 VStack(spacing: SaudadeSpace.s12) {
                     Text("Nothing written yet").saudadeFont(.displayM).foregroundStyle(Color.sgInk)
                     Text("Generate writes piano, guitar, bass and drums.")
@@ -617,5 +632,48 @@ struct ModelPopup: View {
         .help(model.hasFinetunedForStyle
               ? L("Which weights write the notes (a testing control)")
               : L("\(model.project.style.title) has no fine-tuned model yet, so the pretrained one is used"))
+    }
+}
+
+
+/// "#2 in line": shown over an empty song that is waiting for another song's write to end.
+struct QueueCard: View {
+    let position: Int?
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: SaudadeSpace.s8) {
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { i in
+                    TimelineView(.animation(paused: reduceMotion)) { tl in
+                        let t = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate
+                        Circle().fill(style.stageGlow)
+                            .frame(width: 8, height: 8)
+                            .opacity(0.35 + 0.65 * (0.5 + 0.5 * sin(t * 3 - Double(i) * 0.9)))
+                    }
+                }
+            }
+            Text(position.map { L("#\($0) in line") } ?? L("In line"))
+                .saudadeFont(.displayM).foregroundStyle(Color.sgInk)
+            Text("Another song is being written. This one starts as soon as it is done.")
+                .saudadeFont(.body).foregroundStyle(Color.sgInk2)
+        }
+        .multilineTextAlignment(.center)
+        .padding(SaudadeSpace.s24)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// Shows or hides the inspector; sits at the right end of the window's toolbar.
+struct InspectorToggleButton: View {
+    @Binding var isShown: Bool
+
+    var body: some View {
+        Button { isShown.toggle() } label: { Image(systemName: "sidebar.trailing") }
+            .help("Show or hide the inspector (⌥⌘I)")
+            .accessibilityLabel("Inspector")
+            .accessibilityIdentifier("inspector-toggle")
     }
 }
