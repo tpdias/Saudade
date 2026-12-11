@@ -22,7 +22,9 @@ final class AppSession {
     /// opens it never builds its audio engines). It shares the app's one generator.
     var radio: RadioStation {
         if let radioStorage { return radioStorage }
-        let station = RadioStation(generator: generator, settings: .saved())
+        // The demo's ratings (`--radio-history`) are not saved over the listener's own.
+        let keepsTaste = !CommandLine.arguments.contains("--radio-history")
+        let station = RadioStation(generator: generator, settings: .saved(), tasteDefaults: keepsTaste ? .standard : nil)
         radioStorage = station
         nowPlaying = RadioNowPlaying(station: station) { [weak self] in self?.playRadio() }
         return station
@@ -50,12 +52,18 @@ final class AppSession {
         }
     }
 
-    /// Keeps the Radio's current song as a project (its notes so far) and returns it.
+    /// Keeps a Radio song as a project and returns it: `song` (one from Recently played), or
+    /// the song playing now with its notes so far. It takes the mood it was written in.
     @discardableResult
-    func saveRadioSong() -> Project? {
-        guard let station = radioIfCreated, let song = station.songToSave else { return nil }
-        return store.save(song, mood: station.settings.mood, background: station.settings.background)
+    func saveRadioSong(_ song: RadioSong? = nil) -> Project? {
+        guard let station = radioIfCreated, let song = song ?? station.songToSave else { return nil }
+        let project = store.save(song, mood: song.mood ?? station.settings.mood, background: station.settings.background)
+        savedRadioSongs[song.id] = project.id
+        return project
     }
+
+    /// The Radio songs saved this session (song id → project), so Recently played shows Saved.
+    private(set) var savedRadioSongs: [Int: Project.ID] = [:]
 
     init(store: ProjectStore, generator: (any GeneratorClient)? = nil) {
         self.store = store

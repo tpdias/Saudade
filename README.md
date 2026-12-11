@@ -98,7 +98,9 @@ exactly those per-track effects, `--fx none` renders every track unprocessed, an
 the model for an instant, deterministic one (no Python), with `--fake-delay SECONDS` to make it
 take time. `--radio` opens the Radio and starts it (for screenshots and demo recordings), with
 `--radio-mood "Beach sunset"`, `--radio-budget eco|balanced|fast` and `--radio-paused` to
-open it without playing. `--radio-bench model.aimodel [minutes] [--units cpu|gpu|ane]`
+open it without playing; `--radio-history N` (with `--fake-generator`) plays N songs briefly,
+rating two of them, so Recently played and the steering readout have something to show (its
+ratings aren't saved). `--radio-bench model.aimodel [minutes] [--units cpu|gpu|ane]`
 measures how long the model takes per second of Radio music.
 On iOS, `--layout compact|regular|twoPage|tabletop` forces a layout on any
 simulator, and `--local-generator` uses a server already running on the Mac.
