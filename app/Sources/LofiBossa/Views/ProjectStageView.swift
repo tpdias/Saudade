@@ -36,11 +36,7 @@ struct ProjectStageView: View {
                         .accessibilityLabel("Redo")
                     Button { showExportSheet = true } label: { Label("Export", systemImage: "square.and.arrow.up") }
                         .disabled(snapshot == nil).help("Export… (⌘E)")
-                }
-                // Closed: at the far right of the window. Open, the inspector's own toolbar
-                // (RootView) carries it, so it stays above the inspector and moves with it.
-                if !showInspector {
-                    ToolbarItem(placement: .primaryAction) { InspectorToggleButton(isShown: $showInspector) }
+                    InspectorToggleButton(isShown: $showInspector)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
