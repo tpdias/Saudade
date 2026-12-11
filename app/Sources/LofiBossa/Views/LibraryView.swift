@@ -556,6 +556,7 @@ struct MoodStrip: View {
 
 /// A recent song in the sidebar: its picture, name and style, so it is easy to find.
 private struct SidebarSongRow: View {
+    @Environment(AppSession.self) private var session
     let project: Project
 
     var body: some View {
@@ -566,6 +567,39 @@ private struct SidebarSongRow: View {
                 Text(project.name).lineLimit(1)
                 Text(project.style.shortTitle).saudadeFont(.meta).foregroundStyle(Color.ink3).lineLimit(1)
             }
+            Spacer(minLength: 0)
+            if let model = session.liveModel(for: project.id) { SidebarWriteBadge(model: model) }
+        }
+    }
+}
+
+/// "Writing" (a little wave) or "#2" (in line) on a sidebar song.
+private struct SidebarWriteBadge: View {
+    let model: ProjectViewModel
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if model.isQueued {
+            Text(model.queuePosition.map { "#\($0)" } ?? "…")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Capsule().fill(Color.ink3.opacity(0.25)))
+                .help("Waiting in line")
+                .accessibilityLabel("Waiting in line")
+        } else if model.isGenerating {
+            TimelineView(.animation(paused: reduceMotion)) { tl in
+                let t = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 2) {
+                    ForEach(0..<4, id: \.self) { i in
+                        Capsule().fill(style.glow)
+                            .frame(width: 2.5, height: 4 + 9 * (0.5 + 0.5 * sin(t * 5 - Double(i) * 0.9)))
+                    }
+                }
+                .frame(height: 14)
+            }
+            .help("Being written")
+            .accessibilityLabel("Being written")
         }
     }
 }

@@ -45,6 +45,9 @@ struct RootView: View {
                     .inspector(isPresented: $showInspector) {
                         InspectorView(model: model)
                             .inspectorColumnWidth(min: 240, ideal: SaudadeSize.inspector, max: 340)
+                            .toolbar {
+                                ToolbarItem(placement: .primaryAction) { InspectorToggleButton(isShown: $showInspector) }
+                            }
                     }
                     .id(id)   // fresh toolbar/focus state when switching projects
             } else {

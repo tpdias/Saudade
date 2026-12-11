@@ -133,6 +133,19 @@ final class AppSession {
     /// stops it.
     private(set) var backgroundModel: ProjectViewModel?
 
+    /// One take is written at a time; the rest wait in this line.
+    let generationQueue = GenerationQueue()
+    /// Songs the user left while they were being written (or waiting to be): they carry on, and
+    /// coming back finds the same progress instead of a fresh, idle view model.
+    private var writingModels: [Project.ID: ProjectViewModel] = [:]
+
+    /// The live view model of a song, if it has one (open, playing in the background, or writing).
+    func liveModel(for id: Project.ID) -> ProjectViewModel? {
+        if activeModel?.project.id == id { return activeModel }
+        if backgroundModel?.project.id == id { return backgroundModel }
+        return writingModels[id]
+    }
+
     /// Stops and drops the song playing in the background (the mini player's close button, or
     /// something else starting to play).
     func stopBackground() {
@@ -149,7 +162,9 @@ final class AppSession {
         if model.isPlaying {
             if backgroundModel !== model { stopBackground() }
             backgroundModel = model
-        } else if !model.isGeneratorBusy {
+        } else if model.isGeneratorBusy {
+            writingModels[model.project.id] = model   // keeps writing (or waiting its turn) while the user is elsewhere
+        } else {
             model.teardown()
             store.removeIfUntouched(model.project.id)   // opened and left without a note: nothing to keep
         }
@@ -157,6 +172,7 @@ final class AppSession {
 
     private func makeModel(for project: Project) -> ProjectViewModel {
         let model = ProjectViewModel(project: project, store: store, generator: generator)
+        model.queue = generationQueue
         model.onWillPlay = { [weak self, weak model] in
             self?.radioIfCreated?.pause()
             if let self, self.backgroundModel !== model { self.stopBackground() }
@@ -179,7 +195,10 @@ final class AppSession {
         }
         if activeModel?.project.id != id {
             park(activeModel)
-            if let model = backgroundModel, model.project.id == id {
+            writingModels = writingModels.filter { $0.value.isGeneratorBusy }
+            if let model = writingModels.removeValue(forKey: id) {
+                activeModel = model   // still writing: the same progress, not a new view model
+            } else if let model = backgroundModel, model.project.id == id {
                 backgroundModel = nil   // back to the song that was playing: it carries on, now in front
                 activeModel = model
             } else {
