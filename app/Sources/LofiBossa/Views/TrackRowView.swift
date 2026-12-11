@@ -27,6 +27,8 @@ struct TrackRowView: View {
     /// When the current write began (nil while the generator is starting).
     var writeStartedAt: Date? = nil
     var isGeneratorBusy = false
+    /// This track's place in the rewrite line (1 = next), nil = not waiting.
+    var rewriteSlot: Int? = nil
     var compact = false                       // true while the piano roll is open
     var songBusyness: Double = Project.defaultBusyness
     var songNoteLength: Double = Project.defaultNoteLength
@@ -184,11 +186,11 @@ struct TrackRowView: View {
                                         songNoteLength: songNoteLength, onReset: onResetEffects)
                         .chromeAppearance()
                 }
-            if isRewriting {
-                Button(action: onCancelRewrite) { Image(systemName: "stop.fill") }
+            if isRewriting || rewriteSlot != nil {
+                Button(action: onCancelRewrite) { Image(systemName: isRewriting ? "stop.fill" : "hourglass") }
                     .buttonStyle(StageIconButtonStyle(size: metrics.iconButton))
-                    .help("Stop rewriting")
-                    .accessibilityLabel("Stop rewriting \(track.id.title)")
+                    .help(isRewriting ? "Stop rewriting" : "Waiting in line; click to leave")
+                    .accessibilityLabel(isRewriting ? "Stop rewriting \(track.id.title)" : "Leave the line for \(track.id.title)")
             } else {
                 Button(action: onRewrite) { Image(systemName: "arrow.triangle.2.circlepath") }
                     .buttonStyle(StageIconButtonStyle(size: metrics.iconButton))
@@ -200,7 +202,12 @@ struct TrackRowView: View {
     }
 
     @ViewBuilder private var volumeOrProgress: some View {
-        if isWritingLane || isRewriting || (isGeneratingSong && track.isLocked) {
+        if let slot = rewriteSlot, !isRewriting {
+            Label("#\(slot) in line", systemImage: "hourglass")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.sgInk2)
+                .frame(height: 16)
+        } else if isWritingLane || isRewriting || (isGeneratingSong && track.isLocked) {
             TagWriteProgress(track: track.id, startedAt: writeStartedAt, expected: isGeneratingSong ? 40 : 5,
                              isKept: isGeneratingSong && track.isLocked)
                 .frame(height: 16)
