@@ -6,7 +6,11 @@ import CoreAI
 
 @main
 enum Main {
+    /// When `main` began (for the `--radio` first-sound timing).
+    static let startedAt = Date()
+
     static func main() {
+        _ = startedAt
         let args = CommandLine.arguments
         if let flag = args.firstIndex(of: "--render"), args.count > flag + 3 {
             // Headless check of the audio path:  LofiBossa --render song.json lofi|bossa out.wav
@@ -50,6 +54,16 @@ enum Main {
             let seed = args.count > flag + 4 ? UInt64(args[flag + 4]) ?? 1 : 1
             Task { exit(await EngineGenerate.run(model: ModelFiles.resolve(args[flag + 1]), seconds: Double(args[flag + 2]) ?? 20,
                                                  output: URL(fileURLWithPath: args[flag + 3]), seed: seed)) }
+            dispatchMain()
+        }
+        if let flag = args.firstIndex(of: "--write-demo"), args.count > flag + 2 {
+            // The Radio's bundled demo song:  LofiBossa --write-demo lofi|bossa out.json [seconds] [seed]
+            guard #available(macOS 27.0, iOS 27.0, *) else { print("Core AI needs macOS/iOS 27"); exit(1) }
+            let style = MusicStyle(rawValue: args[flag + 1]) ?? .lofi
+            let seconds = args.count > flag + 3 ? Double(args[flag + 3]) ?? 90 : 90
+            let seed = args.count > flag + 4 ? UInt64(args[flag + 4]) ?? 1 : 1
+            Task { exit(await DevTools.writeDemo(style: style, seconds: seconds, seed: seed,
+                                                 output: URL(fileURLWithPath: args[flag + 2]))) }
             dispatchMain()
         }
         #endif
@@ -237,7 +251,18 @@ enum DevTools {
         }
         if let budget = value("--radio-budget").flatMap(RadioBudget.init(rawValue:)) { station.settings.budget = budget }
         session.openRadio()
-        if !args.contains("--radio-paused") { session.playRadio() }
+        if !args.contains("--radio-paused") {
+            let pressed = Date()
+            session.playRadio()
+            // How long a cold start takes to be heard (the bundled demo should make it < 1 s).
+            Task {
+                while station.state == .tuningIn { try? await Task.sleep(for: .milliseconds(5)) }
+                print(String(format: "RADIO first sound %.2f s after Play, %.2f s after launch (%@)",
+                             Date().timeIntervalSince(pressed), Date().timeIntervalSince(Main.startedAt),
+                             station.currentSong?.title ?? "-"))
+                fflush(stdout)
+            }
+        }
         if let count = value("--radio-history").flatMap(Int.init), count > 0 { fillHistory(station, songs: count) }
     }
 
@@ -419,11 +444,52 @@ enum DevTools {
     }
     #endif
 
+    #if canImport(CoreAI)
+    /// Writes a style's Radio demo (see `DemoSongs`) with the real model, in the style's demo
+    /// mood and with the station's settings for it, as `SongSnapshot` JSON.
+    @available(macOS 27.0, iOS 27.0, *)
+    static func writeDemo(style: MusicStyle, seconds: Double, seed: UInt64, output: URL) async -> Int32 {
+        guard let url = ModelFiles.url(for: style) else { print("no model for \(style.rawValue)"); return 1 }
+        do {
+            let mood = DemoSongs.mood(for: style)
+            let model = try await MusicModel(contentsOf: url)
+            let tracks = TrackID.core
+            let result = try await MusicEngine.generate(
+                model: model, seconds: seconds, seed: seed, tracks: tracks,
+                busyness: Dictionary(uniqueKeysWithValues: tracks.map { ($0, mood.busyness) }),
+                noteLength: Dictionary(uniqueKeysWithValues: tracks.map { ($0, mood.noteLength) }),
+                music: MusicSettings(key: mood.key, strictKey: false, tempo: mood.tempo, groove: mood.groove,
+                                     dynamics: mood.dynamics),
+                log: { print($0) })
+            var wire = WireSong(seed: Int(seed), seconds: result.seconds,
+                                tracks: Dictionary(uniqueKeysWithValues: tracks.map { ($0.rawValue, result.tracks[$0] ?? []) }),
+                                key: result.key)
+            wire.tempo = result.tempo?.bpm
+            wire.beatOffset = result.tempo?.offset
+            var song = wire.snapshot(style: style, instruments: style.defaultInstruments, tracks: tracks)
+            song.effects = MixEffects(warmth: mood.effects.warmth, reverb: mood.effects.reverb, vinyl: mood.effects.vinyl)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            try encoder.encode(song).write(to: output)
+            print(String(format: "wrote %@: %.0f s, %d notes, %@ at %.0f BPM", output.lastPathComponent, song.lengthSeconds,
+                         song.tracks.reduce(0) { $0 + $1.notes.count }, song.detectedKey ?? "?", song.tempo ?? 0))
+            return 0
+        } catch {
+            print("write demo failed: \(error)")
+            return 1
+        }
+    }
+    #endif
+
     static func render(wireSongPath: String, style name: String, output: String) -> Int32 {
         do {
-            let wire = try JSONDecoder().decode(WireSong.self, from: Data(contentsOf: URL(fileURLWithPath: wireSongPath)))
+            let data = try Data(contentsOf: URL(fileURLWithPath: wireSongPath))
             let style = MusicStyle(rawValue: name) ?? .lofi
-            var snapshot = wire.snapshot(style: style, instruments: style.defaultInstruments)
+            // A whole `SongSnapshot` (a Radio demo song) renders with its own mix; the wire
+            // format with the style's.
+            let saved = try? JSONDecoder().decode(SongSnapshot.self, from: data)
+            var snapshot = try saved
+                ?? JSONDecoder().decode(WireSong.self, from: data).snapshot(style: style, instruments: style.defaultInstruments)
             // `--fx piano.warmth=1,drums.grit=0.8` replaces the style's per-track effects with
             // exactly these (everything else neutral); `--fx none` renders every track unprocessed.
             if let flag = CommandLine.arguments.firstIndex(of: "--fx"), CommandLine.arguments.count > flag + 1 {
@@ -450,7 +516,7 @@ enum DevTools {
                 audio.setVolume(0.8, for: id)
                 audio.apply(snapshot.track(id).effects, for: id)
             }
-            audio.apply(style.defaultEffects)
+            audio.apply(saved?.effects ?? style.defaultEffects)
             audio.load(snapshot)
             let url = URL(fileURLWithPath: output)
             try audio.export(to: url, format: output.hasSuffix(".m4a") ? .m4a : .wav)

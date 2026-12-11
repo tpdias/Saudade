@@ -51,8 +51,10 @@ final class RadioTests: XCTestCase {
     final class FakeRenderer: RadioRendering {
         let sampleRate = 100.0
         private(set) var renders = 0
+        private(set) var renderedLengths: [Double] = []
         func render(_ song: SongSnapshot, tail: Double) async throws -> [[Float]] {
             renders += 1
+            renderedLengths.append(song.lengthSeconds)
             let body = Int(song.lengthSeconds * sampleRate), tailFrames = Int(tail * sampleRate)
             let channel = [Float](repeating: 0.5, count: body)
                 + (0..<tailFrames).map { 0.5 * Float(tailFrames - $0) / Float(tailFrames) }
@@ -69,15 +71,16 @@ final class RadioTests: XCTestCase {
     }
 
     private func makeStation(budget: RadioBudget, delay: Duration = .zero,
-                             conditions: RadioConditions = RadioConditions())
+                             conditions: RadioConditions = RadioConditions(),
+                             demo: @escaping (MusicStyle) -> SongSnapshot? = { _ in nil },
+                             renderer: FakeRenderer = FakeRenderer())
         -> (RadioStation, ManualOutput, FakeGeneratorClient) {
         let fake = FakeGeneratorClient()
         fake.delay = delay
-        let renderer = FakeRenderer()
         let output = ManualOutput(sampleRate: renderer.sampleRate)
         let station = RadioStation(generator: fake, settings: RadioSettings(mood: ScenePreset.all[0], budget: budget),
                                    output: output, renderer: renderer, conditions: { conditions },
-                                   timing: testTiming, seed: 7)
+                                   timing: testTiming, seed: 7, demo: demo)
         return (station, output, fake)
     }
 
@@ -203,6 +206,141 @@ final class RadioTests: XCTestCase {
         XCTAssertEqual(station.currentSong?.id, 1)
         XCTAssertGreaterThanOrEqual(station.currentSong?.writtenSeconds ?? 0, 12)
         station.stop()
+    }
+
+    // MARK: Demo first
+
+    /// A 60 s demo song, as `DemoSongs` would give for the style.
+    private func demoSong(_ style: MusicStyle) -> SongSnapshot {
+        var song = FakeGeneratorClient.song(style: style, length: 60, seed: 99)
+        song.detectedKey = "G minor"
+        song.tempo = 70
+        return song
+    }
+
+    func testTheDemoPlaysAtOnceWhileTheModelLoads() async throws {
+        let renderer = FakeRenderer()
+        let (station, output, fake) = makeStation(budget: .eco, demo: { self.demoSong($0) }, renderer: renderer)
+        fake.currentStatus = .starting   // the model is still loading
+        station.start()
+        await station.pump()   // one pump: no waiting for the writer or the model
+        XCTAssertEqual(station.state, .playing, "the demo is heard before the model has loaded")
+        XCTAssertTrue(output.isPlaying)
+        XCTAssertEqual(renderer.renderedLengths.prefix(3), [6, 8, 30], "short first stretches, so the first render is quick")
+        let demo = try XCTUnwrap(station.currentSong)
+        XCTAssertEqual(demo.id, 1)
+        XCTAssertEqual(demo.moodName, ScenePreset.all[0].name, "it plays as the station's mood (no retuning shown)")
+        XCTAssertEqual(demo.key, "G minor")
+        XCTAssertEqual(demo.tempo, 70)
+        XCTAssertEqual(demo.snapshot.effects.warmth, ScenePreset.all[0].effects.warmth, "with the mood's mix")
+        XCTAssertFalse(station.isRetuning)
+        XCTAssertEqual(station.secondsAhead, 60, accuracy: 0.01, "the whole demo is queued")
+        XCTAssertEqual(fake.generateCalls, 0)
+        for _ in 0..<5 {
+            output.advance(1)
+            await settle(station)
+        }
+        XCTAssertEqual(fake.generateCalls, 0, "nothing is written until the model is ready")
+        XCTAssertEqual(output.silentSeconds, 0)
+        station.stop()
+    }
+
+    func testTheFirstWrittenSongCrossfadesInAfterTheDemo() async throws {
+        let (station, output, fake) = makeStation(budget: .eco, demo: { self.demoSong($0) })
+        fake.currentStatus = .starting
+        station.start()
+        await station.pump()
+        output.advance(3)
+        fake.currentStatus = .ready   // the model has loaded
+        // Eco keeps 45 s ahead and 57 s of the demo are still queued: the first song is written
+        // anyway, at once, as the short intro.
+        let deadline = Date().addingTimeInterval(5)
+        while fake.generateCalls == 0, Date() < deadline { await settle(station) }
+        XCTAssertEqual(fake.generateCalls, 1, "the first song is written while the demo plays")
+        XCTAssertEqual(fake.lastGenerateLength, 12)
+        XCTAssertEqual(fake.lastGenerateMusic.tempo, ScenePreset.all[0].tempo, "in the mood as it is, not the demo's")
+        XCTAssertEqual(station.currentSong?.id, 1, "the demo plays on")
+
+        var waited = 0.0
+        while station.currentSong?.id != 2, waited < 120 {
+            output.advance(1)
+            waited += 1
+            await settleUntilWriterWaits(station)
+        }
+        XCTAssertEqual(station.currentSong?.id, 2, "the written song follows the demo")
+        XCTAssertEqual(waited, 57 - 4, accuracy: 1.5, "when the demo ends (less its 4 s crossfade)")
+        let marks = output.segments.flatMap(\.marks)
+        let start = try XCTUnwrap(marks.first { $0.songID == 2 && $0.songTime == 0 })
+        XCTAssertEqual(start.crossfadeFrames, 400, "with the usual 4 s crossfade")
+        XCTAssertFalse(marks.contains { $0.isFiller }, "no fillers")
+        XCTAssertEqual(output.silentSeconds, 0, "never silent")
+        XCTAssertEqual(station.songsWritten, 1, "the demo doesn't count as written")
+        station.stop()
+    }
+
+    func testSkippingTheDemoKeepsTheFirstSongComing() async throws {
+        let (station, output, fake) = makeStation(budget: .eco, delay: .milliseconds(30), demo: { self.demoSong($0) })
+        station.start()
+        await station.pump()
+        output.advance(2)
+        await settle(station, ms: 5)   // the writer is now on its first song
+        XCTAssertEqual(fake.generateCalls, 1)
+        await station.skip()
+        let deadline = Date().addingTimeInterval(5)
+        while station.currentSong?.id != 2, Date() < deadline { await settle(station) }
+        XCTAssertEqual(station.currentSong?.id, 2)
+        XCTAssertEqual(fake.generateCalls, 1, "skipping the demo doesn't cancel the song being written")
+        XCTAssertFalse(output.segments.flatMap(\.marks).contains { $0.songID == 1 }, "nothing of the demo is left")
+        station.stop()
+    }
+
+    func testWithoutADemoTheStationTunesInAsBefore() async throws {
+        let (station, _, fake) = makeStation(budget: .eco, demo: { _ in nil })
+        fake.currentStatus = .starting
+        station.start()
+        await station.pump()
+        XCTAssertEqual(station.state, .tuningIn)
+        station.stop()
+    }
+
+    func testEveryStyleHasABundledDemo() throws {
+        for style in MusicStyle.allCases {
+            let song = try XCTUnwrap(DemoSongs.song(for: style), "no demo for \(style)")
+            XCTAssertEqual(song.style, style)
+            XCTAssertGreaterThanOrEqual(song.lengthSeconds, 60, "long enough to cover a cold model load")
+            XCTAssertEqual(Set(song.trackIDs), Set(TrackID.core))
+            for id in [TrackID.drums, .bass, .piano] {
+                XCTAssertFalse(song.track(id).notes.isEmpty, "\(style) demo has no \(id)")
+            }
+            XCTAssertNotNil(song.tempo)
+        }
+    }
+
+    func testTheSessionsRadioPlaysTheBundledDemo() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-demo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fake = FakeGeneratorClient()
+        fake.currentStatus = .starting
+        let session = AppSession(store: ProjectStore(root: folder), generator: fake)
+        let station = session.radio
+        XCTAssertNotNil(DemoSongs.song(for: station.settings.style))
+        station.start()
+        XCTAssertGreaterThan(station.secondsAhead, 30, "the demo is queued the moment the Radio starts")
+        station.stop()
+    }
+
+    // MARK: Getting a model ready early
+
+    func testPickingAnotherStyleInTheRadioPreparesItsModel() {
+        let (station, _, fake) = makeStation(budget: .eco)
+        let coffee = ScenePreset.all.first { $0.style == .bossa }!
+        let otherLofi = ScenePreset.all.last { $0.style == .lofi }!
+        station.settings.choose(otherLofi)
+        XCTAssertEqual(fake.preparedStyles, [], "same style: nothing to load")
+        station.settings.choose(coffee)
+        XCTAssertEqual(fake.preparedStyles, [.bossa])
+        station.settings.style = .lofi
+        XCTAssertEqual(fake.preparedStyles, [.bossa, .lofi])
     }
 
     func testCrossfadeIsEqualPower() {

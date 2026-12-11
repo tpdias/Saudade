@@ -402,6 +402,8 @@ struct PhoneStatusLine: View {
             switch model.status {
             case .starting:
                 StatusBanner(.neutral, "Starting…")
+            case .loadingModel:
+                StatusBanner(.neutral, "Getting the model ready…")
             case .offline:
                 StatusBanner(.caution, "Generator offline. Notes stay editable.",
                              action: .init("Restart", identifier: "restart-generator") {

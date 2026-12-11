@@ -13,6 +13,10 @@ import Observation
 ///   PCM when less than `renderAhead` is queued (so at most ~3 stretches of audio exist at
 ///   once), and, if the music runs dry, keeps it going with a filler (see `scheduleFiller`).
 ///
+/// On `start` it first queues the style's bundled demo song (`DemoSongs`), so it is heard at
+/// once, before the model has even loaded: the first written song is then written at full speed
+/// and crossfades in when the demo ends.
+///
 /// It only uses `GeneratorClient.generate` / `.extend`, so it works with every client; with
 /// the on-device one (`PacedGenerating`) its jobs also keep to the budget's busy share and
 /// compute unit.
@@ -27,6 +31,10 @@ final class RadioStation {
         var intro = 12.0
         var opening = 30.0
         var stretch = 30.0
+        /// The demo's first stretches, before the `stretch`-long ones: short, so the first sound
+        /// needs only a quick render (about 1/20 of real time) and the next is ready before the
+        /// first has played (the mixer holds back the last `crossfade` seconds of each).
+        var demoOpening: [Double] = [6, 8]
         var songLength: ClosedRange<Double> = 120...180
         var crossfade = 4.0
         /// Render the next stretch when less than this much audio is queued. Low, so only about
@@ -51,6 +59,9 @@ final class RadioStation {
         didSet {
             if settings.background != oldValue.background { output.setBackground(settings.background) }
             if settings.mood != oldValue.mood || settings.style != oldValue.style { retune() }
+            // Picked in the Radio's settings: its model loads now (iPhone/iPad keep one), so a
+            // song made in it next is written without waiting for a load.
+            if settings.style != oldValue.style { generator.prepare(style: settings.style) }
         }
     }
     /// True from a mood or style change until a song in the new one plays: the screen shows the
@@ -92,6 +103,14 @@ final class RadioStation {
     @ObservationIgnored private let renderer: any RadioRendering
     @ObservationIgnored private let conditions: () -> RadioConditions
     @ObservationIgnored let timing: Timing
+    /// The style's ready-made song for the first seconds (nil when there is none).
+    @ObservationIgnored private let demo: (MusicStyle) -> SongSnapshot?
+    /// The demo queued at `start`, until the first written song has its opening: that one is
+    /// written at once and at full speed, without waiting for room.
+    @ObservationIgnored private var demoSongID: Int?
+    /// The demo's first stretch, already rendering: started by `start` itself, off the main
+    /// actor, so the first sound doesn't wait for the first pump.
+    @ObservationIgnored private var earlyRender: (songID: Int, songTime: Double, pcm: Task<[[Float]], Error>)?
     @ObservationIgnored private var rng: SeededGenerator
     @ObservationIgnored private var mixer: RadioMixer
 
@@ -129,9 +148,11 @@ final class RadioStation {
     init(generator: any GeneratorClient, settings: RadioSettings = RadioSettings(),
          output: (any RadioOutput)? = nil, renderer: (any RadioRendering)? = nil,
          conditions: @escaping () -> RadioConditions = { .current }, timing: Timing = Timing(), seed: UInt64? = nil,
-         tasteDefaults: UserDefaults? = nil, namer: (any RadioSongNaming)? = nil) {
+         tasteDefaults: UserDefaults? = nil, namer: (any RadioSongNaming)? = nil,
+         demo: @escaping (MusicStyle) -> SongSnapshot? = { _ in nil }) {
         self.namer = namer
         self.generator = generator
+        self.demo = demo
         self.tasteDefaults = tasteDefaults
         tastes = tasteDefaults.map(RadioTaste.saved(in:)) ?? [:]
         self.settings = settings
@@ -158,6 +179,14 @@ final class RadioStation {
         state = .tuningIn
         lastError = nil
         output.setBackground(settings.background)
+        if let song = demo(settings.style), song.style == settings.style {
+            queueDemo(song)
+            if let first = queue.first {
+                let renderer = renderer
+                earlyRender = (first.songID, first.songTime,
+                               Task.detached(priority: .userInitiated) { try await renderer.render(first.notes, tail: first.tail) })
+            }
+        }
         let generation = generation
         writer = Task(priority: .utility) { [weak self] in await self?.writeLoop(generation) }
         if let tick = timing.tick {
@@ -168,6 +197,29 @@ final class RadioStation {
                 }
             }
         }
+    }
+
+    /// Queues `snapshot` as the first song, in stretches: a short first one, then `stretch`-long
+    /// ones. It plays with the mood's mix and counts as finished (fillers may reuse it).
+    private func queueDemo(_ snapshot: SongSnapshot) {
+        let mood = settings.mood, id = nextSongID
+        nextSongID += 1
+        var notes = snapshot
+        notes.effects = MixEffects(warmth: mood.effects.warmth, reverb: mood.effects.reverb, vinyl: mood.effects.vinyl)
+        let song = RadioSong(id: id, title: title(for: mood), moodName: mood.name, style: settings.style,
+                             key: snapshot.detectedKey ?? mood.key, tempo: snapshot.tempo ?? mood.tempo,
+                             plannedLength: snapshot.lengthSeconds, snapshot: notes)
+        songs[id] = song
+        finished.append(id)
+        demoSongID = id
+        let length = song.writtenSeconds
+        var start = 0.0, opening = timing.demoOpening[...]
+        while length - start > 0.01 {
+            let end = min(start + (opening.popFirst() ?? timing.stretch), length)
+            queue.append(.cut(notes, songID: id, from: start, to: end, startsSong: start == 0))
+            start = end
+        }
+        secondsAhead = aheadNow()
     }
 
     func pause() {
@@ -215,6 +267,9 @@ final class RadioStation {
         secondsAhead = 0
         isRetuning = false
         quickStartNext = false
+        demoSongID = nil
+        earlyRender?.pcm.cancel()
+        earlyRender = nil
         state = .idle
         let generator = generator, delay = timing.releaseModelAfter
         releaseTask = Task { [weak self] in
@@ -240,6 +295,7 @@ final class RadioStation {
         scheduledSeconds = 0
         renderingSeconds = 0
         queue.removeAll { $0.songID <= current.id }
+        earlyRender = nil
         lastRealStretch = nil
         lastAppendWasFiller = false
         fillersInARow = 0
@@ -247,7 +303,7 @@ final class RadioStation {
         currentSong = nil
         currentIsFiller = false
         state = .tuningIn
-        if songs.keys.max() == current.id {   // the writer is still on it
+        if songs.keys.max() == current.id, current.id != demoSongID {   // the writer is still on it
             skippedSongID = current.id
             job?.cancel()
         }
@@ -262,6 +318,7 @@ final class RadioStation {
     private func retune() {
         guard state != .idle else { return }
         queue.removeAll()
+        earlyRender = nil
         quickStartNext = true
         if let newest = songs.keys.max() {   // the song the writer is on, or just finished
             skippedSongID = newest
@@ -435,7 +492,12 @@ final class RadioStation {
         if !isFiller { renderingSeconds = stretch.duration }
         defer { if !isFiller, generation == outputGeneration { renderingSeconds = 0 } }
         do {
-            pcm = try await renderer.render(stretch.notes, tail: stretch.tail)
+            if !isFiller, let early = earlyRender, early.songID == stretch.songID, early.songTime == stretch.songTime {
+                earlyRender = nil
+                pcm = try await early.pcm.value
+            } else {
+                pcm = try await renderer.render(stretch.notes, tail: stretch.tail)
+            }
         } catch {
             guard generation == outputGeneration else { return false }
             lastError = error.localizedDescription
@@ -513,7 +575,8 @@ final class RadioStation {
             do {
                 try await waitUntilReady()
                 let wasSkipped = previous != nil && previous?.id == skippedSongID
-                let quick = wasSkipped || quickStartNext
+                let afterDemo = previous == nil && demoSongID != nil   // the demo plays meanwhile
+                let quick = wasSkipped || quickStartNext || afterDemo
                 quickStartNext = false
                 previous = try await writeSong(after: previous, quickStart: quick, generation: generation)
             } catch {
@@ -528,7 +591,7 @@ final class RadioStation {
     private func waitUntilReady() async throws {
         while true {
             switch generator.currentStatus {
-            case .ready: return
+            case .ready, .loadingModel: return   // the station loads its own model
             case .offline(let reason): lastError = reason ?? GeneratorStatus.offline(reason: nil).label
             case .starting: break
             }
@@ -595,6 +658,7 @@ final class RadioStation {
         var song = plan.song
         let first = try await interruptible { try await self.generate(plan, length: opening) }
         guard generation == self.generation else { throw CancellationError() }
+        demoSongID = nil
         song.snapshot = keepingMix(first, of: song.snapshot)
         songs[song.id] = song
         songsWritten += 1
@@ -647,7 +711,7 @@ final class RadioStation {
         if let paced = generator as? PacedGenerating {
             // Someone is waiting for the music (first tune-in, or a skip): no resting between steps.
             var pacing = pacing
-            if state == .tuningIn || isRetuning { pacing.busyShare = 1 }
+            if state == .tuningIn || isRetuning || demoSongID != nil { pacing.busyShare = 1 }
             return try await paced.pacedGenerate(style: plan.song.style, length: length, seed: seed, tracks: tracks,
                                                  busyness: plan.busyness, noteLength: plan.noteLength,
                                                  music: plan.music, pacing: pacing)

@@ -34,6 +34,9 @@ final class FakeGeneratorClient: GeneratorClient {
 
     func restart() async throws {}
 
+    private(set) var preparedStyles: [MusicStyle] = []
+    func prepare(style: MusicStyle) { preparedStyles.append(style) }
+
     func generate(style: MusicStyle, model: NoteModel, length: Double, seed: UInt32?,
                   tracks: [TrackID], busyness: [TrackID: Double], noteLength: [TrackID: Double],
                   music: MusicSettings, keeping song: SongSnapshot?,

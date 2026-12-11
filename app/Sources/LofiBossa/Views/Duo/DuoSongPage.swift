@@ -185,6 +185,11 @@ struct DuoStatusBanner: View {
                 ProgressView().controlSize(.small)
                 text("Loading the music model…", "A few seconds after launch.")
             }
+        case .loadingModel:
+            DuoBanner {
+                ProgressView().controlSize(.small)
+                text("Getting the model ready…", "For the style you picked.")
+            }
         case .offline(let reason):
             DuoBanner {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.lfbCaution)

@@ -108,7 +108,7 @@ final class Onboarding {
             // Same wait as the Radio: the model loads at launch (about 20 s the very first time).
             while !Task.isCancelled {
                 switch session.generator.currentStatus {
-                case .ready:
+                case .ready, .loadingModel:   // a job waits for the model being loaded
                     model?.generate()
                     return
                 case .offline:
