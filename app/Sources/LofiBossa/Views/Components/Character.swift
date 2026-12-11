@@ -124,7 +124,7 @@ struct LibraryCharacters: View {
     var body: some View {
         CharacterView(art: .dj, glow: Color(red: 1, green: 0.78, blue: 0.42))
             .frame(width: compact ? 180 : 280)
-            .padding(.bottom, compact ? 36 : 40)   // clear of the footer strip
+            .padding(.bottom, compact ? 36 : SaudadeSpace.s16)   // iPhone: clear of the footer strip
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

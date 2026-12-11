@@ -34,6 +34,18 @@ struct AboutSheet: View {
                         .accessibilityIdentifier("replay-tutorial")
                     }
 
+                    #if DEBUG
+                    section("Debug") {
+                        Button("Reset the Tutorial as a New Install") {
+                            Onboarding.isDone = false
+                            dismiss()
+                            session.onboarding.replay(session)
+                        }
+                        .buttonStyle(.saudadePlain)
+                        .accessibilityIdentifier("reset-tutorial")
+                    }
+                    #endif
+
                     section("Credits") {
                         credit("Music model", "Anticipatory Music Transformer by John Thickstun, David Hall, Chris Donahue and Percy Liang (Stanford CRFM), Apache 2.0. It runs on your device and never leaves it.")
                         credit("Trained on", "The Lakh MIDI Dataset by Colin Raffel, the Groove MIDI Dataset by Google Magenta and GuitarSet, all CC BY 4.0.")
@@ -102,15 +114,64 @@ struct LibraryFooter: View {
     }
 }
 
-/// The name and the one-line promise at the top of the home screen.
+/// The brand's colours: Lo-Fi's violet into Bossa nova's sea green.
+extension LinearGradient {
+    static var saudadeBrand: LinearGradient {
+        LinearGradient(colors: [.lofiAccent, .bossaAccent], startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+/// The name and the one-line promise at the top of the home screen: the record, the wordmark in
+/// the brand gradient and the subtitle, centred. (The final logo is being drawn; see
+/// docs/design/ASSET_PROMPTS_2.md. This is the code-drawn stand-in.)
 struct LibraryBrandHeader: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+        VStack(spacing: SaudadeSpace.s8) {
+            SaudadeMark(size: 64)
+                .shadow(color: Color.lofiAccent.opacity(0.35), radius: 18, y: 6)
             Text(verbatim: LFBBrand.name)
-                .saudadeFont(.displayL).foregroundStyle(Color.ink)
+                .saudadeFont(.displayL)
+                .foregroundStyle(LinearGradient.saudadeBrand)
                 .accessibilityAddTraits(.isHeader)
             Text(LibraryFooter.tagline)
                 .saudadeFont(.body).foregroundStyle(Color.ink2)
+                .multilineTextAlignment(.center)
+            Capsule().fill(LinearGradient.saudadeBrand).frame(width: 48, height: 3)
+                .padding(.top, SaudadeSpace.s4)
         }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The logo at the top of the sidebar.
+struct SidebarBrand: View {
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            SaudadeMark(size: 36)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: LFBBrand.name)
+                    .saudadeFont(.displayS)
+                    .foregroundStyle(LinearGradient.saudadeBrand)
+                Text("Lo-fi · Bossa nova").saudadeFont(.meta).foregroundStyle(Color.ink3)
+            }
+        }
+        .padding(.vertical, SaudadeSpace.s4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// "Credits & Settings" in the sidebar.
+struct SidebarAboutButton: View {
+    @State private var showing = false
+    var body: some View {
+        Button { showing = true } label: {
+            Label("Credits & Settings", systemImage: "gearshape")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.saudadePlain)
+        .accessibilityIdentifier("open-about")
+        .sheet(isPresented: $showing) { AboutSheet() }
     }
 }

@@ -203,6 +203,31 @@ final class ProjectStore {
         }
     }
 
+    /// Still called what the app called it ("Untitled Track 3"): nobody named it.
+    static func hasDefaultName(_ name: String) -> Bool {
+        (1...500).contains { name == String(localized: "Untitled Track \($0)") || name == "Untitled Track \($0)" }
+    }
+
+    /// A song nobody wrote, named or gave a picture: no takes, the name the app gave it, no
+    /// images. (Whether it is being written right now is the caller's to know.)
+    static func isUntouched(_ p: Project) -> Bool {
+        p.deletedAt == nil && p.versions.isEmpty && hasDefaultName(p.name)
+            && ProjectImageRole.allCases.allSatisfy { p.image($0) == nil }
+    }
+
+    /// Removes a song that was opened and left without ever being written. Returns whether it did.
+    @discardableResult
+    func removeIfUntouched(_ id: Project.ID) -> Bool {
+        guard let p = projects.first(where: { $0.id == id }), Self.isUntouched(p) else { return false }
+        permanentlyDelete(p)
+        return true
+    }
+
+    /// At launch: songs left empty by an earlier run (a generate that failed, a New Song closed).
+    func removeUntouchedLeftovers() {
+        for p in projects where Self.isUntouched(p) { permanentlyDelete(p) }
+    }
+
     private func nextUntitledName() -> String {
         let used = Set(projects.map(\.name))
         var n = 1

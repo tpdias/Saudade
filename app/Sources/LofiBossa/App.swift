@@ -86,6 +86,7 @@ struct LoFiBossaApp: App {
                 #endif
                 .task {
                     store.load()
+                    store.removeUntouchedLeftovers()   // songs an earlier run left empty
                     // After the load, so a library with songs in it never gets the tutorial.
                     session.onboarding.startIfFirstLaunch(session)
                     #if os(macOS)
