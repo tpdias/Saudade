@@ -30,10 +30,10 @@ struct GeneratorStatusPill: View {
         switch status {
         case .ready:
             EmptyView()
-        case .starting:
+        case .starting, .loadingModel:
             HStack(spacing: SaudadeSpace.s4) {
                 ProgressView().controlSize(.mini)
-                Text("Starting…").saudadeFont(.caption).foregroundStyle(Color.ink2)
+                Text(status.waitingLabel).saudadeFont(.caption).foregroundStyle(Color.ink2)
             }
             .accessibilityElement(children: .combine)
         case .offline:

@@ -584,7 +584,12 @@ final class ProjectViewModel {
 
     // MARK: Project-level settings
 
-    func setStyle(_ style: MusicStyle) { project.style = style; persist() }
+    /// The model for a newly picked style starts loading at once (`prepare`), not inside Generate.
+    func setStyle(_ style: MusicStyle) {
+        if style != project.style { generator.prepare(style: style) }
+        project.style = style
+        persist()
+    }
     func setModel(_ model: NoteModel) { project.model = model; persist() }
     func setLength(_ seconds: Double) { project.lengthSeconds = seconds; persist() }
     func setBusyness(_ value: Double) { project.busyness = min(max(value, 0), 1); persist() }

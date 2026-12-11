@@ -108,7 +108,7 @@ extension ProjectViewModel {
     /// The band's liner-note line: style, key, tempo, length and take, or Starting… while the
     /// generator loads.
     var bandMeta: String {
-        if case .starting = status { return L("Starting…") }
+        if status == .starting || status == .loadingModel { return status.waitingLabel }
         var parts = [project.style.title]
         if let key = displayedKey { parts.append(MusicKey.display(key)) }
         if let bpm = displayedTempo { parts.append(L("\(Int(bpm.rounded())) BPM")) }
@@ -119,7 +119,7 @@ extension ProjectViewModel {
 
     /// Key and tempo, beside the title on the compact band.
     var bandMetaCompact: String {
-        if case .starting = status { return L("Starting…") }
+        if status == .starting || status == .loadingModel { return status.waitingLabel }
         var parts: [String] = []
         if let key = displayedKey { parts.append(MusicKey.display(key)) }
         if let bpm = displayedTempo { parts.append(L("\(Int(bpm.rounded())) BPM")) }

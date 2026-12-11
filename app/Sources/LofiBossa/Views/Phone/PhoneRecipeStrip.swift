@@ -38,7 +38,7 @@ struct PhoneRecipeStrip: View {
     @State private var showSeed = false
     @State private var showSettings = false
 
-    private var isWaiting: Bool { if case .ready = model.status { false } else { true } }
+    private var isWaiting: Bool { !model.status.acceptsJobs }
 
     var body: some View {
         HStack(spacing: SaudadeSpace.s8) {

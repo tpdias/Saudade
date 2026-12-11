@@ -85,6 +85,9 @@ struct NewProjectFlow: View {
         }
         // The callout's own "Rainy Study" button moves the tutorial on: pick the mood here too.
         .onChange(of: draft.name) { _, now in if onboarding.isRunning { onboarding.name = now } }
+        // The style (or a mood's) is picked well before Generate: load its model now, not inside
+        // Generate (iPhone/iPad keep one model loaded).
+        .onChange(of: draft.style, initial: true) { _, style in session.generator.prepare(style: style) }
         .onChange(of: onboarding.step) { _, now in
             if now == .name && step == .style { choose(Onboarding.mood) }
         }
@@ -201,10 +204,7 @@ struct NewProjectFlow: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
     }
 
-    private var isReady: Bool {
-        if case .ready = status { return true }
-        return false
-    }
+    private var isReady: Bool { status.acceptsJobs }   // a model still loading is waited for
 }
 
 private struct StepDots: View {

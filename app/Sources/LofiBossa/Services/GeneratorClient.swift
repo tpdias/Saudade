@@ -4,15 +4,27 @@ import Foundation
 enum GeneratorStatus: Equatable {
     case ready
     case starting
+    /// Working, but loading a model for a style that was just picked (on-device, iPhone/iPad);
+    /// a job started meanwhile waits for that load instead of starting its own.
+    case loadingModel
     case offline(reason: String?)
 
     var label: String {
         switch self {
         case .ready: L("Generator ready")
         case .starting: L("Generator starting…")
+        case .loadingModel: L("Getting the model ready…")
         case .offline: L("Generator offline")
         }
     }
+
+    /// The short line shown while it isn't ready yet: "Starting…" or "Getting the model ready…".
+    var waitingLabel: String {
+        self == .loadingModel ? L("Getting the model ready…") : L("Starting…")
+    }
+
+    /// A job can be started now: ready, or only loading a model the job will wait for.
+    var acceptsJobs: Bool { self == .ready || self == .loadingModel }
 }
 
 /// What the stage is doing right now. Drives the banner, the Generate button and the track rows.
@@ -67,6 +79,10 @@ protocol GeneratorClient: AnyObject, Observable {
     func rewrite(track: TrackID, model: NoteModel, in song: SongSnapshot, seed: UInt32,
                  range: ClosedRange<Double>?, busyness: Double, noteLength: Double,
                  music: MusicSettings) async throws -> (notes: [Note], detectedKey: String?)
+
+    /// A style (or a mood of it) was just picked: get its model ready now, so the Generate that
+    /// follows doesn't wait for a load. Returns at once; does nothing if it is already ready.
+    func prepare(style: MusicStyle)
 
     /// Wired to "Restart generator" in the offline banner.
     func restart() async throws
@@ -124,6 +140,9 @@ final class LocalGeneratorClient: GeneratorClient {
             try? await Task.sleep(for: .seconds(process.isRunning ? 2 : 1))
         }
     }
+
+    /// The server keeps every style's model loaded.
+    func prepare(style: MusicStyle) {}
 
     func restart() async throws {
         emit(.starting)

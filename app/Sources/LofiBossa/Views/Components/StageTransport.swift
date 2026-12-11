@@ -97,10 +97,10 @@ struct GeneratorStateText: View {
 
     var body: some View {
         switch (status, phase) {
-        case (.starting, _):
+        case (.starting, _), (.loadingModel, _):
             HStack(spacing: SaudadeSpace.s8) {
                 ProgressView().controlSize(.small)
-                Text("Starting…")
+                Text(status.waitingLabel)
             }
             .modifier(StateTextStyle())
         case (.offline, _):

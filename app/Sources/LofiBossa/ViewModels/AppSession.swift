@@ -22,7 +22,7 @@ final class AppSession {
     /// opens it never builds its audio engines). It shares the app's one generator.
     var radio: RadioStation {
         if let radioStorage { return radioStorage }
-        let station = RadioStation(generator: generator, settings: .saved())
+        let station = RadioStation(generator: generator, settings: .saved(), demo: { DemoSongs.song(for: $0) })
         radioStorage = station
         nowPlaying = RadioNowPlaying(station: station) { [weak self] in self?.playRadio() }
         return station
@@ -101,7 +101,7 @@ final class AppSession {
         isCreatingProject = false
         selection = .project(project.id)
         syncActiveModel()
-        if generate, case .ready = generator.currentStatus { activeModel?.generate() }
+        if generate, generator.currentStatus.acceptsJobs { activeModel?.generate() }
     }
 
     /// The first-launch tutorial (and the song it writes in the background).

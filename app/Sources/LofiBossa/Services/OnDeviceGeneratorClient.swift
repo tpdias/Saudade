@@ -43,7 +43,8 @@ enum ModelFiles {
 /// and clean-up (`Engine/`), doing what `training/server.py` does, with no Python and no network.
 ///
 /// Models load in the background at launch (status `.starting`; the first load of a model takes
-/// ~20 s while the system specializes it for this device, later loads a second or two). Each
+/// ~20 s while the system specializes it for this device, later loads a second or two), and
+/// on iPhone/iPad again when another style is picked (`prepare`, status `.loadingModel`). Each
 /// job runs off the main thread, one at a time.
 @MainActor @Observable
 final class OnDeviceGeneratorClient: GeneratorClient {
@@ -59,6 +60,8 @@ final class OnDeviceGeneratorClient: GeneratorClient {
 
     /// Loaded models by file, so styles sharing the base model load it once.
     private var loaded: [URL: AnyObject] = [:]
+    /// Models being loaded right now, so a job and `prepare` never load the same one twice.
+    private var pending: [URL: Task<AnyObject, Error>] = [:]
     private var loading: Task<Void, Never>?
     /// The Radio's own model (see `PacedGenerating`), separate from `loaded`.
     private var radioModelSlot: (url: URL, unit: RadioComputeUnit, model: AnyObject)?
@@ -110,6 +113,23 @@ final class OnDeviceGeneratorClient: GeneratorClient {
         #endif
     }
 
+    /// iPhone/iPad keep one project model loaded, so picking the other style loads its model
+    /// now, while the person is still choosing, instead of inside Generate. The Mac has them all.
+    func prepare(style: MusicStyle) {
+        #if canImport(CoreAI)
+        guard #available(macOS 27.0, iOS 27.0, *) else { return }
+        Task {
+            await loading?.value
+            guard currentStatus.acceptsJobs, let url = ModelFiles.url(for: style), loaded[url] == nil else { return }
+            do {
+                try await load(url)
+            } catch {
+                note("Couldn't load \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        #endif
+    }
+
     func restart() async throws {
         loading?.cancel()
         loaded = [:]
@@ -126,15 +146,27 @@ final class OnDeviceGeneratorClient: GeneratorClient {
         return try await load(url)
     }
 
-    /// Loads a model on `deviceUnit`. On iPhone/iPad it first frees the other loaded ones.
+    /// Loads a model on `deviceUnit`. On iPhone/iPad it first frees the other loaded ones. A
+    /// second call for a model already loading waits for that load. After launch, the status
+    /// is `.loadingModel` meanwhile.
     @available(macOS 27.0, iOS 27.0, *) @discardableResult
     private func load(_ url: URL) async throws -> MusicModel {
-        if Self.keepsOneModel { loaded = [:] }
-        let start = Date()
-        let model = try await MusicModel(contentsOf: url, computeUnit: Self.deviceUnit)
-        loaded[url] = model
-        note(String(format: "Loaded %@ in %.1f s", url.lastPathComponent, Date().timeIntervalSince(start)))
-        return model
+        if let pending = pending[url] { return try await pending.value as! MusicModel }
+        let task = Task<AnyObject, Error> { @MainActor in
+            if Self.keepsOneModel { self.loaded = [:] }
+            let start = Date()
+            let model = try await MusicModel(contentsOf: url, computeUnit: Self.deviceUnit)
+            self.loaded[url] = model
+            self.note(String(format: "Loaded %@ in %.1f s", url.lastPathComponent, Date().timeIntervalSince(start)))
+            return model
+        }
+        pending[url] = task
+        if currentStatus == .ready { currentStatus = .loadingModel }
+        defer {
+            pending[url] = nil
+            if pending.isEmpty, currentStatus == .loadingModel { currentStatus = .ready }
+        }
+        return try await task.value as! MusicModel
     }
 
     /// iPhone/iPad: the Neural Engine. On the GPU, Metal's compiler turns the int8 weights back

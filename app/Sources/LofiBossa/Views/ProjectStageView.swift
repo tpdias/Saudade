@@ -147,8 +147,8 @@ struct ProjectScreen: View {
             if case .failed(let message, let detail, let trackScope) = model.phase, trackScope == nil {
                 GenerationErrorBanner(message: message, detail: detail, onRetry: { model.dismissError(); model.generate() })
             }
-        case .starting:
-            EmptyView()   // the band's meta line and the transport say Starting…
+        case .starting, .loadingModel:
+            EmptyView()   // the band's meta line and the transport say Starting… / Getting the model ready…
         }
     }
 }
@@ -159,7 +159,7 @@ private struct BandActions: View {
     @Bindable var model: ProjectViewModel
 
     private var other: MusicStyle { model.project.style == .lofi ? .bossa : .lofi }
-    private var waiting: Bool { if case .ready = model.status { false } else { true } }
+    private var waiting: Bool { !model.status.acceptsJobs }
 
     var body: some View {
         Button(other.title) { model.setStyle(other) }
