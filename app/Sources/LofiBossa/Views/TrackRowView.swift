@@ -276,6 +276,7 @@ struct TrackRowView: View {
                 .opacity(laneOpacity)
                 .accessibilityHidden(true)
             if isWritingLane {
+                WritingWave(color: track.id.sgNoteColor, startedAt: writeStartedAt, expected: isGeneratingSong ? 40 : 5)
                 WriteHead(startedAt: writeStartedAt, expected: isGeneratingSong ? 40 : 5)
             } else if isRewriting, let range = rewritingRange {
                 rangeWriteOverlay(range)
