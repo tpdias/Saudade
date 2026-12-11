@@ -171,31 +171,34 @@ private struct BandActions: View {
             .help(L("Continue the song for \(Int(ProjectViewModel.extendStep)) more seconds (up to 3:00)"))
             .accessibilityIdentifier("extend")
             .accessibilityInputLabels(["Extend", "Continue the song", "Make it longer"])
-        if model.isQueued {
-            Button(action: model.cancelGenerate) {
-                Label(model.queuePosition.map { L("#\($0) in line") } ?? L("In line"), systemImage: "hourglass")
-            }
-            .buttonStyle(.saudadeBand())
-            .help("Another song is being written. Yours starts next; click to leave the line.")
-            .accessibilityIdentifier("generate-queued")
-            .accessibilityLabel(model.queuePosition.map { L("Waiting in line, number \($0). Click to leave the line.") } ?? L("Waiting in line"))
-        } else if model.isGenerating {
+        if model.isGenerating {
             Button(action: model.cancelGenerate) { Label("Stop", systemImage: "stop.fill") }
                 .buttonStyle(.saudadeBand())
                 .help("Stop writing; your current take stays")
                 .accessibilityIdentifier("generate-stop")
-        } else {
-            Button(action: model.generate) {
-                Label(model.project.hasGenerated ? L("Generate New Take") : L("Generate"), systemImage: "sparkles")
+        } else if model.isQueued {
+            Button(action: model.cancelGenerate) {
+                Label(model.queuePosition.map { L("#\($0) in line") } ?? L("In line"), systemImage: "hourglass")
             }
-            .buttonStyle(.saudadeBand(primary: true))
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(model.isGeneratorBusy || waiting || !model.canGenerate)
-            .help(model.lockedTracks.isEmpty ? L("Write a new take of every track (⌘↩)")
-                  : L("Write a new take around the locked tracks (⌘↩)"))
-            .accessibilityIdentifier("generate")
-            .accessibilityInputLabels(["Generate", "Generate new take", "Write music"])
+            .buttonStyle(.saudadeBand())
+            .help("Waiting for its turn; click to leave the line.")
+            .accessibilityIdentifier("generate-queued")
+            .accessibilityLabel(model.queuePosition.map { L("Waiting in line, number \($0). Click to leave the line.") } ?? L("Waiting in line"))
         }
+        let lining = model.isGenerating || model.isQueued
+        Button(action: model.generate) {
+            Label(lining ? (model.queuedTakes > 0 ? L("Queue Another Take (\(model.queuedTakes) waiting)") : L("Queue Another Take"))
+                         : (model.project.hasGenerated ? L("Generate New Take") : L("Generate")),
+                  systemImage: lining ? "text.line.last.and.arrowtriangle.forward" : "sparkles")
+        }
+        .buttonStyle(.saudadeBand(primary: !lining))
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(waiting || !model.canGenerate || (model.isGeneratorBusy && !model.canQueueTake))
+        .help(lining ? L("Line up another take; it starts when the ones before it are done (⌘↩)")
+              : model.lockedTracks.isEmpty ? L("Write a new take of every track (⌘↩)")
+              : L("Write a new take around the locked tracks (⌘↩)"))
+        .accessibilityIdentifier("generate")
+        .accessibilityInputLabels(["Generate", "Generate new take", "Write music", "Queue another take"])
     }
 }
 
