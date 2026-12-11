@@ -5,6 +5,8 @@ enum SidebarSelection: Hashable {
     /// The endless Radio (`RadioView`).
     case radio
     case recentlyDeleted
+    /// A folder's songs.
+    case folder(Folder.ID)
     case project(Project.ID)
 }
 
@@ -14,6 +16,35 @@ struct SidebarView: View {
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
     @Binding var selection: SidebarSelection
+    /// Folders folded shut in the sidebar (they start open).
+    @State private var collapsed: Set<Folder.ID> = []
+    @State private var prompt: FolderPrompt?
+    @State private var folderName = ""
+
+    /// One row of the folder tree.
+    private enum Row: Identifiable {
+        case folder(Folder, depth: Int)
+        case song(Project, depth: Int)
+        var id: String {
+            switch self { case .folder(let f, _): "f-\(f.id)"; case .song(let p, _): "s-\(p.id)" }
+        }
+    }
+
+    /// The tree, folders first at each level, skipping what a shut folder holds.
+    private func rows(in parent: Folder.ID? = nil, depth: Int = 0) -> [Row] {
+        var result: [Row] = []
+        for f in store.folders(in: parent) {
+            result.append(.folder(f, depth: depth))
+            if !collapsed.contains(f.id) {
+                result += rows(in: f.id, depth: depth + 1)
+                result += store.songs(in: f.id).map { .song($0, depth: depth + 1) }
+            }
+        }
+        return result
+    }
+
+    /// Recent songs that are not in a folder.
+    private var recentLoose: [Project] { Array(store.songs(in: nil).prefix(6)) }
 
     var body: some View {
         List(selection: listSelection) {
@@ -27,6 +58,7 @@ struct SidebarView: View {
                     .badge(store.active.count)
                     .tag(SidebarSelection.allProjects)
                     .accessibilityIdentifier("sidebar-library")
+                    .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: nil, in: store) }
                 RadioSidebarLabel()
                     .tag(SidebarSelection.radio)
                 Label("Recently Deleted", systemImage: "trash")
@@ -34,13 +66,14 @@ struct SidebarView: View {
                     .tag(SidebarSelection.recentlyDeleted)
                     .accessibilityIdentifier("sidebar-trash")
             }
-            if !store.recent.isEmpty {
+            if !store.folders.isEmpty {
+                Section("Folders") {
+                    ForEach(rows()) { row in rowView(row) }
+                }
+            }
+            if !recentLoose.isEmpty {
                 Section("Recent") {
-                    ForEach(store.recent) { project in
-                        SidebarSongRow(project: project)
-                            .tag(SidebarSelection.project(project.id))
-                            .help(ProjectCard.meta(for: project))
-                    }
+                    ForEach(recentLoose) { project in songRow(project, depth: 0) }
                 }
             }
         }
@@ -56,12 +89,120 @@ struct SidebarView: View {
                 .buttonStyle(.saudadePlain)
                 .accessibilityIdentifier("sidebar-new-project")
                 .onboardingTarget(.newSong)
+                Button {
+                    folderName = ""
+                    prompt = .new(parent: currentFolderID)
+                } label: {
+                    Label("New Folder", systemImage: "folder.badge.plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.saudadePlain)
+                .accessibilityIdentifier("sidebar-new-folder")
                 SidebarAboutButton()
             }
             .padding(.horizontal, SaudadeSpace.s8)
             .padding(.vertical, SaudadeSpace.s8)
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: SaudadeSize.sidebar, max: 280)
+        .alert(promptTitle, isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
+            TextField("Name", text: $folderName)
+                .accessibilityIdentifier("folder-name-field")
+            Button("Cancel", role: .cancel) {}
+            Button(promptButton) { commitPrompt() }
+                .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    // MARK: Rows
+
+    @ViewBuilder private func rowView(_ row: Row) -> some View {
+        switch row {
+        case .folder(let folder, let depth): folderRow(folder, depth: depth)
+        case .song(let project, let depth): songRow(project, depth: depth)
+        }
+    }
+
+    private func folderRow(_ folder: Folder, depth: Int) -> some View {
+        let isOpen = !collapsed.contains(folder.id)
+        return HStack(spacing: SaudadeSpace.s4) {
+            Button {
+                if isOpen { collapsed.insert(folder.id) } else { collapsed.remove(folder.id) }
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .frame(width: 12, height: 16)
+                    .foregroundStyle(Color.ink3)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isOpen ? "Collapse \(folder.name)" : "Expand \(folder.name)")
+            Label(folder.name, systemImage: isOpen ? "folder.fill" : "folder")
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, CGFloat(depth) * 14)
+        .tag(SidebarSelection.folder(folder.id))
+        .draggable(SidebarDrag.folder(folder.id))
+        .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: folder.id, in: store) }
+        .contextMenu {
+            Button("New Folder Inside") { folderName = ""; prompt = .new(parent: folder.id) }
+            Button("Rename…") { folderName = folder.name; prompt = .rename(folder) }
+            if folder.parentID != nil { Button("Move to Top Level") { store.moveFolder(folder.id, to: nil) } }
+            Divider()
+            Button("Delete Folder", role: .destructive) { deleteFolder(folder) }
+        }
+        .accessibilityIdentifier("sidebar-folder")
+    }
+
+    private func songRow(_ project: Project, depth: Int) -> some View {
+        SidebarSongRow(project: project)
+            .padding(.leading, depth == 0 ? 0 : CGFloat(depth) * 14 + 16)
+            .tag(SidebarSelection.project(project.id))
+            .help(ProjectCard.meta(for: project))
+            .draggable(SidebarDrag.song(project.id))
+            .contextMenu {
+                MoveToFolderMenu(project: project)
+                if store.folder(project.folderID) != nil {
+                    Button("Remove from Folder") { store.move(project.id, to: nil) }
+                }
+            }
+    }
+
+    // MARK: Folder names
+
+    /// New folders go inside the folder being looked at.
+    private var currentFolderID: Folder.ID? {
+        if case .folder(let id) = selection { return id }
+        return nil
+    }
+
+    private var promptTitle: LocalizedStringKey {
+        if case .rename = prompt { return "Rename Folder" }
+        return "New Folder"
+    }
+
+    private var promptButton: LocalizedStringKey {
+        if case .rename = prompt { return "Rename" }
+        return "Create"
+    }
+
+    private func commitPrompt() {
+        switch prompt {
+        case .new(let parent):
+            let folder = store.createFolder(name: folderName, in: parent)
+            if let parent { collapsed.remove(parent) }
+            selection = .folder(folder.id)
+        case .rename(let folder):
+            store.renameFolder(folder.id, to: folderName)
+        case nil: break
+        }
+        prompt = nil
+    }
+
+    /// The songs and folders in it move up a level; the folder goes.
+    private func deleteFolder(_ folder: Folder) {
+        if case .folder(let id) = selection, id == folder.id { selection = .allProjects }
+        store.deleteFolder(folder.id)
     }
 
     /// iOS lists only take an optional selection; the Mac keeps its non-optional one.
@@ -80,6 +221,8 @@ struct LibraryGridView: View {
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
     let isTrash: Bool
+    /// Only this folder's songs (nil: every song).
+    var folderID: Folder.ID? = nil
     /// Unused: the generator's state is quiet in the Library. Kept for the existing call sites.
     var status: GeneratorStatus = .starting
     var onOpen: (Project) -> Void
@@ -97,7 +240,7 @@ struct LibraryGridView: View {
     @State private var toast: Toast?
 
     private var projects: [Project] {
-        let base = isTrash ? store.trashed : store.active
+        let base = isTrash ? store.trashed : (folderID == nil ? store.active : store.songs(in: folderID))
         let filtered = query.isEmpty ? base : base.filter { $0.name.localizedCaseInsensitiveContains(query) }
         switch sort {
         case .lastEdited: return filtered.sorted { $0.modifiedAt > $1.modifiedAt }
@@ -106,11 +249,12 @@ struct LibraryGridView: View {
         }
     }
 
+    private var folder: Folder? { store.folder(folderID) }
     private var title: LocalizedStringKey { isTrash ? "Recently Deleted" : "All Projects" }
 
     var body: some View {
         Group {
-            if !isTrash && store.active.isEmpty {
+            if !isTrash && folderID == nil && store.active.isEmpty {
                 FirstLaunchView()
             } else {
                 grid
@@ -172,12 +316,14 @@ struct LibraryGridView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
-            if !isTrash {
+            if !isTrash && folderID == nil {
                 LibraryBrandHeader()
                     .padding(.bottom, SaudadeSpace.s8)
             }
-            Text(title)
-                .saudadeFont(isTrash ? .displayL : .headline)
+            Group {
+                if let folder { Text(verbatim: folder.name) } else { Text(title) }
+            }
+                .saudadeFont(isTrash || folderID != nil ? .displayL : .headline)
                 .foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)
                 .help(isTrash ? "Deleted songs stay here for 30 days." : "Saved automatically on this device.")
@@ -188,7 +334,7 @@ struct LibraryGridView: View {
     }
 
     private var countLine: String {
-        let n = (isTrash ? store.trashed : store.active).count
+        let n = isTrash ? store.trashed.count : (folderID == nil ? store.active.count : store.songs(in: folderID).count)
         return n == 1 ? L("1 song") : L("\(n) songs")
     }
 
@@ -197,6 +343,10 @@ struct LibraryGridView: View {
             EmptyStateView(title: Text("Nothing called “\(query)”"),
                            message: Text("Check the spelling, or search for a style."),
                            glyph: .system("magnifyingglass"))
+        } else if folderID != nil {
+            EmptyStateView(title: "This folder is empty",
+                           message: "Drag songs here from the sidebar, or use Move to on a song.",
+                           glyph: .system("folder"))
         } else {
             EmptyStateView(title: "Nothing deleted",
                            message: "Songs you delete stay here for 30 days, then they're gone.",
@@ -227,6 +377,7 @@ struct LibraryGridView: View {
         } else {
             Button("Open") { onOpen(project) }
             Button("Rename…") { beginRename(project) }
+            MoveToFolderMenu(project: project)
             Button("Duplicate") { store.duplicate(project) }
             Divider()
             Button("Export…") { onOpen(project) }
