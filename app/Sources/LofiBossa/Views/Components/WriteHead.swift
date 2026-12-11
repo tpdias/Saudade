@@ -73,3 +73,38 @@ struct TagWriteProgress: View {
         }
     }
 }
+
+/// A lane's "being written" wave: soft bars in the track colour that rise and fall in a travelling
+/// wave, taller toward the write head and fading out behind it. Reduce Motion: a still wave.
+struct WritingWave: View {
+    let color: Color
+    var startedAt: Date?
+    var expected: Double = 40
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 2 : 1 / 30)) { tl in
+            Canvas { ctx, size in
+                let t = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate
+                let progress = startedAt.map { WriteHead.estimate(elapsed: tl.date.timeIntervalSince($0), expected: expected) } ?? 0
+                let head = size.width * CGFloat(progress)
+                let step: CGFloat = 7
+                var x: CGFloat = 3
+                while x < size.width {
+                    let u = Double(x / size.width)
+                    // two waves of different speed make it feel like it is being made, not looped
+                    let wave = 0.5 + 0.5 * sin(u * 26 - t * 3.2) * (0.6 + 0.4 * sin(u * 7 + t * 1.3))
+                    let behind = max(0, 1 - Double((head - x) / max(size.width * 0.35, 1)))   // 1 at the head, 0 far behind
+                    let reach = x <= head ? 0.12 + 0.88 * behind : 0.10        // ahead of the head: faint
+                    let h = max(3, size.height * 0.62 * CGFloat(wave * reach + 0.06))
+                    let bar = CGRect(x: x, y: (size.height - h) / 2, width: 3, height: h)
+                    ctx.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(color.opacity(0.18 + 0.5 * reach)))
+                    x += step
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

@@ -290,42 +290,6 @@ private struct OnboardingSkipStyle: ButtonStyle {
     }
 }
 
-/// A hand that taps the target: it bobs onto it, presses and lifts, with a ripple under the tap.
-private struct TapHand: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.saudadeStyle) private var style
-
-    var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
-            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-            let phase = (t.truncatingRemainder(dividingBy: 1.6)) / 1.6   // 0...1 per tap
-            // Down on the target at 0.45, press, then lift away.
-            let reach = phase < 0.45 ? easeOut(phase / 0.45) : (phase < 0.6 ? 1 : 1 - easeOut((phase - 0.6) / 0.4))
-            let press = phase > 0.4 && phase < 0.62 ? 1.0 : 0.0
-            ZStack {
-                Circle()
-                    .stroke(style.glow, lineWidth: 3)
-                    .frame(width: 44, height: 44)
-                    .scaleEffect(0.4 + (phase > 0.45 ? (phase - 0.45) / 0.55 * 1.4 : 0))
-                    .opacity(phase > 0.45 ? 1 - (phase - 0.45) / 0.55 : 0)
-                Image(systemName: "hand.tap.fill")
-                    .font(.system(size: 38))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 5, y: 3)
-                    .shadow(color: style.glow.opacity(0.9), radius: 10)
-                    .scaleEffect(1 - 0.12 * press, anchor: .topLeading)
-                    .offset(x: 26 * (1 - reach), y: 34 * (1 - reach))
-                    .opacity(0.35 + 0.65 * reach)
-                    .offset(x: 14, y: 20)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private func easeOut(_ x: Double) -> Double { 1 - pow(1 - min(max(x, 0), 1), 3) }
-}
-
 /// 7 dots, 6 pt, 8 pt apart; the current one in the style's accent with a 3 pt ring.
 private struct StepDotsRow: View {
     let current: Int
@@ -378,10 +342,6 @@ private struct CoachMark: View {
                 .offset(x: hole.minX, y: hole.minY)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            TapHand()
-                .frame(width: 80, height: 80)
-                .position(x: hole.midX + min(hole.width * 0.18, 30), y: hole.midY + min(hole.height * 0.18, 18))
-                .allowsHitTesting(false)
             callout(arrowX: arrowX, pointsUp: below)
                 .frame(width: calloutWidth)
                 .fixedSize(horizontal: false, vertical: true)
