@@ -307,7 +307,8 @@ enum EngineGenerate {
             let model = try await MusicModel(contentsOf: url)
             let tracks = TrackID.core
             let result = try await MusicEngine.generate(
-                model: model, seconds: seconds, seed: seed, tracks: tracks, busyness: [:], noteLength: [:],
+                model: model, seconds: seconds, seed: seed, tracks: tracks, busyness: [:],
+                noteLength: Dictionary(uniqueKeysWithValues: tracks.map { ($0, 0.5) }),
                 music: MusicSettings(), log: { print($0) })
             let notes = result.tracks
             let wire = WireSong(seed: Int(seed), seconds: seconds,
