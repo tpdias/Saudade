@@ -48,7 +48,7 @@ enum ModelFiles {
 /// job runs off the main thread, one at a time.
 @MainActor @Observable
 final class OnDeviceGeneratorClient: GeneratorClient {
-    nonisolated static let notReadyReason = "The on-device music model isn't in this build."
+    nonisolated static var notReadyReason: String { GeneratorProblem.notInBuild.message }
     /// `--engine-log` also prints the engine's log (loading, each stage with its time) to stdout.
     private static let printsLog = CommandLine.arguments.contains("--engine-log")
 
@@ -65,9 +65,16 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     private var loading: Task<Void, Never>?
     /// The Radio's own model (see `PacedGenerating`), separate from `loaded`.
     private var radioModelSlot: (url: URL, unit: RadioComputeUnit, model: AnyObject)?
+    /// Project jobs and model loads, one at a time. A model holds one cache, so two songs
+    /// writing at once (one still writing in the background, a Generate in another) must take
+    /// turns on it; and on iPhone/iPad two loads at once (the first load of a model needs a lot
+    /// of memory for ~20 s) could get the app stopped by the system.
+    private let projectGate = JobGate()
+    /// The Radio's jobs, one at a time on its own model.
+    private let radioGate = JobGate()
 
     struct NotReady: LocalizedError {
-        var errorDescription: String? { OnDeviceGeneratorClient.notReadyReason }
+        var errorDescription: String? { GeneratorProblem.notInBuild.message }
     }
 
     init() {
@@ -84,13 +91,14 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     private func loadModels() async {
         currentStatus = .starting
         guard ModelFiles.isAvailable else {
-            note(Self.notReadyReason)
-            currentStatus = .offline(reason: Self.notReadyReason)
+            note("No .aimodel in \(ModelFiles.directory?.path ?? "the bundle")")
+            currentStatus = .offline(reason: GeneratorProblem.notInBuild.message)
             return
         }
         #if canImport(CoreAI)
         guard #available(macOS 27.0, iOS 27.0, *) else {
-            currentStatus = .offline(reason: "On-device generation needs macOS or iOS 27.")
+            note("Core AI needs macOS / iOS 27")
+            currentStatus = .offline(reason: GeneratorProblem.needsNewerSystem.message)
             return
         }
         finetunedStyles = Set(MusicStyle.allCases.filter(ModelFiles.hasOwnModel))
@@ -100,16 +108,17 @@ final class OnDeviceGeneratorClient: GeneratorClient {
         for style in styles {
             guard let url = ModelFiles.url(for: style), loaded[url] == nil else { continue }
             do {
-                try await load(url)
+                try await projectGate.run { try await self.load(url) }
             } catch {
-                note("Couldn't load \(url.lastPathComponent): \(error.localizedDescription)")
-                currentStatus = .offline(reason: "The music model couldn't be loaded.")
+                note("Couldn't load \(url.lastPathComponent): \(error)")
+                currentStatus = .offline(reason: GeneratorProblem.couldNotLoad.message)
                 return
             }
         }
         currentStatus = .ready
         #else
-        currentStatus = .offline(reason: Self.notReadyReason)
+        note("This build has no Core AI (e.g. the Simulator)")
+        currentStatus = .offline(reason: GeneratorProblem.unsupportedDevice.message)
         #endif
     }
 
@@ -122,9 +131,13 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             await loading?.value
             guard currentStatus.acceptsJobs, let url = ModelFiles.url(for: style), loaded[url] == nil else { return }
             do {
-                try await load(url)
+                try await projectGate.run {
+                    guard self.loaded[url] == nil else { return }   // a job loaded it meanwhile
+                    try await self.load(url)
+                }
             } catch {
-                note("Couldn't load \(url.lastPathComponent): \(error.localizedDescription)")
+                // Nothing to show yet: a Generate tries again and says what went wrong.
+                note("Couldn't load \(url.lastPathComponent): \(error)")
             }
         }
         #endif
@@ -141,9 +154,31 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     @available(macOS 27.0, iOS 27.0, *)
     private func model(for style: MusicStyle) async throws -> MusicModel {
         await loading?.value
-        guard let url = ModelFiles.url(for: style) else { throw NotReady() }
+        guard let url = ModelFiles.url(for: style) else { throw GeneratorProblem.notInBuild }
         if let model = loaded[url] as? MusicModel { return model }
-        return try await load(url)
+        do {
+            return try await load(url)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            note("Couldn't load \(url.lastPathComponent): \(error)")
+            throw GeneratorProblem.couldNotLoad
+        }
+    }
+
+    /// Runs a project job: waits its turn (`projectGate`), and turns what goes wrong into words
+    /// for the person (the technical error goes to the log).
+    private func projectJob<T>(_ name: String, _ job: () async throws -> T) async throws -> T {
+        do {
+            return try await projectGate.run(job)
+        } catch let error as GeneratorProblem {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            note("\(name) failed: \(error)")
+            throw GeneratorProblem.writingFailed
+        }
     }
 
     /// Loads a model on `deviceUnit`. On iPhone/iPad it first frees the other loaded ones. A
@@ -211,18 +246,20 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             let task = Task { @MainActor in
                 do {
                     #if canImport(CoreAI)
-                    guard #available(macOS 27.0, iOS 27.0, *) else { throw NotReady() }
-                    let engineModel = try await self.model(for: style)
+                    guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
                     let log: @Sendable (String) -> Void = { line in Task { @MainActor in self.note(line) } }
-                    let result = try await Task.detached(priority: .userInitiated) {
-                        try await MusicEngine.generate(model: engineModel, seconds: length, seed: UInt64(seed), tracks: tracks,
-                                                       busyness: busyness, noteLength: noteLength, music: music,
-                                                       keeping: kept, locked: locked, log: log)
-                    }.value
+                    let result = try await self.projectJob("Generate") {
+                        let engineModel = try await self.model(for: style)
+                        return try await Self.detachedJob(priority: .userInitiated) {
+                            try await MusicEngine.generate(model: engineModel, seconds: length, seed: UInt64(seed), tracks: tracks,
+                                                           busyness: busyness, noteLength: noteLength, music: music,
+                                                           keeping: kept, locked: locked, log: log)
+                        }
+                    }
                     continuation.yield(.finished(Self.snapshot(result, style: style, tracks: tracks, seed: seed)))
                     continuation.finish()
                     #else
-                    throw NotReady()
+                    throw GeneratorProblem.unsupportedDevice
                     #endif
                 } catch {
                     continuation.finish(throwing: error)
@@ -236,18 +273,20 @@ final class OnDeviceGeneratorClient: GeneratorClient {
                 busyness: [TrackID: Double], noteLength: [TrackID: Double],
                 music: MusicSettings) async throws -> SongSnapshot {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { throw NotReady() }
-        let engineModel = try await self.model(for: song.style)
+        guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
         let seed = seed ?? UInt32.random(in: 0...UInt32.max)
         let notes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.notes) })
         let ids = song.trackIDs, length = song.lengthSeconds
-        let result = try await Task.detached(priority: .userInitiated) {
-            try await MusicEngine.extend(model: engineModel, song: notes, seconds: length, by: seconds, seed: UInt64(seed),
-                                         tracks: ids, busyness: busyness, noteLength: noteLength, music: music)
-        }.value
+        let result = try await projectJob("Extend") {
+            let engineModel = try await self.model(for: song.style)
+            return try await Self.detachedJob(priority: .userInitiated) {
+                try await MusicEngine.extend(model: engineModel, song: notes, seconds: length, by: seconds, seed: UInt64(seed),
+                                             tracks: ids, busyness: busyness, noteLength: noteLength, music: music)
+            }
+        }
         return Self.extended(song, with: result, seed: seed)
         #else
-        throw NotReady()
+        throw GeneratorProblem.unsupportedDevice
         #endif
     }
 
@@ -267,17 +306,19 @@ final class OnDeviceGeneratorClient: GeneratorClient {
                  range: ClosedRange<Double>?, busyness: Double, noteLength: Double,
                  music: MusicSettings) async throws -> (notes: [Note], detectedKey: String?) {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { throw NotReady() }
-        let engineModel = try await self.model(for: song.style)
+        guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
         let notes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.notes) })
         let length = song.lengthSeconds
-        let result = try await Task.detached(priority: .userInitiated) {
-            try await MusicEngine.rewrite(model: engineModel, track: track, song: notes, seconds: length, seed: UInt64(seed),
-                                          range: range, busyness: busyness, noteLength: noteLength, music: music)
-        }.value
+        let result = try await projectJob("Rewrite") {
+            let engineModel = try await self.model(for: song.style)
+            return try await Self.detachedJob(priority: .userInitiated) {
+                try await MusicEngine.rewrite(model: engineModel, track: track, song: notes, seconds: length, seed: UInt64(seed),
+                                              range: range, busyness: busyness, noteLength: noteLength, music: music)
+            }
+        }
         return (result.notes, result.key)
         #else
-        throw NotReady()
+        throw GeneratorProblem.unsupportedDevice
         #endif
     }
 }
@@ -306,37 +347,55 @@ extension OnDeviceGeneratorClient: PacedGenerating {
                        busyness: [TrackID: Double], noteLength: [TrackID: Double], music: MusicSettings,
                        pacing: RadioPacing) async throws -> SongSnapshot {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { throw NotReady() }
-        let paced = PacedModel(try await radioModel(for: style, unit: pacing.computeUnit), share: pacing.busyShare)
-        let result = try await Self.detached {
-            try await MusicEngine.generate(model: paced, seconds: length, seed: UInt64(seed), tracks: tracks,
-                                           busyness: busyness, noteLength: noteLength, music: music)
+        guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
+        let result = try await radioJob("Radio song") {
+            let paced = PacedModel(try await self.radioModel(for: style, unit: pacing.computeUnit), share: pacing.busyShare)
+            return try await Self.detached {
+                try await MusicEngine.generate(model: paced, seconds: length, seed: UInt64(seed), tracks: tracks,
+                                               busyness: busyness, noteLength: noteLength, music: music)
+            }
         }
         return Self.snapshot(result, style: style, tracks: tracks, seed: seed)
         #else
-        throw NotReady()
+        throw GeneratorProblem.unsupportedDevice
         #endif
     }
 
     func pacedExtend(_ song: SongSnapshot, by seconds: Double, seed: UInt32, busyness: [TrackID: Double],
                      noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing) async throws -> SongSnapshot {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { throw NotReady() }
-        let paced = PacedModel(try await radioModel(for: song.style, unit: pacing.computeUnit), share: pacing.busyShare)
+        guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
         let notes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.notes) })
         let ids = song.trackIDs, length = song.lengthSeconds
-        let result = try await Self.detached {
-            try await MusicEngine.extend(model: paced, song: notes, seconds: length, by: seconds, seed: UInt64(seed),
-                                         tracks: ids, busyness: busyness, noteLength: noteLength, music: music)
+        let result = try await radioJob("Radio extend") {
+            let paced = PacedModel(try await self.radioModel(for: song.style, unit: pacing.computeUnit), share: pacing.busyShare)
+            return try await Self.detached {
+                try await MusicEngine.extend(model: paced, song: notes, seconds: length, by: seconds, seed: UInt64(seed),
+                                             tracks: ids, busyness: busyness, noteLength: noteLength, music: music)
+            }
         }
         return Self.extended(song, with: result, seed: seed)
         #else
-        throw NotReady()
+        throw GeneratorProblem.unsupportedDevice
         #endif
     }
 
     func releasePacedModel() {
         radioModelSlot = nil
+    }
+
+    /// A Radio job: one at a time on the Radio's model, errors in words for the person.
+    private func radioJob<T>(_ name: String, _ job: () async throws -> T) async throws -> T {
+        do {
+            return try await radioGate.run(job)
+        } catch let error as GeneratorProblem {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            note("\(name) failed: \(error)")
+            throw GeneratorProblem.writingFailed
+        }
     }
 
     /// Runs `job` off the main actor at utility priority; cancelling the caller cancels it.
@@ -349,13 +408,25 @@ extension OnDeviceGeneratorClient: PacedGenerating {
     @available(macOS 27.0, iOS 27.0, *)
     private func radioModel(for style: MusicStyle, unit: RadioComputeUnit) async throws -> MusicModel {
         await loading?.value
-        guard let url = ModelFiles.url(for: style) else { throw NotReady() }
+        guard let url = ModelFiles.url(for: style) else { throw GeneratorProblem.notInBuild }
         if let slot = radioModelSlot, slot.url == url, slot.unit == unit, let model = slot.model as? MusicModel {
             return model
         }
         radioModelSlot = nil   // one Radio model at a time
         let start = Date()
-        let model = try await MusicModel(contentsOf: url, computeUnit: unit == .neuralEngine ? .neuralEngine : Self.deviceUnit)
+        let computeUnit = unit == .neuralEngine ? .neuralEngine : Self.deviceUnit
+        let model: MusicModel
+        do {
+            // iPhone/iPad: never alongside a project's load (see `projectGate`).
+            model = Self.keepsOneModel
+                ? try await projectGate.run { try await MusicModel(contentsOf: url, computeUnit: computeUnit) }
+                : try await MusicModel(contentsOf: url, computeUnit: computeUnit)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            note("Radio couldn't load \(url.lastPathComponent): \(error)")
+            throw GeneratorProblem.couldNotLoad
+        }
         radioModelSlot = (url, unit, model)
         note(String(format: "Radio loaded %@ (%@) in %.1f s", url.lastPathComponent, unit.rawValue,
                     Date().timeIntervalSince(start)))
@@ -370,3 +441,69 @@ extension OnDeviceGeneratorClient: PacedGenerating {
 @available(macOS 27.0, iOS 27.0, *)
 extension MusicModel: @unchecked Sendable {}
 #endif
+
+extension OnDeviceGeneratorClient {
+    /// Runs `job` off the main actor; cancelling the caller cancels it.
+    fileprivate static func detachedJob<T: Sendable>(priority: TaskPriority,
+                                                     _ job: @escaping @Sendable () async throws -> T) async throws -> T {
+        let task = Task.detached(priority: priority, operation: job)
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+}
+
+/// What can keep the on-device generator from writing, in words for the person: what happened,
+/// that their songs are safe, and what they can do. The technical cause goes to the log.
+enum GeneratorProblem: LocalizedError, Equatable {
+    /// The build has no music model.
+    case notInBuild
+    /// The system is older than Core AI needs.
+    case needsNewerSystem
+    /// This device can't run the model at all (e.g. the Simulator).
+    case unsupportedDevice
+    /// The model is there but didn't load (most often: not enough free memory).
+    case couldNotLoad
+    /// The model loaded but a job failed partway.
+    case writingFailed
+
+    var message: String {
+        switch self {
+        case .notInBuild:
+            L("This copy of Saudade doesn't include its music model, so it can't write new music. Your songs still play and edit.")
+        case .needsNewerSystem:
+            #if os(macOS)
+            L("Writing new music needs macOS 27 or later. Your songs still play and edit.")
+            #else
+            L("Writing new music needs iOS 27 or iPadOS 27 or later. Your songs still play and edit.")
+            #endif
+        case .unsupportedDevice:
+            L("This device can't run Saudade's music model, so it can't write new music. Your songs still play and edit.")
+        case .couldNotLoad:
+            L("Saudade couldn't get its music model ready. Closing a few other apps frees up memory; then try again.")
+        case .writingFailed:
+            L("Something went wrong while writing. Your current take is safe; try again.")
+        }
+    }
+
+    var errorDescription: String? { message }
+}
+
+/// One at a time: `run` waits for the jobs before it, in order. A job cancelled while waiting
+/// ends as soon as its turn comes, without running.
+@MainActor
+final class JobGate {
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func run<T>(_ job: () async throws -> T) async throws -> T {
+        if busy {
+            await withCheckedContinuation { waiting.append($0) }   // the one before hands over
+        } else {
+            busy = true
+        }
+        defer {
+            if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() }
+        }
+        try Task.checkCancellation()
+        return try await job()
+    }
+}

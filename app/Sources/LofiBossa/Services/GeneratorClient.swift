@@ -14,7 +14,7 @@ enum GeneratorStatus: Equatable {
         case .ready: L("Generator ready")
         case .starting: L("Generator starting…")
         case .loadingModel: L("Getting the model ready…")
-        case .offline: L("Generator offline")
+        case .offline: L("Can't write music right now")
         }
     }
 
