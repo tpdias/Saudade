@@ -7,12 +7,18 @@ import UIKit
 
 /// The rendered clay covers in `Assets.xcassets/Covers` (prompts: docs/design/ASSET_PROMPTS_3.md):
 /// `sleeve-lofi` / `sleeve-bossa` and up to three takes per mood, `mood-<mood>-<1…3>`
-/// (`mood-rainy-study-2`). Every one is optional: what isn't there yet falls back to the
+/// (`mood-rainy-study-2`), and the Radio's wide covers `radio-wide-lofi` / `radio-wide-bossa`.
+/// Every one is optional: what isn't there yet falls back to the
 /// drawing in code, so takes can ship a few at a time.
 enum CoverArt {
     /// The style's sleeve, when its cover is in the catalog.
     @MainActor static func sleeve(_ style: SaudadeStyle) -> CGImage? {
         image(style == .lofi ? "sleeve-lofi" : "sleeve-bossa")
+    }
+
+    /// The style's wide cover behind the Radio's hero band, when it is in the catalog.
+    @MainActor static func radioWide(_ style: SaudadeStyle) -> CGImage? {
+        image(style == .lofi ? "radio-wide-lofi" : "radio-wide-bossa")
     }
 
     /// One of the mood's takes, picked by `variant` (the same variant always picks the same

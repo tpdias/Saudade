@@ -200,9 +200,17 @@ struct RadioHeroBand: View {
         .padding(SaudadeSpace.contentInset)
         .padding(.top, compact ? 0 : SaudadeSpace.s8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(style.band)
+        .songCoverAppearance(wideCover != nil)
+        .background {
+            if let wideCover { SongCover(image: wideCover) } else { style.band }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The style's clay wide cover (darkened like a song's cover); the flat band until it ships.
+    private var wideCover: CGImage? {
+        CoverArt.radioWide(style)
     }
 
     /// The song's name (or the mood's), never broken at a " · ".
