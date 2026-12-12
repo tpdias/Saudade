@@ -81,7 +81,7 @@ struct MoodCard: View {
     }
 
     private var art: some View {
-        SleeveArt(style: SaudadeStyle(mood.style), discScale: layout == .card ? 0.7 : 0.66)
+        MoodCover(mood: mood, discScale: layout == .card ? 0.7 : 0.66)
             .overlay(alignment: .topTrailing) {
                 if isSelected {
                     CheckDisc().padding(SaudadeSpace.s8)
