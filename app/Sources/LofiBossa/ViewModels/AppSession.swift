@@ -146,6 +146,33 @@ final class AppSession {
         return writingModels[id]
     }
 
+    /// Plays a song from the library without opening it: it becomes the background song, so the
+    /// mini player controls it. Pressing it again while it plays pauses it.
+    func togglePlayInBackground(_ project: Project) {
+        if let model = liveModel(for: project.id), model.isPlaying {
+            model.pause()
+            return
+        }
+        guard project.currentSnapshot != nil else { open(project); return }
+        let model: ProjectViewModel
+        if let live = liveModel(for: project.id), live !== activeModel {
+            model = live
+        } else {
+            model = makeModel(for: project)
+        }
+        if backgroundModel !== model {
+            stopBackground()
+            writingModels[project.id] = nil
+            backgroundModel = model
+        }
+        model.play()
+    }
+
+    /// Whether this song is the one playing in the background.
+    func isPlayingInBackground(_ id: Project.ID) -> Bool {
+        backgroundModel?.project.id == id && backgroundModel?.isPlaying == true
+    }
+
     /// Stops and drops the song playing in the background (the mini player's close button, or
     /// something else starting to play).
     func stopBackground() {
