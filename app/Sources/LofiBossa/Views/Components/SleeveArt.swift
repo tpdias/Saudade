@@ -45,8 +45,8 @@ struct RecordDisc: View {
     }
 }
 
-/// A square record sleeve: the style's band colour with the record on it. The fallback art for
-/// moods and songs until the illustrated sleeves ship (`assets/Handoff/ASSET_PROMPTS.md`).
+/// A square record sleeve: the style's clay cover (`CoverArt.sleeve`), or until it ships, the
+/// style's band colour with the record on it.
 /// No text on it. Clip or round it at the call site (`radius-sleeve` for sleeves, the card's
 /// top corners for MoodCard).
 struct SleeveArt: View {
@@ -55,6 +55,14 @@ struct SleeveArt: View {
     var discScale: CGFloat = 0.62
 
     var body: some View {
+        if let image = CoverArt.sleeve(style) {
+            CoverImage(image: image)
+        } else {
+            drawn
+        }
+    }
+
+    private var drawn: some View {
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height) * discScale
             ZStack {

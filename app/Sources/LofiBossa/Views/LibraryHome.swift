@@ -155,11 +155,7 @@ struct LibraryStartRow: View {
             LazyVGrid(columns: columns, alignment: .leading, spacing: SaudadeSpace.s12) {
                 ForEach(ScenePreset.all) { mood in
                     LibraryTile(title: Text(LocalizedStringKey(mood.name)), meta: [mood.style.shortTitle, L("\(Int(mood.tempo)) BPM")].joined(separator: " · ")) {
-                        SleeveArt(style: SaudadeStyle(mood.style), discScale: 0.66)
-                            .overlay {
-                                Glyph(mood.glyph, line: .white, accent: SaudadeStyle(mood.style).glow)
-                                    .font(.system(size: 18))
-                            }
+                        MoodCover(mood: mood, discScale: 0.66)
                     } action: { onMood(mood) }
                     .help(LocalizedStringKey(mood.blurb))
                     .accessibilityIdentifier("library-start-\(mood.id)")

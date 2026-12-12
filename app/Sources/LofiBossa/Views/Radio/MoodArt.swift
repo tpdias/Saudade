@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The picture on a Radio song's sleeve: a small scene for its mood (rain on a study window,
 /// morning coffee, a beach sunset, a night road, a fireplace), varied by the song so each one
-/// gets its own: the light, the sky's colour and where things sit change with `variant`.
-/// Drawn, not photos, so there are no image files or licences.
+/// gets its own. A mood's clay covers (`CoverArt.mood`, up to three takes, picked by `variant`)
+/// come first; a mood without any is drawn here, with the light, the sky's colour and where
+/// things sit changing with `variant`.
 struct MoodArt: View {
     /// The mood's name (`ScenePreset.name`); an unknown one draws the style's record instead.
     let mood: String
@@ -11,7 +12,9 @@ struct MoodArt: View {
     let variant: UInt64
 
     var body: some View {
-        if let scene = MoodScene(name: mood) {
+        if let image = CoverArt.mood(mood, variant: variant) {
+            CoverImage(image: image)
+        } else if let scene = MoodScene(name: mood) {
             Canvas { context, size in
                 var random = SeededRandom(seed: variant &+ scene.salt)
                 scene.draw(in: &context, size: size, random: &random)
