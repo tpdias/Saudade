@@ -180,8 +180,6 @@ private struct OnboardingCard: View {
         ZStack(alignment: compact ? .bottom : .center) {
             Scrim()
             VStack(alignment: .leading, spacing: 0) {
-                StepDotsRow(current: step.rawValue)
-                    .padding(.bottom, SaudadeSpace.s16)
                 Text(copy.title)
                     .saudadeFont(.displayM)
                     .fontWeight(.bold)
@@ -287,27 +285,6 @@ private struct OnboardingSkipStyle: ButtonStyle {
             .font(.system(size: 13, weight: .semibold, design: .rounded))
             .foregroundStyle(.white.opacity(configuration.isPressed ? 0.5 : 0.75))
             .padding(.vertical, 6)
-    }
-}
-
-/// 7 dots, 6 pt, 8 pt apart; the current one in the style's accent with a 3 pt ring.
-private struct StepDotsRow: View {
-    let current: Int
-    @Environment(\.saudadeStyle) private var style
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(1...Onboarding.stepCount, id: \.self) { i in
-                Circle()
-                    .fill(i == current ? style.glow : (i < current ? style.glow.opacity(0.55) : Color.white.opacity(0.28)))
-                    .frame(width: 6, height: 6)
-                    .overlay {
-                        if i == current { Circle().stroke(style.glow.opacity(0.4), lineWidth: 3).frame(width: 12, height: 12) }
-                    }
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel(L("Step \(current) of \(Onboarding.stepCount)"))
     }
 }
 
