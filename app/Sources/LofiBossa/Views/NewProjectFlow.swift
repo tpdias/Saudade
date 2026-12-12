@@ -158,50 +158,85 @@ struct NewProjectFlow: View {
         .padding(.bottom, SaudadeSpace.s8)
     }
 
+    /// Back, the generator's status, then Create Empty and Generate (Next on the first step), on
+    /// one line. Where that doesn't fit (iPhone, large text) the primary button gets its own
+    /// full-width line under the rest, and Back keeps only its chevron.
     private var footer: some View {
-        HStack(spacing: SaudadeSpace.s12) {
-            if step == .song && !guided {
-                Button { go(.style) } label: { Label("Back", systemImage: "chevron.left") }
-                    .buttonStyle(.saudadeSecondary)
-                    .accessibilityIdentifier("new-project-back")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SaudadeSpace.s12) {
+                backButton(compact: false)
+                Spacer(minLength: 0)
+                GeneratorStatusPill(status: status)
+                secondaryButton
+                primaryButton(wide: false)
             }
-            Spacer(minLength: 0)
-            GeneratorStatusPill(status: status)
-            switch step {
-            case .style:
-                Button("Next") { go(.song) }
-                    .buttonStyle(.saudadePrimary)
-                    .disabled(guided)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("new-project-next")
-            case .song:
-                if !guided {
-                    Button("Create Empty") { session.createProject(from: draft, generate: false) }
-                        .buttonStyle(.saudadeSecondary)
-                        .help("Makes the project without writing any music yet")
-                        .accessibilityHint("Makes the project without writing any music yet")
-                        .accessibilityIdentifier("new-project-create")
+            VStack(spacing: SaudadeSpace.s8) {
+                HStack(spacing: SaudadeSpace.s12) {
+                    backButton(compact: true)
+                    Spacer(minLength: 0)
+                    GeneratorStatusPill(status: status)
+                    secondaryButton
                 }
-                Button {
-                    // In the tutorial the song has been writing since launch: it opens as is.
-                    if guided { onboarding.generate(name: draft.name) } else { session.createProject(from: draft, generate: true) }
-                } label: {
-                    Label("Generate", systemImage: "sparkles")
-                }
-                .buttonStyle(.saudadePrimary)
-                .disabled(guided ? onboarding.step != .generate : !isReady)
-                .onboardingTarget(.generate)
-                .keyboardShortcut(.defaultAction)
-                .help("Makes the project and writes its first take")
-                .accessibilityHint("Makes the project and writes its first take")
-                .accessibilityInputLabels(["Generate", "Make music"])
-                .accessibilityIdentifier("new-project-generate")
+                primaryButton(wide: true)
             }
         }
         .padding(.horizontal, SaudadeSpace.contentInset)
         .padding(.vertical, SaudadeSpace.s12)
         .background(Color.surface.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
+    }
+
+    @ViewBuilder private func backButton(compact: Bool) -> some View {
+        if step == .song && !guided {
+            Button { go(.style) } label: {
+                if compact {
+                    Image(systemName: "chevron.left").frame(minWidth: 20)
+                } else {
+                    Label("Back", systemImage: "chevron.left")
+                }
+            }
+            .buttonStyle(.saudadeSecondary)
+            .accessibilityLabel("Back")
+            .accessibilityIdentifier("new-project-back")
+        }
+    }
+
+    @ViewBuilder private var secondaryButton: some View {
+        if step == .song && !guided {
+            Button("Create Empty") { session.createProject(from: draft, generate: false) }
+                .buttonStyle(.saudadeSecondary)
+                .help("Makes the project without writing any music yet")
+                .accessibilityHint("Makes the project without writing any music yet")
+                .accessibilityIdentifier("new-project-create")
+        }
+    }
+
+    @ViewBuilder private func primaryButton(wide: Bool) -> some View {
+        switch step {
+        case .style:
+            Button { go(.song) } label: {
+                Text("Next").frame(maxWidth: wide ? .infinity : nil)
+            }
+            .buttonStyle(.saudadePrimary)
+            .disabled(guided)
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("new-project-next")
+        case .song:
+            Button {
+                // In the tutorial the song has been writing since launch: it opens as is.
+                if guided { onboarding.generate(name: draft.name) } else { session.createProject(from: draft, generate: true) }
+            } label: {
+                Label("Generate", systemImage: "sparkles").frame(maxWidth: wide ? .infinity : nil)
+            }
+            .buttonStyle(.saudadePrimary)
+            .disabled(guided ? onboarding.step != .generate : !isReady)
+            .onboardingTarget(.generate)
+            .keyboardShortcut(.defaultAction)
+            .help("Makes the project and writes its first take")
+            .accessibilityHint("Makes the project and writes its first take")
+            .accessibilityInputLabels(["Generate", "Make music"])
+            .accessibilityIdentifier("new-project-generate")
+        }
     }
 
     private var isReady: Bool { status.acceptsJobs }   // a model still loading is waited for

@@ -147,7 +147,7 @@ struct SaudadeBandButtonStyle: ButtonStyle {
                 .lineLimit(1)
                 .foregroundStyle(primary ? style.onBandAction : style.bandInk)
                 .padding(.horizontal, SaudadeSpace.s16)
-                .frame(minHeight: SaudadeSize.bandAction)
+                .frame(minHeight: SaudadePlatform.current.isTouch ? SaudadeSize.Phone.hit : SaudadeSize.bandAction)   // a finger's 44 pt on iPad
                 .background(Capsule().fill(primary ? style.bandAction : style.bandInk.opacity(0.14)))
                 .contentShape(Capsule())
                 .opacity(isEnabled ? 1 : 0.45)

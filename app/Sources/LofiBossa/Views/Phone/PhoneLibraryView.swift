@@ -1,26 +1,39 @@
 import SwiftUI
 
 #if os(iOS)
-/// The iPhone library on Saudade: the title in `display-l`, the Radio card, then a two-column
-/// grid of ProjectCards (gap 12). Search sits in the toolbar; the leading menu sorts and switches
-/// to Recently Deleted; + makes a new project. Long press a card for Rename, Duplicate, Export…,
-/// Copy Seed and Delete (Recover / Delete Now in Recently Deleted). With no projects yet the
-/// first launch takes its place.
+/// The iPhone library home on Saudade, top to bottom: "Library" with the DJ beside it, the song
+/// you were last on (`PhoneContinueCard`), the Radio card, "Start a song" (the moods' clay covers
+/// in a carousel), the folders, then "All Projects" with a style filter over a two-column grid of
+/// ProjectCards. Search sits at the bottom; the leading menu sorts and switches to Recently
+/// Deleted; + makes a new project. Long press a card for Rename, Duplicate, Export…, Copy Seed and
+/// Delete (Recover / Delete Now in Recently Deleted). With no projects yet the first launch takes
+/// its place.
+///
+/// The same view shows a folder (`folderID`), pushed from a folder row: its folders, then its songs.
 struct PhoneLibraryView: View {
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
     @Binding var exportOnOpen: Bool
+    /// A folder's page; nil for the library home.
+    var folderID: Folder.ID? = nil
 
     @State private var sort: LibraryGridView.Sort = .lastEdited
+    @State private var styleFilter: LibraryStyleFilter = .all
     @State private var showTrash = false
     @State private var query = ""
     @State private var renaming: Project?
     @State private var draftName = ""
     @State private var pendingPermanentDelete: Project?
+    @State private var mood: ScenePreset?
+
+    private var isHome: Bool { folderID == nil && !showTrash && query.isEmpty }
+    private var folder: Folder? { folderID.flatMap { id in store.folders.first { $0.id == id } } }
 
     private var projects: [Project] {
-        let base = showTrash ? store.trashed : store.active
-        let filtered = query.isEmpty ? base : base.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let base = showTrash ? store.trashed : (folderID.map { store.songs(in: $0) } ?? store.active)
+        let filtered = base
+            .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            .filter { showTrash || styleFilter.includes($0) }
         switch sort {
         case .lastEdited: return filtered.sorted { $0.modifiedAt > $1.modifiedAt }
         case .name: return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -28,11 +41,17 @@ struct PhoneLibraryView: View {
         }
     }
 
-    private var title: String { showTrash ? L("Recently Deleted") : L("Library") }
+    /// The song "Pick up where you left off" offers: the last one edited.
+    private var lastSong: Project? { store.active.max { $0.modifiedAt < $1.modifiedAt } }
+
+    private var title: String {
+        if showTrash { return L("Recently Deleted") }
+        return folder?.name ?? L("Library")
+    }
 
     var body: some View {
         Group {
-            if store.active.isEmpty && !showTrash {
+            if folderID == nil && store.active.isEmpty && !showTrash {
                 PhoneFirstLaunchView()
                     .toolbar(.hidden, for: .navigationBar)
             } else {
@@ -45,6 +64,12 @@ struct PhoneLibraryView: View {
         }
         .background(Color.canvas)
         .saudadeStyle(SaudadeStyle.lofi)
+        .sheet(item: $mood) { mood in
+            NewProjectFlow(mood: mood, onCancel: { self.mood = nil })
+                .environment(session)
+                .environment(store)
+        }
+        .onChange(of: session.selection) { _, _ in mood = nil }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $draftName)
             Button("Cancel", role: .cancel) {}
@@ -63,33 +88,103 @@ struct PhoneLibraryView: View {
 
     private var grid: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
-                Text(title).saudadeFont(.displayL).foregroundStyle(.ink)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, SaudadeSpace.s8)
-                if !showTrash && query.isEmpty {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s24) {
+                titleRow
+                if isHome {
+                    if let lastSong { PhoneContinueCard(project: lastSong) }
                     PhoneRadioCard()
+                    LibraryStartCarousel { mood = $0 }
                 }
-                if projects.isEmpty {
-                    emptyState
-                } else {
-                    LazyVGrid(columns: ProjectCard.columns, spacing: ProjectCard.rowSpacing) {
-                        ForEach(projects) { project in
-                            ProjectCard(project: project, trashDaysLeft: showTrash ? project.trashDaysLeft : nil) {
-                                if showTrash { store.restoreFromTrash(project) } else { session.open(project) }
+                if !showTrash && query.isEmpty {
+                    PhoneFolderList(parent: folderID)
+                }
+                VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                    if !showTrash { projectsHeader }
+                    if projects.isEmpty {
+                        emptyState
+                    } else {
+                        LazyVGrid(columns: ProjectCard.columns, spacing: ProjectCard.rowSpacing) {
+                            ForEach(projects) { project in
+                                card(for: project)
                             }
-                            .contextMenu { menu(for: project) }
-                            .accessibilityHint(showTrash ? "Recovers the song" : "Opens the song")
-                            .accessibilityIdentifier("library-card")
                         }
+                        .padding(.horizontal, -SaudadeSpace.s8)   // the cards pad their sleeves by space-8
                     }
+                }
+                if folderID == nil {
+                    LibraryFooter()
+                        .padding(.horizontal, -SaudadeSpace.contentInset)
                 }
             }
             .padding(.horizontal, SaudadeSpace.s16)
-            .padding(.bottom, SaudadeSpace.s28)
+            .padding(.bottom, SaudadeSpace.s16)
         }
-        .background { Color.canvas; if !showTrash { LibraryCharacters(compact: true) } }
-        .safeAreaInset(edge: .bottom, spacing: 0) { LibraryFooter() }
+        .scrollDismissesKeyboard(.immediately)
+        .background(Color.canvas)
+        // A song started from the band or a card keeps playing here: its slim player stays in
+        // reach however far the page scrolls.
+        .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }
+        .animation(SaudadeMotion.easeOut(SaudadeMotion.quick), value: session.backgroundModel != nil)
+    }
+
+    /// The page's title in `display-l`; on the home, the DJ sits beside it (nodding along while a
+    /// song plays in the background).
+    private var titleRow: some View {
+        HStack(alignment: .bottom, spacing: SaudadeSpace.s8) {
+            Text(title).saudadeFont(.displayL).foregroundStyle(.ink)
+                .lineLimit(2)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if isHome {
+                let playing = session.backgroundModel?.isPlaying == true
+                Group {
+                    if playing {
+                        CharacterView(art: .vibing, glow: Color(red: 1, green: 0.78, blue: 0.42))
+                            .frame(width: 76, height: 76)
+                    } else {
+                        CharacterView(art: .dj, glow: Color(red: 1, green: 0.78, blue: 0.42))
+                            .frame(width: 112)   // height follows the art (437 × 347)
+                    }
+                }
+                .frame(height: 89, alignment: .bottom)
+                .id(playing)
+                .transition(.opacity)
+                .accessibilityHidden(true)
+            }
+        }
+        .padding(.top, SaudadeSpace.s8)
+        .padding(.bottom, isHome ? -SaudadeSpace.s16 : 0)   // the DJ stands on the card below
+        .animation(SaudadeMotion.easeOut(SaudadeMotion.quick), value: session.backgroundModel?.isPlaying == true)
+    }
+
+    /// "All Projects" (or "Songs" in a folder) with the count, and the style filter under it.
+    private var projectsHeader: some View {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+            HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
+                Text(folderID == nil ? "All Projects" : "Songs")
+                    .saudadeFont(.displayM)
+                    .foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text(projects.count == 1 ? L("1 song") : L("\(projects.count) songs"))
+                    .saudadeFont(.meta)
+                    .foregroundStyle(Color.ink3)
+            }
+            Picker("Style", selection: $styleFilter) {
+                ForEach(LibraryStyleFilter.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("library-style-filter")
+        }
+    }
+
+    private func card(for project: Project) -> some View {
+        ProjectCard(project: project, trashDaysLeft: showTrash ? project.trashDaysLeft : nil) {
+            if showTrash { store.restoreFromTrash(project) } else { session.open(project) }
+        }
+        .modifier(PhoneCardExtras(isTrash: showTrash, project: project))
+        .contextMenu { menu(for: project) }
+        .accessibilityHint(showTrash ? "Recovers the song" : "Opens the song")
+        .accessibilityIdentifier("library-card")
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -97,27 +192,37 @@ struct PhoneLibraryView: View {
             EmptyStateView(title: "Nothing deleted",
                            message: "Songs you delete stay here for 30 days, then they're gone.",
                            glyph: .system("trash"))
-        } else {
+        } else if !query.isEmpty {
             EmptyStateView(title: Text("Nothing called “\(query)”"),
                            message: Text("Check the spelling, or search for a style."),
                            glyph: .system("magnifyingglass"))
+        } else if styleFilter != .all {
+            EmptyStateView(title: Text("No \(Text(styleFilter.title)) songs here"),
+                           message: Text("Pick All to see every song."),
+                           glyph: .system("line.3.horizontal.decrease"))
+        } else {
+            EmptyStateView(title: "No songs in this folder",
+                           message: "Long press a song and pick Move to put it here.",
+                           glyph: .system("folder"))
         }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
-        ToolbarItem(placement: .topBarLeading) {
-            Menu {
-                Picker("Sort By", selection: $sort) {
-                    ForEach(LibraryGridView.Sort.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+        if folderID == nil {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    Picker("Sort By", selection: $sort) {
+                        ForEach(LibraryGridView.Sort.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                    }
+                    Divider()
+                    Toggle(isOn: $showTrash) { Label("Recently Deleted", systemImage: "trash") }
+                        .accessibilityIdentifier("recently-deleted")
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease")
                 }
-                Divider()
-                Toggle(isOn: $showTrash) { Label("Recently Deleted", systemImage: "trash") }
-                    .accessibilityIdentifier("recently-deleted")
-            } label: {
-                Image(systemName: "line.3.horizontal.decrease")
+                .accessibilityLabel("Sort and Filter")
             }
-            .accessibilityLabel("Sort and Filter")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button { showTrash = false; session.newProject() } label: { Image(systemName: "plus") }
@@ -140,10 +245,167 @@ struct PhoneLibraryView: View {
                 if let seed = project.current?.snapshot.seed { Pasteboard.copy(String(seed)) }
             }
             .disabled(!project.hasGenerated)
+            if !store.folders.isEmpty { MoveToFolderMenu(project: project) }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { store.moveToTrash(project) }
         }
     }
+}
+
+/// A live card gets the style tag and the play disc (`ProjectCardExtras`); a deleted one doesn't.
+private struct PhoneCardExtras: ViewModifier {
+    let isTrash: Bool
+    let project: Project
+    func body(content: Content) -> some View {
+        if isTrash { content } else { content.modifier(ProjectCardExtras(project: project)) }
+    }
+}
+
+/// The song you were last on, on its style's band: its sleeve, "Pick up where you left off", the
+/// title in `display-l` and the liner-note line, then Resume, New Take and Open across the band.
+/// Resume plays it here without opening it (the mini player takes over).
+struct PhoneContinueCard: View {
+    let project: Project
+    @Environment(AppSession.self) private var session
+    @Environment(ProjectStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var style: SaudadeStyle { SaudadeStyle(project.style) }
+
+    var body: some View {
+        let playing = session.isPlayingInBackground(project.id)
+        VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
+            Button { session.open(project) } label: {
+                HStack(alignment: .center, spacing: SaudadeSpace.s16) {
+                    sleeve
+                    VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                        Text("Pick up where you left off")
+                            .saudadeFont(.meta)
+                            .foregroundStyle(style.bandInk2)
+                            .lineLimit(2)
+                        Text(verbatim: project.name)
+                            .saudadeFont(.displayL)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.7)
+                        Text(verbatim: "\(ProjectCard.age(of: project.modifiedAt)) · \(LibraryContinueBand.liner(for: project, length: false))")
+                            .saudadeFont(.meta)
+                            .foregroundStyle(style.bandInk2)
+                            .lineLimit(3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens the song")
+            actions(playing: playing)
+        }
+        .padding(SaudadeSpace.s16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(style.bandInk)
+        .background(style.band, in: RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous))
+        .saudadeStyle(style)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("library-continue")
+    }
+
+    private var sleeve: some View {
+        Group {
+            if let image = store.image(project.sleeveImage, of: project.id) {
+                SongSleeve(style: style, image: image)
+            } else {
+                ProjectSleeve(project: project)
+            }
+        }
+        .frame(width: 96, height: 96)
+        .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
+        .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+        .accessibilityHidden(true)
+    }
+
+    /// Resume takes the room that's left; New Take and Open keep their words. Where even that
+    /// doesn't fit, New Take keeps only its sparkles; at the largest text sizes they stack.
+    @ViewBuilder private func actions(playing: Bool) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: SaudadeSpace.s8) { buttons(playing: playing, compact: false) }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: SaudadeSpace.s8) { buttons(playing: playing, compact: false) }
+                HStack(spacing: SaudadeSpace.s8) { buttons(playing: playing, compact: true) }
+            }
+        }
+    }
+
+    @ViewBuilder private func buttons(playing: Bool, compact: Bool) -> some View {
+        if project.currentSnapshot != nil {
+            Button {
+                session.togglePlayInBackground(project)
+                PhoneHaptics.light()
+            } label: {
+                Label(playing ? "Pause" : "Resume", systemImage: playing ? "pause.fill" : "play.fill")
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, minHeight: SaudadeSize.Phone.hit)
+            }
+            .buttonStyle(.saudadeBand(primary: true))
+            .accessibilityIdentifier("library-continue-play")
+        }
+        Button {
+            session.open(project)
+            if session.generator.currentStatus.acceptsJobs { session.activeModel?.generate() }
+        } label: {
+            Group {
+                if compact { Image(systemName: "sparkles") } else { Text("New Take") }
+            }
+            .fixedSize()
+            .frame(minHeight: SaudadeSize.Phone.hit)
+        }
+        .buttonStyle(.saudadeBand(primary: project.currentSnapshot == nil))
+        .accessibilityLabel("Generate New Take")
+        Button { session.open(project) } label: {
+            Text("Open").fixedSize().frame(minHeight: SaudadeSize.Phone.hit)
+        }
+        .buttonStyle(.saudadeBand())
+        .accessibilityLabel("Open Project")
+        .accessibilityIdentifier("library-continue-open")
+    }
+}
+
+/// The folders at one level as full-width rows: a fan of the folder's sleeves, its name and what
+/// it holds. A row pushes the folder's own page.
+struct PhoneFolderList: View {
+    let parent: Folder.ID?
+    @Environment(ProjectStore.self) private var store
+
+    var body: some View {
+        let folders = store.folders(in: parent)
+        if !folders.isEmpty {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
+                    Text("Folders")
+                        .saudadeFont(.displayM)
+                        .foregroundStyle(Color.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(folders.count == 1 ? L("1 folder") : L("\(folders.count) folders"))
+                        .saudadeFont(.meta)
+                        .foregroundStyle(Color.ink3)
+                }
+                VStack(spacing: SaudadeSpace.s8) {
+                    ForEach(folders) { folder in
+                        NavigationLink(value: PhoneFolderRoute(id: folder.id)) {
+                            LibraryFolderRow(folder: folder)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Pushes a folder's page (`PhoneLibraryView(folderID:)`).
+struct PhoneFolderRoute: Hashable {
+    let id: Folder.ID
 }
 
 /// The Radio's place in the library: a card on the Radio's style band, the Radio glyph, its name
