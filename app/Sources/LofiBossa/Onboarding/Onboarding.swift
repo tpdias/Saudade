@@ -28,7 +28,7 @@ final class Onboarding {
     /// The mood the tutorial's song is written in.
     static let mood = ScenePreset.all.first { $0.name == "Rainy study" }!
     /// Short, so it is ready (or nearly) by the time the user presses Generate.
-    static let songLength: Double = 60
+    static let songLength: Double = 30
 
     /// nil while the tutorial is not showing.
     private(set) var step: Step?
