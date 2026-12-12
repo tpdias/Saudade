@@ -404,12 +404,10 @@ struct PhoneStatusLine: View {
                 StatusBanner(.neutral, "Starting…")
             case .loadingModel:
                 StatusBanner(.neutral, "Getting the model ready…")
-            case .offline:
-                StatusBanner(.caution, "Generator offline. Notes stay editable.",
-                             action: .init("Restart", identifier: "restart-generator") {
-                                 Task { try? await model.generator.restart() }
-                             },
-                             secondaryAction: .init("Details", perform: onDetails))
+            case .offline(let reason):
+                OfflineBanner(reason: reason,
+                              onRestart: { Task { try? await model.generator.restart() } },
+                              onShowLog: onDetails)
             case .ready:
                 switch model.phase {
                 case .generating(let startedAt, _):

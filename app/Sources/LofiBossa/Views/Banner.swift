@@ -77,22 +77,21 @@ struct StartingBanner: View {
     }
 }
 
+/// The generator can't write: what happened and what to do, in the person's words
+/// (`GeneratorProblem`), with Try Again; Details opens the technical log.
 struct OfflineBanner: View {
     let reason: String?
     let onRestart: () -> Void
     let onShowLog: () -> Void
 
     var body: some View {
-        StatusBanner(.caution, Text("Generator offline. Notes stay editable."),
-                     action: .init("Restart", identifier: "generator-restart", perform: onRestart),
-                     secondaryAction: reason == nil ? nil : .init("Show Log", perform: onShowLog)) {
-            if let reason {
-                Text(reason)
-                    .saudadeFont(.readout)
-                    .foregroundStyle(Color.ink2)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-            }
+        StatusBanner(.caution, Text("Saudade can't write new music right now."),
+                     action: .init("Try Again", identifier: "generator-restart", perform: onRestart),
+                     secondaryAction: .init("Details", perform: onShowLog)) {
+            Text(reason ?? L("Your songs still play and edit."))
+                .saudadeFont(.caption)
+                .foregroundStyle(Color.ink2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
