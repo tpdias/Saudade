@@ -238,10 +238,21 @@ struct LibraryGridView: View {
     @State private var draftName = ""
     @State private var pendingPermanentDelete: Project?
     @State private var toast: Toast?
+    @State private var styleFilter: LibraryStyleFilter = .all
+    /// A mood picked in Start a Song: the New Project flow opens with it.
+    @State private var mood: ScenePreset?
+
+    /// All Projects (not a folder, not Recently Deleted): the home, with the continue band,
+    /// Start a Song and the folders above the grid.
+    private var isHome: Bool { !isTrash && folderID == nil }
+
+    /// The song the continue band offers: the one edited last.
+    private var lastSong: Project? { store.active.max { $0.modifiedAt < $1.modifiedAt } }
 
     private var projects: [Project] {
         let base = isTrash ? store.trashed : (folderID == nil ? store.active : store.songs(in: folderID))
-        let filtered = query.isEmpty ? base : base.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let styled = isTrash ? base : base.filter(styleFilter.includes)
+        let filtered = query.isEmpty ? styled : styled.filter { $0.name.localizedCaseInsensitiveContains(query) }
         switch sort {
         case .lastEdited: return filtered.sorted { $0.modifiedAt > $1.modifiedAt }
         case .name: return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -262,9 +273,18 @@ struct LibraryGridView: View {
         }
         .background {
             Color.canvas
-            // Behind the songs, in the empty space below them (first launch draws its own).
-            if !isTrash && !store.active.isEmpty { LibraryCharacters() }
+            // In a folder the DJ sits behind the songs; on the home he is on the continue band.
+            if !isTrash && folderID != nil { LibraryCharacters() }
         }
+        .sheet(item: $mood) { mood in
+            NewProjectFlow(mood: mood, onCancel: { self.mood = nil })
+                .environment(session)
+                .environment(store)
+                #if os(iOS)
+                .presentationSizing(.page)
+                #endif
+        }
+        .onChange(of: session.selection) { _, _ in mood = nil }
         .navigationTitle(title)
         .modifier(HiddenToolbarTitle())
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
@@ -296,7 +316,19 @@ struct LibraryGridView: View {
     private var grid: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SaudadeSpace.s24) {
-                header
+                if isHome {
+                    if query.isEmpty {
+                        if let lastSong { LibraryContinueBand(project: lastSong) }
+                        LibraryStartRow { mood = $0 }
+                            .padding(.top, SaudadeSpace.s4)
+                        LibraryFolderGrid(parent: nil)
+                            .padding(.top, SaudadeSpace.s4)
+                    }
+                } else if !isTrash && query.isEmpty {
+                    header
+                    LibraryFolderGrid(parent: folderID)
+                }
+                if isHome { header.padding(.top, query.isEmpty ? SaudadeSpace.s4 : 0) } else if isTrash { header }
                 if projects.isEmpty {
                     emptyState
                         .frame(minHeight: 360)
@@ -314,27 +346,46 @@ struct LibraryGridView: View {
         .accessibilityIdentifier(isTrash ? "library-trash" : "library-grid")
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
-            if !isTrash && folderID == nil {
-                LibraryBrandHeader()
-                    .padding(.bottom, SaudadeSpace.s8)
+    @ViewBuilder private var header: some View {
+        if isHome {
+            HStack(alignment: .center, spacing: SaudadeSpace.s12) {
+                HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
+                    Text(title)
+                        .saudadeFont(.displayM)
+                        .foregroundStyle(Color.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .help("Saved automatically on this device.")
+                    Text(countLine)
+                        .saudadeFont(.meta)
+                        .foregroundStyle(Color.ink3)
+                }
+                Spacer(minLength: SaudadeSpace.s12)
+                Picker("Style", selection: $styleFilter) {
+                    ForEach(LibraryStyleFilter.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("library-style-filter")
             }
-            Group {
-                if let folder { Text(verbatim: folder.name) } else { Text(title) }
+        } else {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                Group {
+                    if let folder { Text(verbatim: folder.name) } else { Text(title) }
+                }
+                    .saudadeFont(.displayL)
+                    .foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .help(isTrash ? "Deleted songs stay here for 30 days." : "Saved automatically on this device.")
+                Text(countLine)
+                    .saudadeFont(.meta)
+                    .foregroundStyle(Color.ink3)
             }
-                .saudadeFont(isTrash || folderID != nil ? .displayL : .headline)
-                .foregroundStyle(Color.ink)
-                .accessibilityAddTraits(.isHeader)
-                .help(isTrash ? "Deleted songs stay here for 30 days." : "Saved automatically on this device.")
-            Text(countLine)
-                .saudadeFont(.meta)
-                .foregroundStyle(Color.ink3)
         }
     }
 
     private var countLine: String {
-        let n = isTrash ? store.trashed.count : (folderID == nil ? store.active.count : store.songs(in: folderID).count)
+        let n = isTrash ? store.trashed.count : projects.count
         return n == 1 ? L("1 song") : L("\(n) songs")
     }
 
@@ -343,6 +394,10 @@ struct LibraryGridView: View {
             EmptyStateView(title: Text("Nothing called “\(query)”"),
                            message: Text("Check the spelling, or search for a style."),
                            glyph: .system("magnifyingglass"))
+        } else if styleFilter != .all && !isTrash {
+            EmptyStateView(title: styleFilter == .lofi ? "No Lo-Fi songs here" : "No Bossa songs here",
+                           message: "Show all styles, or start one from a mood.",
+                           glyph: .system("line.3.horizontal.decrease"))
         } else if folderID != nil {
             EmptyStateView(title: "This folder is empty",
                            message: "Drag songs here from the sidebar, or use Move to on a song.",
@@ -359,6 +414,7 @@ struct LibraryGridView: View {
             if isTrash { recover(project) } else { onOpen(project) }
         }
         .contextMenu { menu(for: project) }
+        .modifier(CardExtrasIfLive(isTrash: isTrash, project: project))
         .accessibilityHint(isTrash ? "Recovers the song" : "Opens the song")
         .modifier(CardActions(isTrash: isTrash, project: project,
                               onRename: { beginRename(project) },
@@ -435,6 +491,15 @@ struct LibraryGridView: View {
         guard let seed = project.current?.snapshot.seed else { return }
         Pasteboard.copy(String(seed))
         toast = Toast(L("Seed copied"))
+    }
+}
+
+/// The style tag and hover play disc, on live songs only.
+private struct CardExtrasIfLive: ViewModifier {
+    let isTrash: Bool
+    let project: Project
+    func body(content: Content) -> some View {
+        if isTrash { content } else { content.modifier(ProjectCardExtras(project: project)) }
     }
 }
 
