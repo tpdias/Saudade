@@ -13,7 +13,7 @@ final class LofiBossaUITests: XCTestCase {
         // Ignore saved window state: a run that ended with the window closed would otherwise
         // relaunch with no window at all.
         app.launchArguments = ["--fake-generator", "--data-dir", dataDir.path, "--window", "1300x800",
-                               "-ApplePersistenceIgnoreState", "YES"]
+                               "-ApplePersistenceIgnoreState", "YES", "--no-splash"]
         app.launch()
     }
 

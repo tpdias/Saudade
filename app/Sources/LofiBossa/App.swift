@@ -83,6 +83,8 @@ struct LoFiBossaApp: App {
     #endif
     @State private var store: ProjectStore
     @State private var session: AppSession
+    /// The launch splash (`SplashView`), over the app until the library has loaded.
+    @State private var showsSplash = SplashView.isEnabled
 
     init() {
         let store = ProjectStore()
@@ -95,6 +97,18 @@ struct LoFiBossaApp: App {
             AdaptiveRootView()
                 .environment(store)
                 .environment(session)
+                .overlay {
+                    if showsSplash {
+                        SplashView()
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
+                    }
+                }
+                .task {
+                    guard showsSplash else { return }
+                    await SplashView.waitWhileShown()
+                    withAnimation(.easeOut(duration: 0.42)) { showsSplash = false }
+                }
                 #if os(macOS)
                 .frame(minWidth: LFBSize.minWindow.width, minHeight: LFBSize.minWindow.height)
                 #endif
