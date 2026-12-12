@@ -593,7 +593,7 @@ struct FirstLaunchView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background { Color.canvas; LibraryCharacters() }
+        .background(Color.canvas)   // no DJ here: he lives on the home's continue band now
         .sheet(item: $mood) { mood in
             NewProjectFlow(mood: mood, onCancel: { self.mood = nil })
                 .environment(session)
