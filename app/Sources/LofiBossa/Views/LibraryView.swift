@@ -102,6 +102,13 @@ struct SidebarView: View {
             }
             .padding(.horizontal, SaudadeSpace.s8)
             .padding(.vertical, SaudadeSpace.s8)
+            #if os(iOS)
+            // iPad: the list scrolls under these; without a floor its rows show through them.
+            .background {
+                Color.sidebar.ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
+            }
+            #endif
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: SaudadeSize.sidebar, max: 280)
         .alert(promptTitle, isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
@@ -319,8 +326,15 @@ struct LibraryGridView: View {
                 if isHome {
                     if query.isEmpty {
                         if let lastSong { LibraryContinueBand(project: lastSong) }
-                        LibraryStartRow { mood = $0 }
-                            .padding(.top, SaudadeSpace.s4)
+                        Group {
+                            if SaudadePlatform.current.isTouch {
+                                // iPad: the clay covers big, in a carousel, sized for a finger.
+                                LibraryStartCarousel(showsRadio: true, inset: SaudadeSpace.contentInset) { mood = $0 }
+                            } else {
+                                LibraryStartRow { mood = $0 }
+                            }
+                        }
+                        .padding(.top, SaudadeSpace.s4)
                         LibraryFolderGrid(parent: nil)
                             .padding(.top, SaudadeSpace.s4)
                     }

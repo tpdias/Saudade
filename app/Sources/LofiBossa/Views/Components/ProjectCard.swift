@@ -67,6 +67,11 @@ struct ProjectCard: View {
         } else {
             when = age(of: project.modifiedAt, now: now)
         }
+        // iPhone's two narrow columns: the style is on the sleeve's tag (`ProjectCardExtras`), so
+        // the line keeps only the length and the date and is never cut short.
+        if SaudadePlatform.current == .phone && trashDaysLeft == nil {
+            return [formatTimecode(project.lengthSeconds), when].joined(separator: " · ")
+        }
         return [project.style.shortTitle, formatTimecode(project.lengthSeconds), when].joined(separator: " · ")
     }
 

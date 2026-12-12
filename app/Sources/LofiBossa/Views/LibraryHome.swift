@@ -20,6 +20,8 @@ struct LibraryContinueBand: View {
     /// The DJ needs this much of the band; under it the band drops him.
     private static let characterWidth: CGFloat = 260
     private var showsCharacter: Bool { width >= 860 }
+    /// Under this the band shrinks its sleeve and title so the buttons keep one line.
+    private var isNarrow: Bool { width > 0 && width < 640 }
 
     var body: some View {
         let playing = session.isPlayingInBackground(project.id)
@@ -31,7 +33,7 @@ struct LibraryContinueBand: View {
                     .foregroundStyle(style.bandInk2)
                     .lineLimit(1)
                 Text(verbatim: project.name)
-                    .saudadeFont(.displayXL)
+                    .saudadeFont(isNarrow ? .displayL : .displayXL)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                     .minimumScaleFactor(0.6)
                     .accessibilityAddTraits(.isHeader)
@@ -45,9 +47,9 @@ struct LibraryContinueBand: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(SaudadeSpace.s28)
+        .padding(isNarrow ? SaudadeSpace.s20 : SaudadeSpace.s28)
         .padding(.trailing, showsCharacter ? Self.characterWidth : 0)
-        .frame(maxWidth: .infinity, minHeight: 232, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: isNarrow ? 0 : 232, alignment: .leading)
         .foregroundStyle(style.bandInk)
         .background(alignment: .bottomTrailing) {
             ZStack(alignment: .bottomTrailing) {
@@ -88,7 +90,7 @@ struct LibraryContinueBand: View {
     }
 
     @ViewBuilder private var sleeve: some View {
-        let size: CGFloat = 168
+        let size: CGFloat = isNarrow ? 112 : 168
         Group {
             if let image = store.image(project.sleeveImage, of: project.id) {
                 SongSleeve(style: style, image: image)
@@ -101,7 +103,16 @@ struct LibraryContinueBand: View {
         .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
     }
 
+    /// Resume, Generate New Take and Open Project; where they don't fit on one line, Generate
+    /// New Take keeps only its sparkles.
     private func actions(playing: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            actionRow(playing: playing, compact: false)
+            actionRow(playing: playing, compact: true)
+        }
+    }
+
+    private func actionRow(playing: Bool, compact: Bool) -> some View {
         HStack(spacing: SaudadeSpace.s8) {
             if project.currentSnapshot != nil {
                 Button {
@@ -112,11 +123,19 @@ struct LibraryContinueBand: View {
                 .buttonStyle(.saudadeBand(primary: true))
                 .accessibilityIdentifier("library-continue-play")
             }
-            Button("Generate New Take") {
+            Button {
                 session.open(project)
                 if session.generator.currentStatus.acceptsJobs { session.activeModel?.generate() }
+            } label: {
+                if compact {
+                    Image(systemName: "sparkles")
+                } else {
+                    Text("Generate New Take")
+                }
             }
             .buttonStyle(.saudadeBand(primary: project.currentSnapshot == nil))
+            .accessibilityLabel("Generate New Take")
+            .help("Generate New Take")
             Button("Open Project") { session.open(project) }
                 .buttonStyle(.saudadeBand())
                 .accessibilityIdentifier("library-continue-open")
@@ -125,12 +144,12 @@ struct LibraryContinueBand: View {
     }
 
     /// `Lo-Fi · D minor · 82 BPM · 1:15 · Take 8`, leaving out what the song doesn't have yet.
-    static func liner(for project: Project) -> String {
+    static func liner(for project: Project, length: Bool = true) -> String {
         let snapshot = project.currentSnapshot
         var parts = [project.style.title]
         if let key = project.key ?? snapshot?.detectedKey { parts.append(MusicKey.display(key)) }
         if let bpm = project.tempo ?? snapshot?.tempo { parts.append(L("\(Int(bpm.rounded())) BPM")) }
-        parts.append(formatTimecode(snapshot?.lengthSeconds ?? project.lengthSeconds))
+        if length { parts.append(formatTimecode(snapshot?.lengthSeconds ?? project.lengthSeconds)) }
         if let take = project.current?.number { parts.append(L("Take \(take)")) }
         return parts.joined(separator: " · ")
     }
@@ -176,6 +195,83 @@ struct LibraryStartRow: View {
                 .accessibilityIdentifier("library-start-radio")
             }
         }
+    }
+}
+
+/// "Start a song" on touch screens: the moods' clay covers as big cards in a carousel, then Empty
+/// Project (and Radio, where the screen has no Radio card of its own). A mood opens the New
+/// Project flow with it filled in.
+struct LibraryStartCarousel: View {
+    var showsRadio = false
+    /// The page's side inset: the carousel runs to the screen's edges and starts here.
+    var inset: CGFloat = SaudadeSpace.s16
+    let onMood: (ScenePreset) -> Void
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+            Text("Start a song")
+                .saudadeFont(.displayM)
+                .foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: SaudadeSpace.s12) {
+                    ForEach(ScenePreset.all) { mood in
+                        MoodCard(mood: mood) { onMood(mood) }
+                            .accessibilityIdentifier("library-start-\(mood.id)")
+                    }
+                    StartCard(title: Text("Empty Project"), meta: L("Choose everything")) {
+                        ZStack {
+                            Color.surfaceSunk
+                            Image(systemName: "plus").font(.system(size: 28, weight: .light)).foregroundStyle(Color.ink2)
+                        }
+                    } action: { session.newProject() }
+                    .accessibilityIdentifier("library-start-empty")
+                    if showsRadio {
+                        StartCard(title: Text("Radio"), meta: L("Endless · on device"), live: session.radioIfCreated?.isSounding ?? false) {
+                            ZStack {
+                                SaudadeStyle.lofi.band
+                                Image(saudade: .radio).font(.system(size: 34)).foregroundStyle(Color.lofiGlow)
+                            }
+                        } action: { session.openRadio() }
+                        .accessibilityIdentifier("library-start-radio")
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.vertical, SaudadeSpace.s4)   // room for the press scale and focus ring
+            }
+            .contentMargins(.horizontal, inset, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .padding(.horizontal, -inset)
+        }
+    }
+}
+
+/// A MoodCard-sized card for Empty Project and Radio in the carousel.
+private struct StartCard<Art: View>: View {
+    let title: Text
+    let meta: String
+    var live = false
+    @ViewBuilder let art: Art
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                art.frame(height: MoodCard.artHeight).frame(maxWidth: .infinity).clipped()
+                VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                    HStack(spacing: SaudadeSpace.s4) {
+                        if live { Circle().fill(Color.statusLive).frame(width: 7, height: 7).accessibilityHidden(true) }
+                        title.saudadeFont(.displayM).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    Text(verbatim: meta).cardMeta().lineLimit(1).minimumScaleFactor(0.75)
+                }
+                .padding(.horizontal, SaudadeSpace.s12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+            .frame(width: MoodCard.cardSize.width, height: MoodCard.cardSize.height)
+        }
+        .buttonStyle(LibraryTileStyle())
     }
 }
 
@@ -281,13 +377,7 @@ private struct FolderTile: View {
     private var songs: [Project] { store.songs(in: folder.id) }
     private var subfolders: [Folder] { store.folders(in: folder.id) }
 
-    private var contents: String {
-        var parts: [String] = []
-        let f = subfolders.count, s = songs.count
-        if f > 0 { parts.append(f == 1 ? L("1 folder") : L("\(f) folders")) }
-        parts.append(s == 1 ? L("1 song") : L("\(s) songs"))
-        return parts.joined(separator: " · ")
-    }
+    private var contents: String { Self.contents(folders: subfolders.count, songs: songs.count) }
 
     var body: some View {
         Button(action: action) {
@@ -328,10 +418,67 @@ private struct FolderTile: View {
         } isTargeted: { isTargeted = $0 }
     }
 
-    /// Up to three of the folder's sleeves, fanned; an empty folder shows a sunk well.
-    private var stack: some View {
+    private var stack: some View { FolderSleeveStack(songs: songs) }
+
+    fileprivate static func contents(folders f: Int, songs s: Int) -> String {
+        var parts: [String] = []
+        if f > 0 { parts.append(f == 1 ? L("1 folder") : L("\(f) folders")) }
+        parts.append(s == 1 ? L("1 song") : L("\(s) songs"))
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// A folder as a full-width row (iPhone): the fan of sleeves, its name, what it holds and a
+/// chevron, on `surface` with a hairline. The caller makes it a link.
+struct LibraryFolderRow: View {
+    let folder: Folder
+    @Environment(ProjectStore.self) private var store
+
+    var body: some View {
+        let songs = store.songs(in: folder.id)
+        let contents = FolderTile.contents(folders: store.folders(in: folder.id).count, songs: songs.count)
+        HStack(spacing: SaudadeSpace.s12) {
+            FolderSleeveStack(songs: songs).frame(width: 72, height: 56)
+            VStack(alignment: .leading, spacing: SaudadeSpace.s2) {
+                Label {
+                    Text(verbatim: folder.name).lineLimit(1)
+                } icon: {
+                    Image(systemName: "folder.fill").foregroundStyle(Color.ink3)
+                }
+                .saudadeFont(.headline)
+                .foregroundStyle(Color.ink)
+                Text(verbatim: contents).cardMeta().lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.ink3)
+                .accessibilityHidden(true)
+        }
+        .padding(SaudadeSpace.s8)
+        .padding(.trailing, SaudadeSpace.s8)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous)
+                .strokeBorder(Color.hairline, lineWidth: SaudadeStroke.hairline)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(folder.name)
+        .accessibilityValue(contents)
+        .accessibilityHint("Opens the folder")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("library-folder")
+    }
+}
+
+/// Up to three of a folder's sleeves, fanned; an empty folder shows a sunk well.
+private struct FolderSleeveStack: View {
+    let songs: [Project]
+
+    var body: some View {
         let shown = Array(songs.sorted { $0.modifiedAt > $1.modifiedAt }.prefix(3))
-        return ZStack(alignment: .leading) {
+        ZStack(alignment: .leading) {
             if shown.isEmpty {
                 RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous)
                     .fill(Color.surfaceSunk)
@@ -375,12 +522,17 @@ enum LibraryStyleFilter: String, CaseIterable, Identifiable {
 // MARK: - Card extras
 
 /// On a library card: the style tag at the top left of the sleeve, and a play disc at its bottom
-/// right that shows on hover (always while the song plays). The disc plays the song in the
+/// right that shows on hover (always while the song plays, and always on touch screens). The disc plays the song in the
 /// background, without opening it.
 struct ProjectCardExtras: ViewModifier {
     let project: Project
     @Environment(AppSession.self) private var session
     @State private var isHovered = false
+
+    /// Touch has no hover: the disc always shows there, at the touch target's size.
+    private static var isTouch: Bool { SaudadePlatform.current.isTouch }
+    /// The disc as drawn; on touch it sits in a 44 pt target.
+    private static var disc: CGFloat { isTouch ? 34 : 40 }
 
     func body(content: Content) -> some View {
         let playing = session.isPlayingInBackground(project.id)
@@ -401,20 +553,21 @@ struct ProjectCardExtras: ViewModifier {
                                         in: RoundedRectangle(cornerRadius: 3, style: .continuous))
                             .padding(SaudadeSpace.s8)
                             .accessibilityHidden(true)
-                        if project.currentSnapshot != nil && (isHovered || playing) {
+                        if project.currentSnapshot != nil && (isHovered || playing || Self.isTouch) {
                             Button {
                                 session.togglePlayInBackground(project)
                             } label: {
                                 Image(systemName: playing ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: Self.isTouch ? 12 : 14, weight: .semibold))
                                     .foregroundStyle(SaudadeStyle(project.style).onGlow)
-                                    .frame(width: 40, height: 40)
+                                    .frame(width: Self.disc, height: Self.disc)
                                     .background(Circle().fill(SaudadeStyle(project.style).glow))
                                     .shadow(color: .black.opacity(0.45), radius: 8, y: 4)
+                                    .frame(width: Self.isTouch ? 44 : nil, height: Self.isTouch ? 44 : nil)
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
-                            .padding(SaudadeSpace.s8)
+                            .padding(Self.isTouch ? SaudadeSpace.s4 : SaudadeSpace.s8)
                             .frame(width: side, height: side, alignment: .bottomTrailing)
                             .transition(.opacity.combined(with: .scale(scale: 0.9)))
                             .help(playing ? "Pause" : "Play")

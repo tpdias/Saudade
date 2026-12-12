@@ -15,6 +15,9 @@ struct PhoneRootView: View {
     var body: some View {
         NavigationStack {
             PhoneLibraryView(exportOnOpen: $exportOnOpen)
+                .navigationDestination(for: PhoneFolderRoute.self) { route in
+                    PhoneLibraryView(exportOnOpen: $exportOnOpen, folderID: route.id)
+                }
                 .navigationDestination(isPresented: projectIsOpen) {
                     if let model = session.activeModel {
                         PhoneProjectView(model: model, exportOnOpen: $exportOnOpen)

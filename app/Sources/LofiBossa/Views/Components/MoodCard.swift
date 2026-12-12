@@ -57,6 +57,7 @@ struct MoodCard: View {
                 Text(meta)
                     .cardMeta()
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)   // "LO-FI · 72 BPM · A MIN" whole, never "A…"
             }
             .padding(.horizontal, SaudadeSpace.s12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
