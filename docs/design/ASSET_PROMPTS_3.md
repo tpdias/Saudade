@@ -264,6 +264,6 @@ and dark** (the sleeve and title sit there); put the character and subject in th
   Start a song tiles show take 1 (`MoodCover`). Anything missing falls back to the code
   drawing, so takes can be added one at a time with no code change.
 - The Radio wide covers draw behind the Radio's hero band (`CoverArt.radioWide`, darkened like a song cover); a missing one keeps the flat band.
-- Shipped so far: A1, A2, B1–B15, C1. Still to come: C2.
+- Shipped so far: all 19 (A1, A2, B1–B15, C1, C2).
 - Check every image at 56 pt (Start a song tile), at 200 × 120 (mood card, centre crop) and on
   the lock screen.
