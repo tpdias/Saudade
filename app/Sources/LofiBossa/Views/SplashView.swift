@@ -61,11 +61,11 @@ struct SplashView: View {
         return !args.contains("--no-splash") && !args.contains("--screenshot")
     }
 
-    /// Waits until the splash has been on screen ~1.6 s, so the record makes a turn's worth
-    /// before fading. Counted in short steps on the main actor, so time the launch spends busy
+    /// Waits until the splash has been on screen ~2.5 s, so the record turns and the wordmark
+    /// settles before it fades. Counted in short steps on the main actor, so time the launch spends busy
     /// (loading the library, before the first frame is drawn) doesn't count: one long sleep
     /// would run out unseen behind the launch screen.
-    static func waitWhileShown(steps: Int = 16, step: Duration = .milliseconds(100)) async {
+    static func waitWhileShown(steps: Int = 25, step: Duration = .milliseconds(100)) async {
         for _ in 0..<steps {
             try? await Task.sleep(for: step)
         }

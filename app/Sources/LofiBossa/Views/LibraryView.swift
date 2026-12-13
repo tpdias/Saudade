@@ -357,6 +357,7 @@ struct LibraryGridView: View {
             .padding(SaudadeSpace.contentInset)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .modifier(HardTopScrollEdge())
         .accessibilityIdentifier(isTrash ? "library-trash" : "library-grid")
     }
 
@@ -538,6 +539,22 @@ private struct CardActions: ViewModifier {
                 .accessibilityAction(named: "Duplicate", onDuplicate)
                 .accessibilityAction(named: "Delete", onDelete)
         }
+    }
+}
+
+/// On the Mac the grid ends sharply under an opaque toolbar: with the soft (glass) edge, the
+/// Continue band and the DJ showed through the search field and buttons as they scrolled up.
+private struct HardTopScrollEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if #available(macOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }
 
