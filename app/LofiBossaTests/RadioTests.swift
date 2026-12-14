@@ -180,6 +180,10 @@ final class RadioTests: XCTestCase {
             XCTAssertLessThanOrEqual(abs(a.tempo - b.tempo), 6)
             XCTAssert(a.key == b.key || RadioDrift.neighbours(of: a.key).contains(b.key), "\(a.key) -> \(b.key)")
         }
+        // The writer goes straight on to the next song, and the fake counts a `generate` when it
+        // is called while the station counts the song only once it returns. Count once the writer
+        // is waiting for room: then no `generate` is in flight.
+        await settleUntilWriterWaits(station)
         XCTAssertEqual(fake.generateCalls, station.songsWritten, "one generate per song, the rest is extend")
         XCTAssert(fake.extendCalls.allSatisfy { $0 <= 30 })
 
