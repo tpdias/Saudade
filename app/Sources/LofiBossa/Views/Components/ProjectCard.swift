@@ -172,7 +172,7 @@ struct ProjectSleeve: View {
     @Environment(ProjectStore.self) private var store: ProjectStore?
 
     var body: some View {
-        if let image = store?.image(project.sleeveImage, of: project.id) {
+        if let image = store?.image(project.pictureFile, of: project.id) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay { Image(decorative: image, scale: 1).resizable().scaledToFill() }

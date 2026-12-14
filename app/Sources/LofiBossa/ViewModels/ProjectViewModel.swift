@@ -715,6 +715,22 @@ final class ProjectViewModel {
         if let old { store.deleteImage(old, of: project.id) }
     }
 
+    /// The song's one picture (on its sleeve, its library card and its exports' art).
+    var picture: CGImage? { store.image(project.pictureFile, of: project.id) }
+
+    /// Sets the song's picture from image data. An older cover photo goes with it, so only the
+    /// new picture is shown.
+    func setPicture(_ data: Data) throws {
+        try setImage(data, for: .sleeve)
+        removeImage(.cover)
+    }
+
+    /// Back to the style's art.
+    func removePicture() {
+        removeImage(.sleeve)
+        removeImage(.cover)
+    }
+
     func removeImage(_ role: ProjectImageRole) {
         guard let old = project.image(role) else { return }
         project.setImage(nil, for: role)

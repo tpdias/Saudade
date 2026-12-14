@@ -2,14 +2,13 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
-// A song's own pictures: a sleeve picture (instead of the style's record art) and a cover photo
-// behind the band. Chosen from the sleeve's menu (and the iPhone's More menu): from Photos on
-// iPhone and iPad, from a file on the Mac. Not versioned, like the mix.
+// A song's own picture, on its sleeve instead of the style's record art. Chosen by tapping the
+// sleeve (a pencil in its corner says it can be changed) or from the iPhone's More menu: from
+// Photos on iPhone and iPad, from a file on the Mac. Not versioned, like the mix.
 
 /// What the sleeve's menu asks for.
 enum SongImageAction: Equatable {
-    case choose(ProjectImageRole)
-    case remove(ProjectImageRole)
+    case choose, remove
 }
 
 /// The sleeve: the song's picture, or the style's record art.
@@ -28,9 +27,9 @@ struct SongSleeve: View {
     }
 }
 
-/// The cover photo behind a band, darkened toward the text so the title stays readable, running
-/// up under the toolbar like the band's colour does. Draw the band's content in the dark
-/// appearance on it (`songCoverAppearance`).
+/// A photo behind a band (the Radio's wide art), darkened toward the text so the title stays
+/// readable, running up under the toolbar like the band's colour does. Draw the band's content
+/// in the dark appearance on it (`songCoverAppearance`).
 struct SongCover: View {
     let image: CGImage
 
@@ -52,67 +51,77 @@ extension View {
     @ViewBuilder func songCoverAppearance(_ hasCover: Bool) -> some View {
         if hasCover { environment(\.colorScheme, .dark) } else { self }
     }
+
+    /// A small pencil in the sleeve's bottom corner: the picture can be changed. Left off
+    /// sleeves too small to carry it.
+    @ViewBuilder func editablePictureBadge(sleeveSize: CGFloat) -> some View {
+        if sleeveSize >= 64 {
+            overlay(alignment: .bottomTrailing) {
+                Image(systemName: "pencil")
+                    .font(.system(size: sleeveSize >= 120 ? 13 : 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: sleeveSize >= 120 ? 28 : 24, height: sleeveSize >= 120 ? 28 : 24)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .overlay { Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1) }
+                    .padding(SaudadeSpace.s4)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            self
+        }
+    }
 }
 
-/// The items of the sleeve's menu: choose or remove the picture and the cover.
+/// The items of the sleeve's menu: choose or remove the song's picture.
 struct SongImageMenuItems: View {
-    let hasSleeve: Bool
-    let hasCover: Bool
+    let hasPicture: Bool
     let perform: (SongImageAction) -> Void
 
     var body: some View {
-        Button(hasSleeve ? "Change Song Picture…" : "Choose Song Picture…", systemImage: "photo") {
-            perform(.choose(.sleeve))
-        }
-        Button(hasCover ? "Change Cover…" : "Choose Cover…", systemImage: "photo.artframe") {
-            perform(.choose(.cover))
-        }
-        if hasSleeve || hasCover { Divider() }
-        if hasSleeve {
-            Button("Remove Song Picture", systemImage: "minus.circle") { perform(.remove(.sleeve)) }
-        }
-        if hasCover {
-            Button("Remove Cover", systemImage: "minus.circle") { perform(.remove(.cover)) }
+        Button(hasPicture ? "Change Picture…" : "Choose Picture…", systemImage: "photo") { perform(.choose) }
+        if hasPicture {
+            Button("Remove Picture", systemImage: "minus.circle") { perform(.remove) }
         }
     }
 }
 
 extension ProjectViewModel {
-    var hasImage: (sleeve: Bool, cover: Bool) { (project.sleeveImage != nil, project.coverImage != nil) }
+    var hasPicture: Bool { project.pictureFile != nil }
 }
 
-/// Presents the picker for `choosing` and saves what is picked into the song.
+/// Presents the picture picker while `isChoosing` and saves the pick as the song's picture.
+/// The pick is saved whatever the presentation binding does on the way out (it is cleared
+/// before the picker hands over the file, which used to drop the pick).
 private struct SongImagePicker: ViewModifier {
     let model: ProjectViewModel
-    @Binding var choosing: ProjectImageRole?
+    @Binding var isChoosing: Bool
     @State private var item: PhotosPickerItem?
     @State private var error: String?
 
     func body(content: Content) -> some View {
         content
             #if os(macOS)
-            .fileImporter(isPresented: isPresented, allowedContentTypes: [.image]) { result in
-                guard let role = choosing else { return }
-                choosing = nil
+            .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.image]) { result in
                 do {
                     let url = try result.get()
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    try model.setImage(try Data(contentsOf: url), for: role)
+                    try model.setPicture(try Data(contentsOf: url))
+                } catch let error as CocoaError where error.code == .userCancelled {
+                    return
                 } catch {
                     self.error = error.localizedDescription
                 }
             }
             #else
-            .photosPicker(isPresented: isPresented, selection: $item, matching: .images, preferredItemEncoding: .compatible)
+            .photosPicker(isPresented: $isChoosing, selection: $item, matching: .images, preferredItemEncoding: .compatible)
             .onChange(of: item) { _, picked in
-                guard let picked, let role = choosing else { return }
+                guard let picked else { return }
                 item = nil
-                choosing = nil
                 Task {
                     do {
                         guard let data = try await picked.loadTransferable(type: Data.self) else { throw ProjectStore.ImageError() }
-                        try model.setImage(data, for: role)
+                        try model.setPicture(data)
                     } catch {
                         self.error = error.localizedDescription
                     }
@@ -125,37 +134,21 @@ private struct SongImagePicker: ViewModifier {
                 Text(error ?? "")
             }
     }
-
-    /// Open while a role is being chosen. On iOS the role stays set until the picked item
-    /// arrives (dismissing without a pick clears it next time).
-    private var isPresented: Binding<Bool> {
-        Binding(get: { choosing != nil && item == nil },
-                set: { shown in
-                    #if os(macOS)
-                    if !shown { choosing = nil }
-                    #else
-                    if !shown, item == nil {
-                        // Cancelled, or a pick is on its way: let `onChange(of: item)` run first.
-                        Task { @MainActor in if item == nil { choosing = nil } }
-                    }
-                    #endif
-                })
-    }
 }
 
 extension View {
-    /// Shows the picture picker while `choosing` is set and saves the pick into `model`'s song.
-    func songImagePicker(model: ProjectViewModel, choosing: Binding<ProjectImageRole?>) -> some View {
-        modifier(SongImagePicker(model: model, choosing: choosing))
+    /// Shows the picture picker while `isChoosing` and saves the pick as `model`'s picture.
+    func songImagePicker(model: ProjectViewModel, isChoosing: Binding<Bool>) -> some View {
+        modifier(SongImagePicker(model: model, isChoosing: isChoosing))
     }
 }
 
 extension ProjectViewModel {
-    /// Runs a sleeve-menu action: removing at once, choosing through `choosing` (the picker).
-    func perform(_ action: SongImageAction, choosing: Binding<ProjectImageRole?>) {
+    /// Runs a sleeve-menu action: removing at once, choosing through the picker.
+    func perform(_ action: SongImageAction, choosing: Binding<Bool>) {
         switch action {
-        case .choose(let role): choosing.wrappedValue = role
-        case .remove(let role): removeImage(role)
+        case .choose: choosing.wrappedValue = true
+        case .remove: removePicture()
         }
     }
 }
