@@ -529,10 +529,15 @@ struct Project: Identifiable, Codable, Hashable {
     /// first take; nil = the style's. Its background is `startingBackground`, not this one's.
     /// Cleared if the style changes before the first take.
     var startingEffects: MixEffects? = nil
-    /// The song's own picture on its sleeve, and a cover photo behind its band: file names in
-    /// the project's folder (nil = the style's art). Optional so older projects still decode.
+    /// The song's own picture on its sleeve: a file name in the project's folder (nil = the
+    /// style's art). `coverImage` is the photo older versions drew behind the band: no longer
+    /// drawn there, it stands in as the picture when there is no sleeve picture. Optional so
+    /// older projects still decode.
     var sleeveImage: String? = nil
     var coverImage: String? = nil
+
+    /// The song's picture: its sleeve picture, else an older cover photo.
+    var pictureFile: String? { sleeveImage ?? coverImage }
 
     func image(_ role: ProjectImageRole) -> String? {
         switch role {

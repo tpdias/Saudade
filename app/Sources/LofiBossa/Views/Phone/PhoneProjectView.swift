@@ -29,7 +29,7 @@ struct PhoneProjectView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var choosingImage: ProjectImageRole?
+    @State private var choosingImage = false
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var sheet: PhoneSheet?
@@ -101,7 +101,7 @@ struct PhoneProjectView: View {
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         .toolbarColorScheme(style == .lofi || colorScheme == .dark ? .dark : .light, for: .navigationBar)
         .sheet(item: $sheet) { sheetContent($0) }
-        .songImagePicker(model: model, choosing: $choosingImage)
+        .songImagePicker(model: model, isChoosing: $choosingImage)
         .navigationDestination(isPresented: rollIsOpen) {
             if let track = model.editingTrack {
                 PhonePianoRollView(model: model, track: track)
@@ -217,8 +217,8 @@ struct PhoneProjectView: View {
             if model.canChangeTracks && !model.addableTracks.isEmpty {
                 Button("Add Tracks…", systemImage: "plus") { sheet = .addTracks }
             }
-            Menu("Pictures", systemImage: "photo") {
-                SongImageMenuItems(hasSleeve: model.hasImage.sleeve, hasCover: model.hasImage.cover) {
+            Menu("Picture", systemImage: "photo") {
+                SongImageMenuItems(hasPicture: model.hasPicture) {
                     model.perform($0, choosing: $choosingImage)
                 }
             }
@@ -288,15 +288,11 @@ struct PhoneStyleBand: View {
     private var style: SaudadeStyle { SaudadeStyle(model.project.style) }
 
     var body: some View {
-        let cover = model.image(.cover)
         Group {
             if compact { compactBand } else { fullBand }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .songCoverAppearance(cover != nil)
-        .background {
-            if let cover { SongCover(image: cover) } else { style.band.ignoresSafeArea(edges: .top) }
-        }
+        .background { style.band.ignoresSafeArea(edges: .top) }
         .saudadeStyle(style)
         .animation(SaudadeMotion.themeAnimation, value: style)
     }
@@ -309,15 +305,17 @@ struct PhoneStyleBand: View {
             : AnyLayout(HStackLayout(alignment: .bottom, spacing: SaudadeSpace.s16))
         return layout {
             Menu {
-                SongImageMenuItems(hasSleeve: model.hasImage.sleeve, hasCover: model.hasImage.cover, perform: onImage)
+                SongImageMenuItems(hasPicture: model.hasPicture, perform: onImage)
             } label: {
-                SongSleeve(style: style, image: model.image(.sleeve))
+                SongSleeve(style: style, image: model.picture)
                     .frame(width: SaudadeSize.Phone.sleeve, height: SaudadeSize.Phone.sleeve)
                     .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
                     .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+                    .editablePictureBadge(sleeveSize: SaudadeSize.Phone.sleeve)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Song picture and cover")
+            .accessibilityLabel("Song picture")
+            .accessibilityHint("Changes or removes the song's picture")
             VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
                 Button(action: onMeta) {
                     Text(meta).saudadeFont(.meta).foregroundStyle(style.bandInk2)

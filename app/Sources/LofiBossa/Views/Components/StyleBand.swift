@@ -16,10 +16,9 @@ struct StyleBand<Actions: View>: View {
     var isCompact = false
     /// Tapping the title renames the song.
     var onRename: (() -> Void)?
-    /// The song's own sleeve picture and cover photo (nil: the style's art and colour).
+    /// The song's own picture (nil: the style's art).
     var sleeveImage: CGImage? = nil
-    var coverImage: CGImage? = nil
-    /// When set, the sleeve opens a menu to choose or remove the pictures.
+    /// When set, the sleeve opens a menu to choose or remove the picture, and wears a pencil.
     var onImage: ((SongImageAction) -> Void)? = nil
     @ViewBuilder var actions: Actions
 
@@ -60,10 +59,7 @@ struct StyleBand<Actions: View>: View {
         .frame(height: isCompact ? SaudadeSize.bandCompact : SaudadeSize.band)
         .frame(maxWidth: .infinity)
         .clipped()
-        .songCoverAppearance(coverImage != nil)
-        .background {
-            if let coverImage { SongCover(image: coverImage) } else { style.band }
-        }
+        .background { style.band }
         .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: isCompact)
         .animation(SaudadeMotion.animation(SaudadeMotion.themeAnimation, reduceMotion: reduceMotion), value: style)
         .accessibilityElement(children: .contain)
@@ -76,16 +72,17 @@ struct StyleBand<Actions: View>: View {
             .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
         if let onImage {
             Menu {
-                SongImageMenuItems(hasSleeve: sleeveImage != nil, hasCover: coverImage != nil, perform: onImage)
+                SongImageMenuItems(hasPicture: sleeveImage != nil, perform: onImage)
             } label: {
-                art
+                art.editablePictureBadge(sleeveSize: size)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Song picture and cover")
-            .accessibilityLabel("Song picture and cover")
+            .help("Change the song's picture")
+            .accessibilityLabel("Song picture")
+            .accessibilityHint("Changes or removes the song's picture")
         } else {
             art
         }

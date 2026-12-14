@@ -60,12 +60,10 @@ extension ProjectStore {
     func create(from draft: ProjectDraft) -> Project {
         var project = create(style: draft.style)
         draft.apply(to: &project)
-        // The picture the song was written from becomes its sleeve and its cover. A file the
-        // system can't read is skipped: the song still gets made.
-        if let picture = draft.picture {
-            for role in ProjectImageRole.allCases {
-                if let file = try? saveImage(picture, role: role, for: project.id) { project.setImage(file, for: role) }
-            }
+        // The picture the song was written from becomes its picture. A file the system can't
+        // read is skipped: the song still gets made.
+        if let picture = draft.picture, let file = try? saveImage(picture, role: .sleeve, for: project.id) {
+            project.setImage(file, for: .sleeve)
         }
         update(project)
         return project

@@ -637,6 +637,28 @@ final class ProjectViewModelTests: XCTestCase {
         XCTAssertNotNil(store.image(copy.sleeveImage, of: copy.id), "the duplicate keeps its picture")
     }
 
+    func testTheSongHasOnePictureAndAnOldCoverStandsIn() throws {
+        let big = try XCTUnwrap(Self.jpeg(width: 1200, height: 800))
+        // An older song with only a cover photo: it becomes the picture.
+        try model.setImage(big, for: .cover)
+        XCTAssertNotNil(model.picture)
+        XCTAssertTrue(model.hasPicture)
+        let oldCover = try XCTUnwrap(model.project.coverImage)
+
+        // A new picture replaces it, cover file and all.
+        try model.setPicture(big)
+        XCTAssertNotNil(model.project.sleeveImage)
+        XCTAssertNil(model.project.coverImage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.imageURL(oldCover, of: model.project.id).path))
+        XCTAssertEqual(model.project.pictureFile, model.project.sleeveImage)
+        XCTAssertEqual(store.projects.first { $0.id == model.project.id }?.sleeveImage, model.project.sleeveImage,
+                       "saved, so the library card shows it too")
+
+        model.removePicture()
+        XCTAssertNil(model.picture)
+        XCTAssertFalse(model.hasPicture)
+    }
+
     func testSomethingThatIsntAPictureIsRefused() {
         XCTAssertThrowsError(try model.setImage(Data("not a picture".utf8), for: .cover))
         XCTAssertNil(model.project.coverImage)

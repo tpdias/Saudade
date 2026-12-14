@@ -84,7 +84,7 @@ struct ProjectScreen: View {
     var onRename: () -> Void = {}
     var onShowLog: () -> Void = {}
     @State private var height: CGFloat = 800
-    @State private var choosingImage: ProjectImageRole?
+    @State private var choosingImage = false
 
     private var snapshot: SongSnapshot? { model.displayedSnapshot }
     private var bandCompact: Bool { model.isPianoRollOpen || height < SaudadeSize.bandCollapseBelowHeight - 52 }
@@ -93,11 +93,11 @@ struct ProjectScreen: View {
         VStack(spacing: 0) {
             StyleBand(title: model.project.name, meta: model.bandMeta, compactMeta: model.bandMetaCompact,
                       isCompact: bandCompact, onRename: onRename,
-                      sleeveImage: model.image(.sleeve), coverImage: model.image(.cover),
+                      sleeveImage: model.picture,
                       onImage: { model.perform($0, choosing: $choosingImage) }) {
                 BandActions(model: model)
             }
-            .songImagePicker(model: model, choosing: $choosingImage)
+            .songImagePicker(model: model, isChoosing: $choosingImage)
             // The character, top right of the band above its actions: writes while the song is
             // being written, nods along while it plays. Not on the compact band, where there's no room above the actions.
             .overlay(alignment: .topTrailing) {

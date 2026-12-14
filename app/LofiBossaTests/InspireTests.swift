@@ -297,7 +297,7 @@ final class InspireTests: XCTestCase {
         draft.picture = try XCTUnwrap(pngData(picture()))
         let project = store.create(from: draft)
         XCTAssertNotNil(project.sleeveImage)
-        XCTAssertNotNil(project.coverImage)
+        XCTAssertNil(project.coverImage, "one picture: no photo behind the band")
         XCTAssertEqual(project.startingEffects, draft.effects)
         XCTAssertEqual(project.name, "Pier Glow")
     }

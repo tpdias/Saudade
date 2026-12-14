@@ -92,7 +92,7 @@ struct LibraryContinueBand: View {
     @ViewBuilder private var sleeve: some View {
         let size: CGFloat = isNarrow ? 112 : 168
         Group {
-            if let image = store.image(project.sleeveImage, of: project.id) {
+            if let image = store.image(project.pictureFile, of: project.id) {
                 SongSleeve(style: style, image: image)
             } else {
                 ProjectSleeve(project: project)
