@@ -57,7 +57,7 @@ private struct StepCopy {
             return StepCopy(title: "New song", body: "Every song starts here.", action: "New Song", target: .newSong)
         case .picture:
             return StepCopy(title: "Start from a picture",
-                            body: "Or describe a moment and add a photo. It's read **on this device** and never uploaded. Saudade asks **once**, the first time you add a picture.",
+                            body: "You can also start a song from a **photo** or a **few words**. They're read **on this device** and never uploaded, and Saudade asks **once** before using a picture. This first song starts from a mood.",
                             target: .picture)
         case .mood:
             return StepCopy(title: "Pick a mood",

@@ -2044,42 +2044,42 @@
         }
       }
     },
-    "Or describe a moment and add a photo. It's read **on this device** and never uploaded. Saudade asks **once**, the first time you add a picture." : {
+    "You can also start a song from a **photo** or a **few words**. They're read **on this device** and never uploaded, and Saudade asks **once** before using a picture. This first song starts from a mood." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oder beschreibe einen Moment und füge ein Foto hinzu. Es wird **auf diesem Gerät** gelesen und nie hochgeladen. Saudade fragt **einmal**, beim ersten Bild."
+            "value" : "Du kannst einen Song auch mit einem **Foto** oder **ein paar Worten** beginnen. Sie werden **auf diesem Gerät** gelesen und nie hochgeladen, und Saudade fragt **einmal**, bevor ein Bild verwendet wird. Dieser erste Song beginnt mit einer Stimmung."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O describe un momento y añade una foto. Se lee **en este dispositivo** y nunca se sube. Saudade pregunta **una vez**, la primera vez que añades una imagen."
+            "value" : "También puedes empezar una canción con una **foto** o **unas palabras**. Se leen **en este dispositivo** y nunca se suben, y Saudade pregunta **una vez** antes de usar una imagen. Esta primera canción empieza con un ambiente."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ou décrivez un moment et ajoutez une photo. Elle est lue **sur cet appareil** et jamais envoyée. Saudade demande **une fois**, à la première image."
+            "value" : "Vous pouvez aussi commencer un morceau à partir d’une **photo** ou de **quelques mots**. Ils sont lus **sur cet appareil** et jamais envoyés, et Saudade demande **une fois** avant d’utiliser une image. Ce premier morceau part d’une ambiance."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oppure descrivi un momento e aggiungi una foto. Viene letta **su questo dispositivo** e mai caricata. Saudade lo chiede **una volta**, alla prima immagine."
+            "value" : "Puoi anche iniziare un brano da una **foto** o da **qualche parola**. Vengono letti **su questo dispositivo** e mai caricati, e Saudade chiede **una volta** prima di usare un’immagine. Questo primo brano parte da un’atmosfera."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ou descreva um momento e adicione uma foto. Ela é lida **neste dispositivo** e nunca enviada. O Saudade pergunta **uma vez**, na primeira imagem."
+            "value" : "Você também pode começar uma música com uma **foto** ou **algumas palavras**. Elas são lidas **neste dispositivo** e nunca enviadas, e o Saudade pergunta **uma vez** antes de usar uma imagem. Esta primeira música começa com um clima."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "或者描述一个时刻并添加一张照片。它会**在本设备上**读取，绝不上传。Saudade 只在你第一次添加图片时询问**一次**。"
+            "value" : "你也可以从一张**照片**或**几句话**开始一首歌。它们会**在本设备上**读取，绝不上传；Saudade 在使用图片前只询问**一次**。这第一首歌从一种氛围开始。"
           }
         }
       }
