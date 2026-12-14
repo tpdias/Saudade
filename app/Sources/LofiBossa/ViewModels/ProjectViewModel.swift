@@ -560,6 +560,53 @@ final class ProjectViewModel {
         appendVersion(kind: .removeTrack(id), changed: [id], snapshot: snapshot)
     }
 
+    // MARK: Chat
+
+    /// The Talk conversation for this song, made the first time it's opened; not saved.
+    @ObservationIgnored lazy var chat = SongChat(model: self)
+
+    /// The song as it is before a chat turn changes it: its settings, the current version and
+    /// that version's mix.
+    var chatRestorePoint: Project { project }
+
+    /// Takes a chat turn back: the settings, the name and the mix as they were, and the version
+    /// that was current. Takes written meanwhile stay in Versions (as after Undo), and so do
+    /// pictures and the folder, which a chat doesn't change.
+    func restore(chatPoint saved: Project) {
+        var restored = saved
+        restored.versions = project.versions
+        if let id = saved.currentVersionID, let old = saved.versions.first(where: { $0.id == id }),
+           let i = restored.versions.firstIndex(where: { $0.id == id }) {
+            restored.versions[i].snapshot.effects = old.snapshot.effects
+            for t in restored.versions[i].snapshot.tracks.indices {
+                guard let was = old.snapshot.tracks.first(where: { $0.id == restored.versions[i].snapshot.tracks[t].id }) else { continue }
+                restored.versions[i].snapshot.tracks[t].volume = was.volume
+                restored.versions[i].snapshot.tracks[t].isMuted = was.isMuted
+                restored.versions[i].snapshot.tracks[t].isSoloed = was.isSoloed
+                restored.versions[i].snapshot.tracks[t].effects = was.effects
+                restored.versions[i].snapshot.tracks[t].busyness = was.busyness
+                restored.versions[i].snapshot.tracks[t].noteLength = was.noteLength
+            }
+        }
+        if !restored.versions.contains(where: { $0.id == saved.currentVersionID }) { restored.currentVersionID = project.currentVersionID }
+        restored.folderID = project.folderID
+        restored.deletedAt = project.deletedAt
+        restored.sleeveImage = project.sleeveImage
+        restored.coverImage = project.coverImage
+        restored.modifiedAt = .now
+        let versionChanged = restored.currentVersionID != project.currentVersionID
+        let oldStyle = project.style
+        project = restored
+        if project.style != oldStyle { generator.prepare(style: project.style) }
+        listeningVersionID = nil
+        if versionChanged { sectionSelection = nil }
+        persist()
+        if let s = project.currentSnapshot { loadIntoAudio(s, resumeIfPlaying: isPlaying) }
+    }
+
+    /// Takes these tracks' rewrites out of the line (a chat turn being undone).
+    func dequeueRewrites(of tracks: Set<TrackID>) { queuedRewrites.removeAll { tracks.contains($0.track) } }
+
     // MARK: Mix (not versioned)
 
     private func mutateCurrentTrack(_ id: TrackID, _ body: (inout Track) -> Void) {
