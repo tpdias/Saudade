@@ -130,8 +130,8 @@ enum MusicStyle: String, CaseIterable, Codable, Identifiable {
 
     var defaultEffects: MixEffects {
         switch self {
-        case .lofi: MixEffects(warmth: 0.7, reverb: 0.3, vinyl: 0.4)
-        case .bossa: MixEffects(warmth: 0.15, reverb: 0.2, vinyl: 0)
+        case .lofi: MixEffects(warmth: 0.7, reverb: 0.3, vinyl: 0.4, wobble: 0.45, pump: 0.35, tape: 0.5)
+        case .bossa: MixEffects(warmth: 0.15, reverb: 0.2, vinyl: 0, wobble: 0.1, pump: 0, tape: 0.15)
         }
     }
 
@@ -304,20 +304,38 @@ struct MixEffects: Codable, Hashable {
     var warmth: Double = 0.6        // low-pass amount
     var reverb: Double = 0.3
     var vinyl: Double = 0.4         // hiss and crackle
+    /// The "Tape" knobs, 0...1. All three are 0 unless a style or mood sets them, so a mix
+    /// saved before they existed sounds exactly as it did.
+    /// Wow and flutter: a slow, shared pitch drift written into the song's MIDI as pitch bends.
+    var wobble: Double = 0
+    /// Sidechain-style ducking: the band dips at each kick and swells back (MIDI CC11).
+    var pump: Double = 0
+    /// Tape tone: a high-pass and a low-mid bump on the master, plus soft saturation.
+    var tape: Double = 0
     /// A bed of rain, forest, wind, waves or noise under the song (none by default).
     var background = BackgroundSound()
 }
 
 // Written out so projects saved before `background` existed still decode (see Track).
 extension MixEffects {
-    private enum CodingKeys: String, CodingKey { case warmth, reverb, vinyl, background }
+    private enum CodingKeys: String, CodingKey { case warmth, reverb, vinyl, wobble, pump, tape, background }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         warmth = try c.decodeIfPresent(Double.self, forKey: .warmth) ?? 0.6
         reverb = try c.decodeIfPresent(Double.self, forKey: .reverb) ?? 0.3
         vinyl = try c.decodeIfPresent(Double.self, forKey: .vinyl) ?? 0.4
+        wobble = try c.decodeIfPresent(Double.self, forKey: .wobble) ?? 0
+        pump = try c.decodeIfPresent(Double.self, forKey: .pump) ?? 0
+        tape = try c.decodeIfPresent(Double.self, forKey: .tape) ?? 0
         background = try c.decodeIfPresent(BackgroundSound.self, forKey: .background) ?? BackgroundSound()
+    }
+
+    /// The same mix with no background sound (the Radio mixes its own).
+    var withoutBackground: MixEffects {
+        var e = self
+        e.background = BackgroundSound()
+        return e
     }
 }
 

@@ -205,7 +205,7 @@ final class RadioStation {
         let mood = settings.mood, id = nextSongID
         nextSongID += 1
         var notes = snapshot
-        notes.effects = MixEffects(warmth: mood.effects.warmth, reverb: mood.effects.reverb, vinyl: mood.effects.vinyl)
+        notes.effects = mood.effects.withoutBackground
         let song = RadioSong(id: id, title: title(for: mood), moodName: mood.name, style: settings.style,
                              key: snapshot.detectedKey ?? mood.key, tempo: snapshot.tempo ?? mood.tempo,
                              plannedLength: snapshot.lengthSeconds, snapshot: notes)
@@ -636,7 +636,7 @@ final class RadioStation {
         let busy = min(max(mood.busyness + pacing.busynessOffset + taste.busyness, 0.05), 1)
         let tracks = TrackID.core
         var snapshot = SongSnapshot.empty(style: settings.style, length: 0, tracks: tracks)
-        snapshot.effects = MixEffects(warmth: mood.effects.warmth, reverb: mood.effects.reverb, vinyl: mood.effects.vinyl)
+        snapshot.effects = mood.effects.withoutBackground
         let song = RadioSong(id: id, title: title(for: mood), moodName: mood.name, style: settings.style,
                              key: key, tempo: tempo, plannedLength: length, snapshot: snapshot)
         return Plan(song: song,

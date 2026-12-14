@@ -178,7 +178,7 @@ struct PhoneTrackEffectsPage: View {
 
 // MARK: - Sound
 
-/// The master mix (Warmth, Reverb, Vinyl) as value rows, and the background sound as a grid of
+/// The master mix (Warmth, Reverb, Vinyl, Wobble, Pump, Tape) as value rows, and the background sound as a grid of
 /// SoundTiles with one level slider under it.
 struct PhoneSoundSheet: View {
     @Bindable var model: ProjectViewModel
@@ -198,6 +198,9 @@ struct PhoneSoundSheet: View {
                         row(L("Warmth"), \.warmth)
                         row(L("Reverb"), \.reverb)
                         row(L("Vinyl"), \.vinyl)
+                        row(L("Wobble"), \.wobble)
+                        row(L("Pump"), \.pump)
+                        row(L("Tape"), \.tape)
                     }
                     .disabled(model.displayedSnapshot == nil)   // the background works before the first take
                     PhoneSectionHead(L("Background"))

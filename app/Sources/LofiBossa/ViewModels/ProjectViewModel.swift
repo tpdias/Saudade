@@ -582,9 +582,25 @@ final class ProjectViewModel {
 
     func setEffects(_ effects: MixEffects) {
         guard let vi = currentIndex else { return }
+        let old = project.versions[vi].snapshot.effects
         project.versions[vi].snapshot.effects = effects
         persist()
         audio.apply(effects)
+        if old.wobble != effects.wobble || old.pump != effects.pump { scheduleTapeReload() }
+    }
+
+    @ObservationIgnored private var tapeReloadTask: Task<Void, Never>?
+
+    /// Wobble and pump live in the song's MIDI, so changing them rebuilds the sequencer at the
+    /// current position (as an edit does). Dragging a knob sends many values: only the last one
+    /// in a short pause is loaded.
+    private func scheduleTapeReload() {
+        tapeReloadTask?.cancel()
+        tapeReloadTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let self, let snapshot = self.displayedSnapshot else { return }
+            self.loadIntoAudio(snapshot, resumeIfPlaying: self.isPlaying)
+        }
     }
 
     var effectsAreAtStyleDefault: Bool {
