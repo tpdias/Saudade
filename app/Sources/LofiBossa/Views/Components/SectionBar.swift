@@ -104,14 +104,8 @@ struct GlassTile: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if #available(macOS 26.0, iOS 26.0, *) {
-            content
-                .glassEffect(.regular, in: shape)
-                .saudadeShadow(.raised, in: shape)
-        } else {
-            content
-                .background(.regularMaterial, in: shape)
-                .saudadeShadow(.raised, in: shape)
-        }
+        content
+            .glassEffect(.regular, in: shape)
+            .saudadeShadow(.raised, in: shape)
     }
 }

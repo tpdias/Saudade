@@ -96,11 +96,6 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             return
         }
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else {
-            note("Core AI needs macOS / iOS 27")
-            currentStatus = .offline(reason: GeneratorProblem.needsNewerSystem.message)
-            return
-        }
         finetunedStyles = Set(MusicStyle.allCases.filter(ModelFiles.hasOwnModel))
         // Mac: every style's model up front. iPhone/iPad: only the first one; the others load
         // when a style needs them (see `model(for:)`), so only one sits in memory.
@@ -126,7 +121,6 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     /// now, while the person is still choosing, instead of inside Generate. The Mac has them all.
     func prepare(style: MusicStyle) {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { return }
         Task {
             await loading?.value
             guard currentStatus.acceptsJobs, let url = ModelFiles.url(for: style), loaded[url] == nil else { return }
@@ -151,7 +145,6 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     }
 
     #if canImport(CoreAI)
-    @available(macOS 27.0, iOS 27.0, *)
     private func model(for style: MusicStyle) async throws -> MusicModel {
         await loading?.value
         guard let url = ModelFiles.url(for: style) else { throw GeneratorProblem.notInBuild }
@@ -184,7 +177,7 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     /// Loads a model on `deviceUnit`. On iPhone/iPad it first frees the other loaded ones. A
     /// second call for a model already loading waits for that load. After launch, the status
     /// is `.loadingModel` meanwhile.
-    @available(macOS 27.0, iOS 27.0, *) @discardableResult
+    @discardableResult
     private func load(_ url: URL) async throws -> MusicModel {
         if let pending = pending[url] { return try await pending.value as! MusicModel }
         let task = Task<AnyObject, Error> { @MainActor in
@@ -207,7 +200,6 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     /// iPhone/iPad: the Neural Engine. On the GPU, Metal's compiler turns the int8 weights back
     /// into full numbers while preparing the model, which needs gigabytes and crashed real
     /// devices (out of memory in MPSGraph's DequantizeOp lowering). Mac: Core AI decides.
-    @available(macOS 27.0, iOS 27.0, *)
     static var deviceUnit: ComputeUnitKind? {
         #if os(iOS)
         return .neuralEngine
@@ -246,7 +238,6 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             let task = Task { @MainActor in
                 do {
                     #if canImport(CoreAI)
-                    guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
                     let log: @Sendable (String) -> Void = { line in Task { @MainActor in self.note(line) } }
                     let result = try await self.projectJob("Generate") {
                         let engineModel = try await self.model(for: style)
@@ -273,7 +264,6 @@ final class OnDeviceGeneratorClient: GeneratorClient {
                 busyness: [TrackID: Double], noteLength: [TrackID: Double],
                 music: MusicSettings) async throws -> SongSnapshot {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
         let seed = seed ?? UInt32.random(in: 0...UInt32.max)
         let notes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.notes) })
         let ids = song.trackIDs, length = song.lengthSeconds
@@ -306,7 +296,6 @@ final class OnDeviceGeneratorClient: GeneratorClient {
                  range: ClosedRange<Double>?, busyness: Double, noteLength: Double,
                  music: MusicSettings) async throws -> (notes: [Note], detectedKey: String?) {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
         let notes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.notes) })
         let length = song.lengthSeconds
         let result = try await projectJob("Rewrite") {
@@ -347,7 +336,6 @@ extension OnDeviceGeneratorClient: PacedGenerating {
                        busyness: [TrackID: Double], noteLength: [TrackID: Double], music: MusicSettings,
                        pacing: RadioPacing) async throws -> SongSnapshot {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
         let result = try await radioJob("Radio song") {
             let paced = PacedModel(try await self.radioModel(for: style, unit: pacing.computeUnit), share: pacing.busyShare)
             return try await Self.detached {
@@ -364,7 +352,6 @@ extension OnDeviceGeneratorClient: PacedGenerating {
     func pacedExtend(_ song: SongSnapshot, by seconds: Double, seed: UInt32, busyness: [TrackID: Double],
                      noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing) async throws -> SongSnapshot {
         #if canImport(CoreAI)
-        guard #available(macOS 27.0, iOS 27.0, *) else { throw GeneratorProblem.needsNewerSystem }
         let notes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.notes) })
         let ids = song.trackIDs, length = song.lengthSeconds
         let result = try await radioJob("Radio extend") {
@@ -405,7 +392,6 @@ extension OnDeviceGeneratorClient: PacedGenerating {
     }
 
     #if canImport(CoreAI)
-    @available(macOS 27.0, iOS 27.0, *)
     private func radioModel(for style: MusicStyle, unit: RadioComputeUnit) async throws -> MusicModel {
         await loading?.value
         guard let url = ModelFiles.url(for: style) else { throw GeneratorProblem.notInBuild }
@@ -438,7 +424,6 @@ extension OnDeviceGeneratorClient: PacedGenerating {
 #if canImport(CoreAI)
 /// The client runs one job at a time (the view model won't start another while busy), so the
 /// model is never used from two places at once.
-@available(macOS 27.0, iOS 27.0, *)
 extension MusicModel: @unchecked Sendable {}
 #endif
 
