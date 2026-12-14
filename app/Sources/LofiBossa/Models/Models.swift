@@ -525,6 +525,10 @@ struct Project: Identifiable, Codable, Hashable {
     /// The background sound chosen when the project was made, for its first take (a take's
     /// mix lives in its snapshot; there is none before the first Generate).
     var startingBackground: BackgroundSound? = nil
+    /// The mix chosen when the project was made (a mood's, or a picture's and words'), for its
+    /// first take; nil = the style's. Its background is `startingBackground`, not this one's.
+    /// Cleared if the style changes before the first take.
+    var startingEffects: MixEffects? = nil
     /// The song's own picture on its sleeve, and a cover photo behind its band: file names in
     /// the project's folder (nil = the style's art). Optional so older projects still decode.
     var sleeveImage: String? = nil

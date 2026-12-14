@@ -18,6 +18,8 @@ struct NewProjectFlow: View {
     @State private var draft = ProjectDraft()
     @State private var step = Step.style
     @State private var mood: ScenePreset?
+    /// "Start from a picture or words".
+    @State private var inspire = InspireModel()
 
     enum Step { case style, song }
 
@@ -52,7 +54,9 @@ struct NewProjectFlow: View {
                             switch step {
                             case .style:
                                 NewProjectStyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
-                                          onMood: choose, onlyMood: guided ? Onboarding.mood : nil)
+                                          onMood: choose, onlyMood: guided ? Onboarding.mood : nil,
+                                          inspire: guided ? nil : inspire,
+                                          takenTitles: session.store.projects.map(\.name), onIdea: use)
                                     .transition(stepTransition(edge: .leading))
                             case .song:
                                 NewProjectSongStep(draft: $draft, wide: wide, locked: onboarding.locksSettings)
@@ -122,6 +126,16 @@ struct NewProjectFlow: View {
 
     private func go(_ next: Step) {
         withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) { step = next }
+    }
+
+    /// The idea from a picture and words: its settings (and the picture, if kept) on the next page.
+    private func use(_ idea: BlendedIdea, picture: Data?) {
+        var next = idea.draft
+        next.seed = draft.seed
+        next.picture = picture
+        draft = next
+        mood = nil
+        go(.song)
     }
 
     private func choose(_ preset: ScenePreset) {
@@ -272,6 +286,16 @@ struct NewProjectStyleStep: View {
     let onMood: (ScenePreset) -> Void
     /// The tutorial: only this mood can be picked, and the styles are fixed.
     var onlyMood: ScenePreset? = nil
+    /// "Start from a picture or words" (not in the tutorial).
+    var inspire: InspireModel? = nil
+    var takenTitles: [String] = []
+    var onIdea: (BlendedIdea, Data?) -> Void = { _, _ in }
+
+    /// A mood's (or a picture's) mix is for its own style: picking the other style drops it.
+    private func choose(_ style: MusicStyle) {
+        if draft.style != style { draft.effects = nil }
+        draft.style = style
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s28) {
@@ -280,12 +304,16 @@ struct NewProjectStyleStep: View {
             layout {
                 ForEach(MusicStyle.allCases) { style in
                     StyleBandChoice(style: style, isSelected: draft.style == style, wide: wide) {
-                        draft.style = style
+                        choose(style)
                     }
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { draft.style = style; next() })
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { choose(style); next() })
                 }
             }
             .disabled(onlyMood != nil)
+
+            if let inspire {
+                InspireCard(model: inspire, length: draft.length, takenTitles: takenTitles, onUse: onIdea)
+            }
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
                 Text("Start from a mood")

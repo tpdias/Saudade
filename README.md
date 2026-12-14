@@ -29,6 +29,7 @@ No server, no account, no internet.
 ## What it does
 
 - **Moods and settings.** Start from a mood (Rainy study, Beach sunset…) or set things yourself: style, length (15 s to 3 min), busyness, note length, groove, dynamics, key and tempo, and a background sound (rain, forest, ocean, vinyl…).
+- **Start from a picture or words.** Describe a moment ("rainy Sunday, a little hopeful"), add a photo, or both. Apple Intelligence reads them on the device (it looks at the photo itself) and picks the style, tempo, key, feel, background sound and mix. With both, a slider sets which counts more, and anything you ask for outright in words wins. The photo becomes the song's sleeve and cover. Without Apple Intelligence, a keyword matcher in every app language and the Vision framework's photo labels stand in.
 - **Generate, with a seed.** Pin a seed to get the same take again, or leave it random and copy out the one you liked.
 - **Versions.** Every generate, rewrite, note-editing session and restore adds a version. Undo and Redo step through them.
 - **Rewrite a track or a section.** Select a stretch of one instrument and the model rewrites only that, around the other instruments and the music before and after it.
@@ -100,7 +101,7 @@ take time. `--radio` opens the Radio and starts it (for screenshots and demo rec
 `--radio-mood "Beach sunset"`, `--radio-budget eco|balanced|fast` and `--radio-paused` to
 open it without playing; `--radio-history N` (with `--fake-generator`) plays N songs briefly,
 rating two of them, so Recently played and the steering readout have something to show (its
-ratings aren't saved). `--radio-bench model.aimodel [minutes] [--units cpu|gpu|ane]`
+ratings aren't saved). `--inspire-text "words"` and `--inspire-image path` (with `--demo`) read a description and a photo as Start from a picture or words does, print each idea and the blend, and write the song; add `--inspire-offline` for the keyword fallback. `--radio-bench model.aimodel [minutes] [--units cpu|gpu|ane]`
 measures how long the model takes per second of Radio music.
 On iOS, `--layout compact|regular|twoPage|tabletop` forces a layout on any
 simulator, and `--local-generator` uses a server already running on the Mac.

@@ -305,6 +305,16 @@ enum DevTools {
         let store = session.store
         let style = args.count > flag + 1 ? (MusicStyle(rawValue: args[flag + 1]) ?? .lofi) : .lofi
         let length = args.count > flag + 2 ? (Double(args[flag + 2]) ?? 90) : 90
+        // `--inspire-text "…"` / `--inspire-image path` (`--inspire-offline` for the keyword
+        // fallback): reads them as "Start from a picture or words" does, prints each idea and the
+        // blend, and writes the song from it.
+        let text = args.firstIndex(of: "--inspire-text").flatMap { args.count > $0 + 1 ? args[$0 + 1] : nil }
+        let image = args.firstIndex(of: "--inspire-image").flatMap { args.count > $0 + 1 ? args[$0 + 1] : nil }
+        if text != nil || image != nil {
+            Task { await runInspireDemo(session, text: text, imagePath: image, length: length,
+                                        offline: args.contains("--inspire-offline")) }
+            return
+        }
         var project = store.create(style: style)
         project.lengthSeconds = length
         store.update(project)
@@ -336,6 +346,40 @@ enum DevTools {
                 session.activeModel?.openEditor(for: .guitar)
             }
         }
+    }
+
+    @MainActor static func runInspireDemo(_ session: AppSession, text: String?, imagePath: String?, length: Double,
+                                          offline: Bool) async {
+        let inspire = InspireModel()
+        inspire.offlineOnly = offline
+        if let text { inspire.text = text }
+        if let imagePath {
+            guard let data = FileManager.default.contents(atPath: imagePath), inspire.setPicture(data) else {
+                print("inspire: can't read the picture at \(imagePath)"); return
+            }
+        }
+        print("inspire: model available \(SongIdeaModel.isAvailable), sees pictures \(SongIdeaModel.canSee), offline \(offline)")
+        if let image = inspire.picture {
+            let reading = await inspire.readPicture(image, temperature: 0.4)
+            print("inspire: picture -> \(reading.idea.map(String.init(describing:)) ?? "nothing")\(reading.note.map { " (\($0))" } ?? "")")
+        }
+        if let text {
+            let reading = await inspire.readWords(text, temperature: 0.4)
+            print("inspire: words -> \(reading.idea.map(String.init(describing:)) ?? "nothing")\(reading.note.map { " (\($0))" } ?? "")")
+        }
+        await inspire.readNow(length: length, avoidingTitles: session.store.projects.map(\.name))
+        guard let idea = inspire.idea else { print("inspire: \(inspire.state)"); return }
+        let d = idea.draft
+        print("inspire: \"\(idea.title)\" from \(idea.mood.name): \(d.style.rawValue), \(Int(d.tempo ?? 0)) BPM, \(d.key ?? "auto"),",
+              "busyness \(d.busyness), note length \(d.noteLength), groove \(d.groove), dynamics \(d.dynamics),",
+              "background \(d.background.ambience.rawValue)")
+        print("inspire: mix warmth \(idea.effects.warmth) vinyl \(idea.effects.vinyl) tape \(idea.effects.tape) wobble \(idea.effects.wobble) pump \(idea.effects.pump)")
+        print("inspire: decided \(idea.decided.map { "\($0.key.rawValue)=\($0.value.rawValue)" }.sorted().joined(separator: " ")); words won \(idea.overridden.map(\.rawValue))")
+        print("inspire: why: \(idea.why)")
+        for note in inspire.notes { print("inspire: note: \(note)") }
+        var draft = d
+        draft.picture = inspire.pictureData
+        session.createProject(from: draft, generate: true)
     }
 
     /// Drives every section operation through the real view model and prints what happened

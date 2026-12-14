@@ -16,6 +16,10 @@ struct ProjectDraft: Equatable {
     var dynamics = Project.defaultDynamics
     var background = BackgroundSound()
     var seed: UInt32? = nil             // nil = a new one on every Generate
+    /// The mix for the first take (a mood's, or a picture's and words'); nil = the style's.
+    var effects: MixEffects? = nil
+    /// A picture to keep as the song's sleeve and cover (from "Start from a picture or words").
+    var picture: Data? = nil
 
     static let lengthRange: ClosedRange<Double> = 15...180
 
@@ -29,6 +33,7 @@ struct ProjectDraft: Equatable {
         groove = preset.groove
         dynamics = preset.dynamics
         background = preset.effects.background
+        effects = preset.effects
     }
 
     func apply(to project: inout Project) {
@@ -45,6 +50,7 @@ struct ProjectDraft: Equatable {
         project.dynamics = dynamics
         project.startingBackground = background.ambience == .none ? nil : background
         project.pinnedSeed = seed
+        project.startingEffects = effects
     }
 }
 
@@ -54,6 +60,13 @@ extension ProjectStore {
     func create(from draft: ProjectDraft) -> Project {
         var project = create(style: draft.style)
         draft.apply(to: &project)
+        // The picture the song was written from becomes its sleeve and its cover. A file the
+        // system can't read is skipped: the song still gets made.
+        if let picture = draft.picture {
+            for role in ProjectImageRole.allCases {
+                if let file = try? saveImage(picture, role: role, for: project.id) { project.setImage(file, for: role) }
+            }
+        }
         update(project)
         return project
     }

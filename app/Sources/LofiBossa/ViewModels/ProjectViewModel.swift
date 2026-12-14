@@ -185,6 +185,11 @@ final class ProjectViewModel {
                 ) {
                     guard case .finished(var snapshot) = event else { continue }
                     snapshot = carryOverMixIfSameStyle(onto: snapshot)
+                    // The first take gets the mix the project was made with (a mood's, or a
+                    // picture's and words'), if it is for this style.
+                    if project.currentSnapshot == nil, let starting = project.startingEffects, snapshot.style == project.style {
+                        snapshot.effects = starting
+                    }
                     // The background isn't part of a style: it carries over to every new take
                     // (the first one gets what was picked when the project was made).
                     if let background = project.currentSnapshot?.effects.background ?? project.startingBackground {
@@ -619,7 +624,7 @@ final class ProjectViewModel {
     /// with the background picked for the project.
     var currentEffects: MixEffects {
         if let e = displayedSnapshot?.effects { return e }
-        var e = project.style.defaultEffects
+        var e = project.startingEffects ?? project.style.defaultEffects
         e.background = project.startingBackground ?? BackgroundSound()
         return e
     }
@@ -652,7 +657,10 @@ final class ProjectViewModel {
 
     /// The model for a newly picked style starts loading at once (`prepare`), not inside Generate.
     func setStyle(_ style: MusicStyle) {
-        if style != project.style { generator.prepare(style: style) }
+        if style != project.style {
+            generator.prepare(style: style)
+            project.startingEffects = nil   // it was the other style's mix
+        }
         project.style = style
         persist()
     }
