@@ -346,6 +346,50 @@ enum DevTools {
                 session.activeModel?.openEditor(for: .guitar)
             }
         }
+        // `--chat "make the drums softer" [--chat "a bit slower" …]` (`--chat-offline` for the
+        // keyword matcher): once the take is written, sends each message as the Talk tab does and
+        // prints what was asked, the answer, what changed and the song afterwards.
+        let messages = args.indices.filter { args[$0] == "--chat" && $0 + 1 < args.count }.map { args[$0 + 1] }
+        if !messages.isEmpty {
+            Task {
+                while session.activeModel?.isGeneratorBusy == true || session.activeModel?.project.currentSnapshot == nil {
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+                if let model = session.activeModel {
+                    await runChatDemo(model, messages: messages, offline: args.contains("--chat-offline"))
+                }
+            }
+        }
+    }
+
+    /// Prints to stdout and to `saudade-chat-demo.log` in the temporary folder (stdout is lost
+    /// when the app is started with `open`).
+    @MainActor static func runChatDemo(_ model: ProjectViewModel, messages: [String], offline: Bool) async {
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent("saudade-chat-demo.log")
+        try? Data().write(to: log)
+        func say(_ s: String) {
+            print("CHAT \(s)"); fflush(stdout)
+            if let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); h.write(Data("CHAT \(s)\n".utf8)); try? h.close() }
+        }
+        let chat = SongChat(model: model, responder: offline ? nil : ModelChatResponder())
+        say("model available \(SongIdeaModel.isAvailable), offline \(offline)")
+        say("song before:\n\(ChatContext.describe(model))")
+        for message in messages {
+            await chat.send(message)
+            guard let turn = chat.turns.last else { continue }
+            say("> \(message)")
+            if case .failed(let why) = turn.state { say("failed: \(why)"); continue }
+            say("reply\(turn.usedKeywords ? " (keywords)" : ""): \(turn.reply)")
+            for c in turn.outcome.applied {
+                say("  \(c.kind) \(c.label): \(c.before.map { "\($0) → " } ?? "")\(c.after ?? "")")
+            }
+            if let q = turn.question { say("  question: \(q) \(turn.choices)") }
+            if let c = turn.outcome.confirmation { say("  asks first: \(c.question) [\(c.button)]") }
+            if !turn.suggestions.isEmpty { say("  suggestions: \(turn.suggestions)") }
+            while model.isGeneratorBusy { try? await Task.sleep(for: .milliseconds(300)) }
+            say("song after:\n\(ChatContext.describe(model))")
+        }
+        say("versions \(model.project.versions.count), done")
     }
 
     @MainActor static func runInspireDemo(_ session: AppSession, text: String?, imagePath: String?, length: Double,

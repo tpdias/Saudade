@@ -1,0 +1,285 @@
+import Foundation
+import FoundationModels
+import Observation
+
+/// Answers one chat message: what it asks the song to change.
+@MainActor
+protocol ChatResponding: AnyObject {
+    /// `song` is `ChatContext`'s description; `earlier` the last few turns, oldest first.
+    /// Throws `InterpretProblem`.
+    func reply(to message: String, song: String, earlier: [String]) async throws -> ChatReply
+    func prewarm()
+}
+
+/// The on-device model. Each message gets a fresh session carrying the song and the last few
+/// turns, so a long chat never fills the model's small context.
+@MainActor
+final class ModelChatResponder: ChatResponding {
+    private var warm: LanguageModelSession?
+    var timeout: Duration = .seconds(12)
+
+    nonisolated init() {}
+
+    static let instructions = """
+        You help someone change an instrumental lo-fi or bossa nova song they are listening to in an app \
+        that writes its music on the device. Read their message and the song as it is now, and choose \
+        changes from the lists you are given. Include one change for every thing they ask for, and \
+        no others. \
+        Softer, quieter and louder are volume; calmer or simpler is less busyness, busier is more; \
+        dreamier is longer notes and more reverb; warmer is more warmth; faster and slower are tempo; \
+        dusty or old is more vinyl and tape. When they name an instrument, set track. \
+        If it is unclear which track they mean, make no changes and ask. If they ask for something \
+        the app can't do, or it isn't about the music, make no changes and say what can change. \
+        Never say I. Never write lyrics, and never name real artists or songs.
+        """
+
+    func prewarm() {
+        guard SongIdeaModel.isAvailable, warm == nil else { return }
+        let session = LanguageModelSession(model: SongIdeaModel.model, instructions: Self.instructions)
+        session.prewarm()
+        warm = session
+    }
+
+    func reply(to message: String, song: String, earlier: [String]) async throws -> ChatReply {
+        guard SongIdeaModel.isAvailable else { throw InterpretProblem.modelUnavailable }
+        do {
+            return try await ask(message, song: song, earlier: earlier)
+        } catch let error as LanguageModelError {
+            // Too long for the model's context: once more without the earlier turns.
+            if case .contextSizeExceeded = error, !earlier.isEmpty {
+                do { return try await ask(message, song: song, earlier: []) } catch { throw SongIdeaModel.problem(for: error) }
+            }
+            throw SongIdeaModel.problem(for: error)
+        } catch {
+            throw SongIdeaModel.problem(for: error)
+        }
+    }
+
+    private func ask(_ message: String, song: String, earlier: [String]) async throws -> ChatReply {
+        let session = warm ?? LanguageModelSession(model: SongIdeaModel.model, instructions: Self.instructions)
+        warm = nil
+        let history = earlier.isEmpty ? "" : "Earlier in this chat:\n" + earlier.joined(separator: "\n") + "\n\n"
+        let prompt = "\(history)The song now:\n\(song)\n\nThey say: \"\(message)\"\nAnswer in the language of their message."
+        let timeout = timeout
+        let answer = try await withThrowingTaskGroup(of: ModelChatReply?.self) { group in
+            group.addTask {
+                try await session.respond(to: prompt, generating: ModelChatReply.self,
+                                          options: GenerationOptions(temperature: 0.3)).content
+            }
+            group.addTask { try await Task.sleep(for: timeout); return nil }
+            defer { group.cancelAll() }
+            guard let first = try await group.next(), let reply = first else { throw InterpretProblem.tooSlow }
+            return reply
+        }
+        return answer.chatReply
+    }
+}
+
+/// The Talk conversation of one open song: kept in memory while the song is open, not saved.
+/// Every message becomes a turn whose changes are made at once (or after a tap, for the big
+/// ones) and can be taken back with one Undo.
+@MainActor
+@Observable
+final class SongChat {
+    struct Turn: Identifiable, Equatable {
+        enum State: Equatable { case thinking, answered, failed(String) }
+        let id = UUID()
+        let message: String
+        var state: State = .thinking
+        var reply = ""
+        var outcome = ChatOutcome()
+        var suggestions: [String] = []
+        var question: String?
+        var choices: [String] = []
+        /// Read with keywords, not the model.
+        var usedKeywords = false
+        /// The song before this turn changed it.
+        var restorePoint: Project?
+        var isUndone = false
+
+        var canUndo: Bool { restorePoint != nil && !isUndone && !outcome.made.isEmpty }
+    }
+
+    private(set) var turns: [Turn] = []
+    @ObservationIgnored private weak var model: ProjectViewModel?
+    @ObservationIgnored private let responder: ChatResponding?
+    @ObservationIgnored private let modelReady: () -> Bool
+
+    /// `responder` nil = keywords only. `modelReady` says whether Apple Intelligence can be used.
+    init(model: ProjectViewModel, responder: ChatResponding? = ModelChatResponder(),
+         modelReady: @escaping () -> Bool = { SongIdeaModel.isAvailable }) {
+        self.model = model
+        self.responder = responder
+        self.modelReady = modelReady
+    }
+
+    var isThinking: Bool { turns.last?.state == .thinking }
+
+    /// Shown once at the top when the model can't be used: why simple matching is used instead.
+    var keywordNote: String? {
+        responder == nil || !modelReady() ? (SongIdeaModel.unavailableReason ?? L("Simple matching is used.")) : nil
+    }
+
+    func prewarm() { if modelReady() { responder?.prewarm() } }
+
+    /// Requests to start from, chosen for this song.
+    var starterSuggestions: [String] {
+        guard let model else { return [] }
+        var out: [String] = []
+        let snapshot = model.project.currentSnapshot
+        if let drums = snapshot?.tracks.first(where: { $0.id == .drums }), drums.volume > 0.35, !drums.isMuted { out.append(L("Softer drums")) }
+        out.append(model.currentEffects.background.isOn ? L("No background") : L("Add rain"))
+        out.append((model.displayedTempo ?? 90) > 75 ? L("A little slower") : L("A little faster"))
+        if snapshot?.hasTrack(.bass) == true { out.append(L("Rewrite the bass")) }
+        return out
+    }
+
+    // MARK: Sending
+
+    static let maxLength = 300
+
+    func send(_ text: String) async {
+        let message = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxLength))
+        guard !message.isEmpty, !isThinking, let model else { return }
+        turns.append(Turn(message: message))
+        let i = turns.count - 1
+
+        var reply: ChatReply
+        var keywords = false
+        if let responder, modelReady() {
+            do {
+                reply = try await responder.reply(to: message, song: ChatContext.describe(model), earlier: earlier())
+                if reply.question == nil, let found = OfflineChat.changes(from: message) {
+                    if reply.changes.isEmpty {
+                        // The model found nothing to change and asked nothing: the keywords did.
+                        reply = ChatReply(reply: "", changes: found)
+                        keywords = true
+                    } else {
+                        // The small model sometimes drops part of a request ("…and add rain"):
+                        // what the keywords clearly found and the model left out is added.
+                        let missed = found.filter { k in !reply.changes.contains { $0.action == k.action && ($0.track == k.track || k.track == nil) } }
+                        if !missed.isEmpty {
+                            reply.changes = Array((reply.changes + missed).prefix(4))
+                            reply.reply = ""   // its words no longer cover everything
+                        }
+                    }
+                }
+            } catch {
+                if SongIdeaModel.problem(for: error) == .declined {
+                    turns[i].state = .failed(L("Couldn’t help with that. Try asking about the music."))
+                    return
+                }
+                reply = Self.offlineReply(to: message)
+                keywords = true
+            }
+        } else {
+            reply = Self.offlineReply(to: message)
+            keywords = true
+        }
+        finish(i, reply: reply, keywords: keywords)
+    }
+
+    static func offlineReply(to message: String) -> ChatReply {
+        guard let changes = OfflineChat.changes(from: message) else {
+            return ChatReply(reply: L("Couldn’t match that. Try one of these:"))
+        }
+        return ChatReply(reply: "", changes: changes)
+    }
+
+    private func finish(_ i: Int, reply: ChatReply, keywords: Bool) {
+        guard let model else { return }
+        // "Undo" goes first, so anything else in the same message is made on the song as it was.
+        let wantsUndo = reply.changes.contains { $0.action == .undo }
+        let undid = wantsUndo && undoLastTurn(before: i)
+        let before = model.chatRestorePoint
+        let outcome = ChatApplier.apply(reply.changes.filter { $0.action != .undo }, to: model)
+        var turn = turns[i]
+        turn.usedKeywords = keywords
+        turn.outcome = outcome
+        turn.question = reply.question
+        turn.choices = reply.choices
+        turn.restorePoint = outcome.made.isEmpty ? nil : before
+        turn.suggestions = reply.suggestions.isEmpty && reply.changes.isEmpty && reply.question == nil
+            ? starterSuggestions : Array(reply.suggestions.prefix(3))
+        turn.state = .answered
+
+        let changesLeft = reply.changes.contains { $0.action != .undo }
+        if wantsUndo, !changesLeft {
+            turn.reply = undid ? L("Took back the last change.") : L("Nothing to take back.")
+        } else if !keywords, !wantsUndo, !reply.reply.isEmpty, !outcome.applied.contains(where: { $0.kind == .skipped }) {
+            turn.reply = reply.reply
+        } else if !changesLeft {
+            turn.reply = reply.reply.isEmpty ? L("Couldn’t match that. Try one of these:") : reply.reply
+        } else {
+            turn.reply = (undid ? L("Took back the last change.") + " " : "") + Self.summary(of: outcome)
+        }
+        turns[i] = turn
+    }
+
+    /// A plain line from what really happened, when the model's own words can't be used.
+    static func summary(of outcome: ChatOutcome) -> String {
+        let made = outcome.made
+        if made.isEmpty {
+            if let why = outcome.applied.first?.after { return L("Nothing changed: \(why).") }
+            return outcome.confirmation == nil ? L("Nothing changed.") : ""
+        }
+        var line = L("Changed: \(made.map(\.label).joined(separator: ", ")).")
+        if outcome.heardInNextTake { line += " " + L("Heard in the next take.") }
+        return line
+    }
+
+    /// The last few turns for the model: what was asked and what changed.
+    private func earlier() -> [String] {
+        turns.dropLast().suffix(3).map { turn in
+            let changes = turn.outcome.made.map { "\($0.label) \($0.after ?? "")" }.joined(separator: ", ")
+            return "They said \"\(turn.message)\"; " + (changes.isEmpty ? "nothing changed." : "changed \(changes)\(turn.isUndone ? ", then undone." : ".")")
+        }
+    }
+
+    // MARK: Confirming
+
+    /// The big changes a turn asked about: done now.
+    func confirm(_ id: Turn.ID) {
+        guard let model, let i = turns.firstIndex(where: { $0.id == id }), let waiting = turns[i].outcome.confirmation else { return }
+        let before = model.chatRestorePoint
+        let done = ChatApplier.apply(waiting.changes, to: model, confirmed: true)
+        turns[i].outcome.confirmation = nil
+        turns[i].outcome.applied += done.applied
+        turns[i].outcome.rewrites.formUnion(done.rewrites)
+        turns[i].outcome.startedTake = turns[i].outcome.startedTake || done.startedTake
+        if turns[i].restorePoint == nil, !done.made.isEmpty { turns[i].restorePoint = before }
+    }
+
+    func notNow(_ id: Turn.ID) {
+        guard let i = turns.firstIndex(where: { $0.id == id }) else { return }
+        turns[i].outcome.confirmation = nil
+    }
+
+    /// Writes a new take, for settings that are heard only in one.
+    func writeNewTake() { model?.generate() }
+
+    // MARK: Undo
+
+    /// Takes a turn back, and every turn after it (they were made on top of it).
+    func undo(_ id: Turn.ID) {
+        guard let model, let i = turns.firstIndex(where: { $0.id == id }), turns[i].canUndo, let point = turns[i].restorePoint else { return }
+        var rewrites: Set<TrackID> = []
+        var takes = false
+        for j in i..<turns.count where !turns[j].isUndone {
+            rewrites.formUnion(turns[j].outcome.rewrites)
+            takes = takes || turns[j].outcome.startedTake
+            if turns[j].restorePoint != nil { turns[j].isUndone = true }
+        }
+        model.dequeueRewrites(of: rewrites)
+        if let writing = model.rewritingTrack, rewrites.contains(writing) { model.cancelGenerate() }
+        else if takes, model.isGenerating || model.isQueued { model.cancelGenerate() }
+        model.restore(chatPoint: point)
+    }
+
+    @discardableResult
+    private func undoLastTurn(before index: Int) -> Bool {
+        guard let last = turns[..<index].last(where: \.canUndo) else { return false }
+        undo(last.id)
+        return true
+    }
+}
