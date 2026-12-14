@@ -55,7 +55,7 @@ struct NewProjectFlow: View {
                             case .style:
                                 NewProjectStyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
                                           onMood: choose, onlyMood: guided ? Onboarding.mood : nil,
-                                          inspire: guided ? nil : inspire,
+                                          inspire: inspire,
                                           takenTitles: session.store.projects.map(\.name), onIdea: use)
                                     .transition(stepTransition(edge: .leading))
                             case .song:
@@ -108,6 +108,7 @@ struct NewProjectFlow: View {
     /// What the tutorial points at on this page, scrolled into view.
     private var tutorialSpot: OnboardingTarget? {
         switch onboarding.step {
+        case .picture: .picture
         case .name: .name
         case .settings: .section(onboarding.settingsPart)
         default: nil
@@ -286,7 +287,7 @@ struct NewProjectStyleStep: View {
     let onMood: (ScenePreset) -> Void
     /// The tutorial: only this mood can be picked, and the styles are fixed.
     var onlyMood: ScenePreset? = nil
-    /// "Start from a picture or words" (not in the tutorial).
+    /// "Start from a picture or words" (shown but locked in the tutorial).
     var inspire: InspireModel? = nil
     var takenTitles: [String] = []
     var onIdea: (BlendedIdea, Data?) -> Void = { _, _ in }
@@ -312,7 +313,10 @@ struct NewProjectStyleStep: View {
             .disabled(onlyMood != nil)
 
             if let inspire {
-                InspireCard(model: inspire, length: draft.length, takenTitles: takenTitles, onUse: onIdea)
+                InspireCard(model: inspire, length: draft.length, takenTitles: takenTitles, onUse: onIdea,
+                            locked: onlyMood != nil)
+                    .onboardingTarget(.picture)
+                    .id(OnboardingTarget.picture)
             }
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s12) {

@@ -12,7 +12,7 @@ import SwiftUI
 // host draws the cards and the + coach mark, the sheet's the mood, name, settings and Generate.
 
 enum OnboardingTarget: Hashable {
-    case newSong, moods, name, generate
+    case newSong, picture, moods, name, generate
     case section(Onboarding.SettingsPart)
 }
 
@@ -55,6 +55,10 @@ private struct StepCopy {
                             action: "Start")
         case .newSong:
             return StepCopy(title: "New song", body: "Every song starts here.", action: "New Song", target: .newSong)
+        case .picture:
+            return StepCopy(title: "Start from a picture",
+                            body: "You can also start a song from a **photo** or a **few words**. They're read **on this device** and never uploaded, and Saudade asks **once** before using a picture. This first song starts from a mood.",
+                            target: .picture)
         case .mood:
             return StepCopy(title: "Pick a mood",
                             body: "Each mood sets the **tempo, key and sound**. Let's start with **Rainy study**.",

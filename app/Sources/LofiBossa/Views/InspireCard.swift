@@ -13,10 +13,19 @@ struct InspireCard: View {
     let takenTitles: [String]
     /// The idea, and the picture to keep as the song's sleeve and cover (nil = none).
     let onUse: (BlendedIdea, Data?) -> Void
+    /// The tutorial: shown, pointed at, but not usable.
+    var locked = false
 
     @State private var keepPicture = true
     @State private var choosingFile = false
+    @State private var choosingPhoto = false
     @State private var photoItem: PhotosPickerItem?
+    /// "Use a picture for this song?" is showing (the first picture only).
+    @State private var askingConsent = false
+    /// A picture dropped before consent: used if they agree.
+    @State private var droppedPicture: Data?
+    /// Open the picker once the consent sheet or popover has gone.
+    @State private var pickAfterConsent = false
     @State private var pictureProblem: String?
     @FocusState private var wordsFocused: Bool
 
@@ -47,6 +56,11 @@ struct InspireCard: View {
                 }
             }
 
+            if model.hasPicture {
+                Label("Read on this device. Never uploaded.", systemImage: "lock")
+                    .saudadeFont(.caption)
+                    .foregroundStyle(Color.ink2)
+            }
             if let pictureProblem {
                 Text(pictureProblem).saudadeFont(.caption).foregroundStyle(Color.ink2)
             }
@@ -68,6 +82,7 @@ struct InspireCard: View {
             RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous)
                 .strokeBorder(Color.hairline, lineWidth: SaudadeStroke.hairline)
         }
+        .disabled(locked)
         .animation(.snappy, value: model.state)
         .onDisappear { model.cancel() }
     }
@@ -104,8 +119,9 @@ struct InspireCard: View {
         #if os(macOS)
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first, let data = try? Data(contentsOf: url) else { return false }
-            return usePicture(data)
+            return receive(data)
         }
+        .popover(isPresented: $askingConsent, arrowEdge: .trailing) { consent }
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.image]) { result in
             guard let url = try? result.get() else { return }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -113,7 +129,13 @@ struct InspireCard: View {
             if let data = try? Data(contentsOf: url) { usePicture(data) } else { pictureProblem = ProjectStore.ImageError().errorDescription }
         }
         #else
-        .dropDestination(for: Data.self) { items, _ in items.first.map(usePicture) ?? false }
+        .dropDestination(for: Data.self) { items, _ in items.first.map(receive) ?? false }
+        .photosPicker(isPresented: $choosingPhoto, selection: $photoItem, matching: .images, preferredItemEncoding: .compatible)
+        .sheet(isPresented: $askingConsent) {
+            ScrollView { consent }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
         .onChange(of: photoItem) { _, picked in
             guard let picked else { return }
             photoItem = nil
@@ -123,6 +145,52 @@ struct InspireCard: View {
             }
         }
         #endif
+        .onChange(of: askingConsent) { _, showing in
+            // The picker opens only after the consent sheet or popover has gone (two
+            // presentations at once would drop the second).
+            guard !showing, pickAfterConsent else { return }
+            pickAfterConsent = false
+            openPicker()
+        }
+    }
+
+    private var consent: some View {
+        PictureConsentView(dropped: droppedPicture != nil, agree: agreeToPictures, decline: {
+            droppedPicture = nil
+            askingConsent = false
+        })
+    }
+
+    /// Add a Picture: the picker, or the consent question the first time.
+    private func addPicture() {
+        if PictureConsent.isGiven { openPicker() } else { droppedPicture = nil; askingConsent = true }
+    }
+
+    private func openPicker() {
+        #if os(macOS)
+        choosingFile = true
+        #else
+        choosingPhoto = true
+        #endif
+    }
+
+    /// A dropped picture: used at once, or after the consent question the first time.
+    private func receive(_ data: Data) -> Bool {
+        if PictureConsent.isGiven { return usePicture(data) }
+        droppedPicture = data
+        askingConsent = true
+        return true
+    }
+
+    private func agreeToPictures() {
+        PictureConsent.isGiven = true
+        if let dropped = droppedPicture {
+            droppedPicture = nil
+            usePicture(dropped)
+        } else {
+            pickAfterConsent = true
+        }
+        askingConsent = false
     }
 
     @ViewBuilder private var choosePictureButton: some View {
@@ -138,16 +206,12 @@ struct InspireCard: View {
                 .strokeBorder(Color.controlStroke, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .contentShape(Rectangle())
-        #if os(macOS)
-        Button { choosingFile = true } label: { label }
+        Button(action: addPicture) { label }
             .buttonStyle(.plain)
+            #if os(macOS)
             .help("Choose a picture, or drop one here")
+            #endif
             .accessibilityIdentifier("inspire-picture")
-        #else
-        PhotosPicker(selection: $photoItem, matching: .images, preferredItemEncoding: .compatible) { label }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("inspire-picture")
-        #endif
     }
 
     @discardableResult

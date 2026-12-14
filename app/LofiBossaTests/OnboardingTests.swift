@@ -64,6 +64,46 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(fake.generateCalls, 0)
     }
 
+    func testThePictureStepComesBetweenNewSongAndTheMood() {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        onboarding.startIfFirstLaunch(session)
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .newSong)
+        XCTAssertFalse(onboarding.locksSettings)
+        onboarding.newSongOpened()
+        XCTAssertEqual(onboarding.step, .picture)
+        XCTAssertTrue(onboarding.locksSettings, "the picture card is shown but locked")
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .mood)
+        onboarding.skip()
+    }
+
+    func testPickingTheMoodOnThePictureStepMovesOn() {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        onboarding.startIfFirstLaunch(session)
+        onboarding.next()
+        onboarding.newSongOpened()
+        onboarding.moodPicked()
+        XCTAssertEqual(onboarding.step, .name)
+        onboarding.skip()
+    }
+
+    func testPictureConsentIsRemembered() {
+        let was = PictureConsent.isGiven
+        defer { PictureConsent.isGiven = was }
+        PictureConsent.isGiven = false
+        XCTAssertFalse(PictureConsent.isGiven)
+        PictureConsent.isGiven = true
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: PictureConsent.key))
+        // Replaying the tutorial doesn't ask again.
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        session.onboarding.replay(session)
+        session.onboarding.skip()
+        XCTAssertTrue(PictureConsent.isGiven)
+    }
+
     func testInsertIsOncePerProject() {
         let p = Project(name: "Kept")
         store.insert(p)

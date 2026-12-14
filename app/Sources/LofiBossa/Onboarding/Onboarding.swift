@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// The first-launch tutorial: it walks the user through making a song on the real screens
-/// (press +, pick a mood, name it, what each settings section does, press Generate) while the
+/// (press +, see that a song can start from a picture or words, pick a mood, name it, what each settings section does, press Generate) while the
 /// app has been writing that very song all along, so it is almost ready when they press
 /// Generate.
 ///
@@ -16,7 +16,7 @@ import Observation
 @MainActor @Observable
 final class Onboarding {
     enum Step: Int, CaseIterable, Comparable {
-        case welcome = 1, newSong, mood, name, settings, generate, done
+        case welcome = 1, newSong, picture, mood, name, settings, generate, done
         static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
     }
 
@@ -43,7 +43,7 @@ final class Onboarding {
     var isRunning: Bool { step != nil }
     /// While the New Song flow is under the tutorial, its settings are shown but locked, so the
     /// song written in the background still matches them.
-    var locksSettings: Bool { if let step { step >= .mood && step <= .generate } else { false } }
+    var locksSettings: Bool { if let step { step >= .picture && step <= .generate } else { false } }
 
     @ObservationIgnored private weak var session: AppSession?
     @ObservationIgnored private var writer: Task<Void, Never>?
@@ -127,6 +127,7 @@ final class Onboarding {
         switch step {
         case .welcome: go(.newSong)
         case .newSong: session?.newProject()            // `newSongOpened()` moves on
+        case .picture: go(.mood)
         case .mood: go(.name)                           // the flow picks the mood itself
         case .name: settingsPart = .song; go(.settings)
         case .settings:
@@ -141,10 +142,10 @@ final class Onboarding {
     }
 
     /// The New Song flow opened (from + or the coach mark).
-    func newSongOpened() { if step == .newSong { go(.mood) } }
+    func newSongOpened() { if step == .newSong { go(.picture) } }
 
-    /// The mood was picked in the flow.
-    func moodPicked() { if step == .mood { go(.name) } }
+    /// The mood was picked in the flow (also straight from the picture step).
+    func moodPicked() { if step == .mood || step == .picture { go(.name) } }
 
     /// Generate in the tutorial's New Song flow: the song written in the background becomes the
     /// project, under the name the user typed, and opens (playing as soon as it is written).
@@ -214,7 +215,7 @@ final class Onboarding {
     /// `--onboarding-step N`: lands on that step with what it needs open.
     private func jump(to target: Step) {
         if target == .settings { settingsPart = .song }
-        guard target >= .mood && target <= .generate else { step = target; return }
+        guard target >= .picture && target <= .generate else { step = target; return }
         // The sheet opens once the window is up (a sheet asked for before it exists never shows).
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
