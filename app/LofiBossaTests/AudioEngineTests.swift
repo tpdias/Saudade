@@ -171,3 +171,82 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertEqual(peak(0.6), 0, accuracy: 0.0001, "vinyl keeps playing after stop")
     }
 }
+
+/// The "Tape" knobs: wobble and pump are written into the song's MIDI, tape is the master EQ
+/// and saturation.
+final class TapeChainTests: XCTestCase {
+    /// Four bars at 90 BPM: a kick on every beat and a held chord on the keys and bass.
+    private func song(_ effects: MixEffects) -> SongSnapshot {
+        var song = SongSnapshot.empty(style: .lofi, length: 8)
+        song.tempo = 90
+        song.effects = effects
+        for i in song.tracks.indices {
+            if song.tracks[i].id == .drums {
+                song.tracks[i].notes = (0..<12).map { Note(pitch: 36, start: Double($0) * 2 / 3, duration: 0.1, velocity: 110) }
+            } else {
+                song.tracks[i].notes = [Note(pitch: 48 + 7 * i, start: 0, duration: 7.5, velocity: 100)]
+            }
+        }
+        return song
+    }
+
+    private func engine(for song: SongSnapshot) -> AudioEngine {
+        let audio = AudioEngine()
+        for t in song.tracks {
+            audio.setInstrument(t.id.program(for: t.instrument), for: t.id)
+            audio.setVolume(0.8, for: t.id)
+            audio.apply(t.effects, for: t.id)
+        }
+        audio.apply(song.effects)
+        audio.load(song)
+        return audio
+    }
+
+    func testBendsAndExpressionOnlyWhenTheirKnobIsUp() {
+        let none = engine(for: song(MixEffects(wobble: 0, pump: 0, tape: 1))).tapeEventCounts()
+        XCTAssertEqual(none.bends, 0)
+        XCTAssertEqual(none.expression, 0)
+
+        let wobble = engine(for: song(MixEffects(wobble: 0.5, pump: 0))).tapeEventCounts()
+        XCTAssertGreaterThan(wobble.bends, 100)
+        XCTAssertEqual(wobble.expression, 0)
+
+        let pump = engine(for: song(MixEffects(wobble: 0, pump: 0.5))).tapeEventCounts()
+        XCTAssertEqual(pump.bends, 0)
+        XCTAssertGreaterThan(pump.expression, 12)
+    }
+
+    func testCurvesStayInRange() {
+        let bends = AudioEngine.wobbleCurve(amount: 1, seconds: 30)
+        let maxOffset = bends.map { abs($0.value - 8192) }.max() ?? 0
+        XCTAssertGreaterThan(maxOffset, 400)                         // about 15 cents is ~614
+        XCTAssertLessThanOrEqual(maxOffset, 620)
+        XCTAssertEqual(bends.last?.value, 8192, "the bend ends back at centre")
+        XCTAssertTrue(AudioEngine.wobbleCurve(amount: 0, seconds: 30).isEmpty)
+
+        let pump = AudioEngine.pumpCurve(amount: 1, snapshot: song(MixEffects()))
+        XCTAssertEqual(pump.map(\.value).min(), 64)                  // the deepest dip, half way
+        XCTAssertTrue(pump.allSatisfy { (0...127).contains($0.value) })
+        XCTAssertEqual(pump.first?.time, 0, "the first dip lands on the first kick")
+    }
+
+    func testWobbleChangesTheRenderAndNothingClips() throws {
+        let flat = try engine(for: song(MixEffects(warmth: 0.6, reverb: 0.3, vinyl: 0)))
+            .renderPCM(tail: 0.5, includeVinyl: false)
+        let taped = try engine(for: song(MixEffects(warmth: 0.6, reverb: 0.3, vinyl: 0, wobble: 1, pump: 1, tape: 1)))
+            .renderPCM(tail: 0.5, includeVinyl: false)
+        XCTAssertEqual(flat[0].count, taped[0].count)
+        let peak = taped.flatMap { $0 }.map(abs).max() ?? 0
+        XCTAssertGreaterThan(peak, 0.01, "the tape render is silent")
+        XCTAssertLessThan(peak, 1, "the tape chain clips")
+        var diff: Float = 0
+        for i in stride(from: 0, to: flat[0].count, by: 7) { diff += abs(flat[0][i] - taped[0][i]) }
+        XCTAssertGreaterThan(diff / Float(flat[0].count / 7), 0.001, "wobble, pump and tape changed nothing")
+
+        let wobbleOnly = try engine(for: song(MixEffects(warmth: 0.6, reverb: 0.3, vinyl: 0, wobble: 1)))
+            .renderPCM(tail: 0.5, includeVinyl: false)
+        var wobbleDiff: Float = 0
+        for i in stride(from: 0, to: flat[0].count, by: 7) { wobbleDiff += abs(flat[0][i] - wobbleOnly[0][i]) }
+        XCTAssertGreaterThan(wobbleDiff, 0.5, "wobble alone changed nothing")
+    }
+}

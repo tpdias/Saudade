@@ -1,7 +1,9 @@
 import AVFoundation
 
-/// Plays a SongSnapshot: one sampler per track -> track mix -> low-pass -> reverb -> output,
-/// with vinyl noise and the background sound (rain, waves, noise...) mixed in after the effects.
+/// Plays a SongSnapshot: one sampler per track -> track mix -> tape EQ -> saturation -> reverb ->
+/// output, with vinyl noise and the background sound (rain, waves, noise...) mixed in after the
+/// effects. The tape's wobble (pitch bends) and pump (CC11 dips) are written into the song's MIDI
+/// by `swapSequencer`, so live playback, exports, stems and Radio renders all sound the same.
 final class AudioEngine {
     enum ExportFormat { case wav, m4a }
 
@@ -12,7 +14,11 @@ final class AudioEngine {
     private var chains: [TrackID: TrackChain] = [:]
     private var loadedPrograms: [TrackID: UInt8] = [:]
     private let trackMix = AVAudioMixerNode()
-    private let lowPass = AVAudioUnitEQ(numberOfBands: 1)
+    /// The master tone: band 0 the tape's high-pass, 1 the Warmth low-pass, 2 the tape's low-mid
+    /// bump. The tape bands are bypassed at `tape` 0, leaving exactly the old Warmth filter.
+    private let masterEQ = AVAudioUnitEQ(numberOfBands: 3)
+    /// Soft tape saturation, wet up to 25% with `tape`; bypassed at 0.
+    private let saturation = AVAudioUnitDistortion()
     private let reverb = AVAudioUnitReverb()
     private let vinyl = VinylNoise()
     private let background = BackgroundNoise()
@@ -99,7 +105,7 @@ final class AudioEngine {
 
     private func buildGraph() {
         let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
-        for node in [trackMix, lowPass, reverb, vinyl.node, background.node] as [AVAudioNode] { engine.attach(node) }
+        for node in [trackMix, masterEQ, saturation, reverb, vinyl.node, background.node] as [AVAudioNode] { engine.attach(node) }
         for id in TrackID.allCases {
             let sampler = AVAudioUnitSampler()
             let chain = TrackChain()
@@ -111,14 +117,26 @@ final class AudioEngine {
             chains[id] = chain
             apply(TrackEffects(), for: id)
         }
-        engine.connect(trackMix, to: lowPass, format: format)
-        engine.connect(lowPass, to: reverb, format: format)
+        engine.connect(trackMix, to: masterEQ, format: format)
+        engine.connect(masterEQ, to: saturation, format: format)
+        engine.connect(saturation, to: reverb, format: format)
         engine.connect(reverb, to: engine.mainMixerNode, format: format)
         engine.connect(vinyl.node, to: engine.mainMixerNode, format: format)
         engine.connect(background.node, to: engine.mainMixerNode, format: format)
 
-        lowPass.bands[0].filterType = .lowPass
-        lowPass.bands[0].bypass = false
+        let highPass = masterEQ.bands[0], lowPass = masterEQ.bands[1], bump = masterEQ.bands[2]
+        highPass.filterType = .highPass
+        highPass.bypass = true
+        lowPass.filterType = .lowPass
+        lowPass.bypass = false
+        bump.filterType = .parametric
+        bump.frequency = 220
+        bump.bandwidth = 1.6
+        bump.bypass = true
+        saturation.loadFactoryPreset(.multiDistortedCubed)
+        saturation.preGain = -6
+        saturation.wetDryMix = 0
+        saturation.bypass = true
         reverb.loadFactoryPreset(.mediumRoom)
     }
 
@@ -187,7 +205,16 @@ final class AudioEngine {
 
     func apply(_ effects: MixEffects) {
         // warmth 0 -> 18 kHz (open), 1 -> 900 Hz (muffled), on a log scale
-        lowPass.bands[0].frequency = Float(18000 * pow(900.0 / 18000.0, effects.warmth))
+        masterEQ.bands[1].frequency = Float(18000 * pow(900.0 / 18000.0, effects.warmth))
+        // Tape: the lows thin out (high-pass 40 -> 120 Hz), the low mids fill in (up to +3 dB
+        // around 220 Hz) and a little soft saturation rounds the peaks (wet up to 25%).
+        let tape = min(max(effects.tape, 0), 1)
+        masterEQ.bands[0].bypass = tape <= 0
+        masterEQ.bands[0].frequency = Float(40 + 80 * tape)
+        masterEQ.bands[2].bypass = tape <= 0
+        masterEQ.bands[2].gain = Float(3 * tape)
+        saturation.bypass = tape <= 0
+        saturation.wetDryMix = Float(25 * tape)
         reverb.wetDryMix = Float(effects.reverb * 60)
         vinylLevel = Float(effects.vinyl)
         vinyl.level = vinylGate ? vinylLevel : 0
@@ -222,6 +249,8 @@ final class AudioEngine {
         let sequencer = AVAudioSequencer(audioEngine: engine)
         self.sequencer = sequencer
         sequencer.tempoTrack.addEvent(AVExtendedTempoEvent(tempo: 60 * Self.beatsPerSecond), at: 0)
+        let bends = Self.wobbleCurve(amount: snapshot.effects.wobble, seconds: snapshot.lengthSeconds)
+        let pumpCurve = Self.pumpCurve(amount: snapshot.effects.pump, snapshot: snapshot)
         for id in TrackID.allCases {
             let track = sequencer.createAndAppendTrack()
             track.destinationAudioUnit = samplers[id]
@@ -230,6 +259,14 @@ final class AudioEngine {
                     channel: 0, key: UInt32(note.pitch), velocity: UInt32(note.velocity),
                     duration: note.duration * Self.beatsPerSecond)
                 track.addEvent(event, at: note.start * Self.beatsPerSecond)
+            }
+            guard id != .drums, !snapshot.track(id).notes.isEmpty else { continue }
+            for (time, value) in bends {
+                track.addEvent(AVMIDIPitchBendEvent(channel: 0, value: UInt32(value)), at: time * Self.beatsPerSecond)
+            }
+            for (time, value) in pumpCurve {
+                track.addEvent(AVMIDIControlChangeEvent(channel: 0, messageType: .expression, value: UInt32(value)),
+                               at: time * Self.beatsPerSecond)
             }
         }
         seconds = snapshot.lengthSeconds
@@ -252,8 +289,74 @@ final class AudioEngine {
         try start()
         if position >= seconds { position = 0 }
         sequencer.prepareToPlay()
+        resetControllers()
         try sequencer.start()
         vinylGate = true
+    }
+
+    /// Pitch bend back to centre and expression full on every sampler. The wobble and pump
+    /// curves leave these wherever the song stopped, and a song without them writes no events
+    /// to put them back.
+    private func resetControllers() {
+        for sampler in samplers.values {
+            sampler.sendPitchBend(8192, onChannel: 0)
+            sampler.sendController(11, withValue: 127, onChannel: 0)
+        }
+    }
+
+    // MARK: Tape curves
+
+    /// Seconds between two points of a tape curve.
+    static let curveStep = 0.04
+    /// The deepest wobble, in cents either way (at `wobble` 1).
+    static let maxWobbleCents = 15.0
+    /// The deepest pump dip, as a share of full expression (at `pump` 1).
+    static let maxPumpDip = 0.5
+
+    /// Wow and flutter as 14-bit pitch-bend values (8192 = centre, ±2 semitones full scale),
+    /// one point every `curveStep` seconds, skipping repeats. One LFO for the whole song so every
+    /// track drifts together, like one tape. Empty at `amount` 0.
+    static func wobbleCurve(amount: Double, seconds: Double) -> [(time: Double, value: Int)] {
+        let amount = min(max(amount, 0), 1)
+        guard amount > 0, seconds > 0 else { return [] }
+        var out: [(Double, Int)] = []
+        var last = -1
+        var t = 0.0
+        while t <= seconds + curveStep {
+            let wow = sin(2 * .pi * 0.5 * t)                    // slow, ~0.5 Hz
+            let flutter = sin(2 * .pi * 6.0 * t + 1.3)          // quick and small, ~6 Hz
+            let cents = maxWobbleCents * amount * (0.8 * wow + 0.2 * flutter)
+            let value = min(max(Int((8192 + cents / 200 * 8192).rounded()), 0), 16383)
+            if value != last { out.append((t, value)); last = value }
+            t += curveStep
+        }
+        if last != 8192 { out.append((seconds + curveStep * 2, 8192)) }
+        return out
+    }
+
+    /// Sidechain-style ducking as CC11 (expression) values: a dip at each kick (GM 35 / 36 on
+    /// the drums), swelling back to full over half a beat. Empty at `amount` 0 or with no kicks.
+    static func pumpCurve(amount: Double, snapshot: SongSnapshot) -> [(time: Double, value: Int)] {
+        let amount = min(max(amount, 0), 1)
+        guard amount > 0 else { return [] }
+        let kicks = Array(Set(snapshot.track(.drums).notes
+            .filter { $0.pitch == 35 || $0.pitch == 36 }.map(\.start))).sorted()
+        guard !kicks.isEmpty else { return [] }
+        let recovery = 0.5 * 60 / (snapshot.tempo ?? 90)
+        let dip = maxPumpDip * amount
+        var out: [(Double, Int)] = []
+        for (i, kick) in kicks.enumerated() {
+            let end = min(kick + recovery, i + 1 < kicks.count ? kicks[i + 1] : .infinity)
+            var t = kick
+            while t < end {
+                let x = (t - kick) / recovery
+                let value = Int((127 * (1 - dip * (1 - x) * (1 - x))).rounded())
+                if out.last?.1 != value { out.append((t, value)) }
+                t += curveStep
+            }
+            if end == kick + recovery, out.last?.1 != 127 { out.append((end, 127)) }
+        }
+        return out
     }
 
     func stop() {
@@ -328,6 +431,7 @@ final class AudioEngine {
         }
         // The lock covers the start, not the render loop below, which runs unlocked.
         try AudioGraphLock.run { try engine.start() }
+        resetControllers()
         let start = range?.lowerBound ?? 0
         let end = range?.upperBound ?? seconds
         sequencer.currentPositionInSeconds = start
@@ -385,6 +489,18 @@ final class AudioEngine {
             try file.write(from: buffer)
             offset += n
         }
+    }
+
+    /// How many pitch-bend and expression (CC11) events the loaded song carries, for tests.
+    func tapeEventCounts() -> (bends: Int, expression: Int) {
+        var bends = 0, expression = 0
+        for track in sequencer?.tracks ?? [] {
+            track.enumerateEvents(in: AVMakeBeatRange(0, AVMusicTimeStampEndOfTrack)) { event, _, _ in
+                if event is AVMIDIPitchBendEvent { bends += 1 }
+                if let cc = event as? AVMIDIControlChangeEvent, cc.messageType == .expression { expression += 1 }
+            }
+        }
+        return (bends, expression)
     }
 
     func midiData() throws -> Data {

@@ -74,7 +74,7 @@ private struct SoundTab: View {
                         if !model.effectsAreAtStyleDefault {
                             Button("Reset", action: model.resetEffectsToStyleDefault)
                                 .buttonStyle(.saudadePlain).controlSize(.small)
-                                .accessibilityHint("Puts warmth, reverb and vinyl back to the style's defaults")
+                                .accessibilityHint("Puts the mix effects back to the style's defaults")
                         }
                     }
                     EffectCard(title: "Warmth", caption: "Low-pass filter on the whole mix", symbol: "thermometer.sun",
@@ -83,6 +83,12 @@ private struct SoundTab: View {
                                amount: binding(\.reverb), defaultValue: defaults.reverb)
                     EffectCard(title: "Vinyl", caption: "Hiss and crackle", symbol: "circle.dotted",
                                amount: binding(\.vinyl), defaultValue: defaults.vinyl)
+                    EffectCard(title: "Wobble", caption: "Wow and flutter: the pitch drifts like an old tape",
+                               symbol: "water.waves", amount: binding(\.wobble), defaultValue: defaults.wobble)
+                    EffectCard(title: "Pump", caption: "The band ducks under each kick and swells back",
+                               symbol: "metronome", amount: binding(\.pump), defaultValue: defaults.pump)
+                    EffectCard(title: "Tape", caption: "Tape tone and soft saturation on the whole mix",
+                               symbol: "recordingtape", amount: binding(\.tape), defaultValue: defaults.tape)
                 }
                 BackgroundSoundSection(model: model)
             }

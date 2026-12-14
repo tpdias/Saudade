@@ -476,7 +476,7 @@ enum DevTools {
             wire.tempo = result.tempo?.bpm
             wire.beatOffset = result.tempo?.offset
             var song = wire.snapshot(style: style, instruments: style.defaultInstruments, tracks: tracks)
-            song.effects = MixEffects(warmth: mood.effects.warmth, reverb: mood.effects.reverb, vinyl: mood.effects.vinyl)
+            song.effects = mood.effects.withoutBackground
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             try encoder.encode(song).write(to: output)
@@ -519,13 +519,30 @@ enum DevTools {
                     }
                 }
             }
+            snapshot.effects = saved?.effects ?? style.defaultEffects
+            // `--mix wobble=0,pump=0,tape=0` overrides master mix amounts (A/B of the tape knobs).
+            if let flag = CommandLine.arguments.firstIndex(of: "--mix"), CommandLine.arguments.count > flag + 1 {
+                for item in CommandLine.arguments[flag + 1].split(separator: ",") {
+                    let parts = item.split(separator: "=")
+                    guard parts.count == 2, let value = Double(parts[1]) else { continue }
+                    switch parts[0] {
+                    case "warmth": snapshot.effects.warmth = value
+                    case "reverb": snapshot.effects.reverb = value
+                    case "vinyl": snapshot.effects.vinyl = value
+                    case "wobble": snapshot.effects.wobble = value
+                    case "pump": snapshot.effects.pump = value
+                    case "tape": snapshot.effects.tape = value
+                    default: break
+                    }
+                }
+            }
             let audio = AudioEngine()
             for id in TrackID.allCases {
                 audio.setInstrument(id.program(for: snapshot.track(id).instrument), for: id)
                 audio.setVolume(0.8, for: id)
                 audio.apply(snapshot.track(id).effects, for: id)
             }
-            audio.apply(saved?.effects ?? style.defaultEffects)
+            audio.apply(snapshot.effects)
             audio.load(snapshot)
             let url = URL(fileURLWithPath: output)
             try audio.export(to: url, format: output.hasSuffix(".m4a") ? .m4a : .wav)

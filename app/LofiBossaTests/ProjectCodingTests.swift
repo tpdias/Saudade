@@ -52,6 +52,26 @@ final class ProjectCodingTests: XCTestCase {
         XCTAssertEqual(tracks[0].notes.count, 1, "notes must survive")
     }
 
+    /// Mixes saved before the tape knobs existed load with all three at zero (unchanged sound).
+    func testMixSavedBeforeTapeKnobsDecodesWithZeros() throws {
+        let old = Data(#"{"warmth":0.8,"reverb":0.45,"vinyl":0.55,"background":{"ambience":"rain","level":0.4}}"#.utf8)
+        let e = try JSONDecoder().decode(MixEffects.self, from: old)
+        XCTAssertEqual(e.warmth, 0.8)
+        XCTAssertEqual(e.background.ambience, .rain)
+        XCTAssertEqual(e.wobble, 0)
+        XCTAssertEqual(e.pump, 0)
+        XCTAssertEqual(e.tape, 0)
+        let full = MixEffects(warmth: 0.1, reverb: 0.2, vinyl: 0.3, wobble: 0.4, pump: 0.5, tape: 0.6)
+        XCTAssertEqual(try JSONDecoder().decode(MixEffects.self, from: JSONEncoder().encode(full)), full)
+    }
+
+    func testLoFiMoodsHaveMoreTapeThanBossa() {
+        let lofi = ScenePreset.all.filter { $0.style == .lofi }, bossa = ScenePreset.all.filter { $0.style == .bossa }
+        XCTAssertGreaterThan(lofi.map(\.effects.tape).min()!, bossa.map(\.effects.tape).max()!)
+        XCTAssertGreaterThan(lofi.map(\.effects.wobble).min()!, bossa.map(\.effects.wobble).max()!)
+        XCTAssertGreaterThan(MusicStyle.lofi.defaultEffects.tape, MusicStyle.bossa.defaultEffects.tape)
+    }
+
     func testStyleDefaultTrackEffects() {
         XCTAssertFalse(SongSnapshot.empty(style: .lofi, length: 30).track(.drums).effects.isNeutral)
         XCTAssertTrue(SongSnapshot.empty(style: .lofi, length: 30).track(.bass).effects.isNeutral)

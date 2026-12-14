@@ -84,8 +84,8 @@ struct DuoSoundPane: View {
     }
 }
 
-/// Warmth, Reverb and Vinyl. `.stacked` is the right page (64 pt, full width, with the
-/// description); `.tall` is tabletop (three 112 pt cards side by side).
+/// Warmth, Reverb, Vinyl, Wobble, Pump and Tape. `.stacked` is the right page (64 pt, full width,
+/// with the description); `.tall` is tabletop (six 112 pt cards side by side).
 struct DuoEffectCards: View {
     enum Layout { case stacked, tall }
     @Bindable var model: ProjectViewModel
@@ -102,6 +102,12 @@ struct DuoEffectCards: View {
              Binding(get: { e.reverb }, set: { var m = e; m.reverb = $0; model.setEffects(m) })),
             ("Vinyl", "Hiss and crackle", "record.circle",
              Binding(get: { e.vinyl }, set: { var m = e; m.vinyl = $0; model.setEffects(m) })),
+            ("Wobble", "Slow tape drift", "water.waves",
+             Binding(get: { e.wobble }, set: { var m = e; m.wobble = $0; model.setEffects(m) })),
+            ("Pump", "Ducks under the kick", "metronome",
+             Binding(get: { e.pump }, set: { var m = e; m.pump = $0; model.setEffects(m) })),
+            ("Tape", "Warm tape saturation", "recordingtape",
+             Binding(get: { e.tape }, set: { var m = e; m.tape = $0; model.setEffects(m) })),
         ]
     }
 

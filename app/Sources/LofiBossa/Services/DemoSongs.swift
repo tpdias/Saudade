@@ -33,8 +33,11 @@ enum DemoSongs {
         if let cached = lock.withLock({ cache[style] }) { return cached }
         guard let directory,
               let data = try? Data(contentsOf: directory.appendingPathComponent("\(style.rawValue).json")),
-              let song = try? JSONDecoder().decode(SongSnapshot.self, from: data),
+              var song = try? JSONDecoder().decode(SongSnapshot.self, from: data),
               song.lengthSeconds > 0, song.style == style else { return nil }
+        // The mix is the mood's as it is now (the files were written before the tape knobs),
+        // so the demo sounds like every other song the Radio plays in that mood.
+        song.effects = mood(for: style).effects.withoutBackground
         lock.withLock { cache[style] = song }
         return song
     }
