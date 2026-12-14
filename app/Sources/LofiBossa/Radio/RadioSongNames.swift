@@ -106,23 +106,20 @@ protocol RadioSongNaming: AnyObject {
 final class OnDeviceSongNamer: RadioSongNaming {
     func name(mood: ScenePreset, key: String, tempo: Double, avoiding: [String]) async -> String? {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, iOS 26.0, *) {
-            return await ModelNamer.name(mood: mood, key: key, tempo: tempo, avoiding: avoiding)
-        }
-        #endif
+        return await ModelNamer.name(mood: mood, key: key, tempo: tempo, avoiding: avoiding)
+        #else
         return nil
+        #endif
     }
 }
 
 #if canImport(FoundationModels)
-@available(macOS 26.0, iOS 26.0, *)
 @Generable
 struct RadioSongTitle {
     @Guide(description: "The title: two to four ordinary words separated by spaces, in Title Case")
     var title: String
 }
 
-@available(macOS 26.0, iOS 26.0, *)
 enum ModelNamer {
     @MainActor static func name(mood: ScenePreset, key: String, tempo: Double, avoiding: [String]) async -> String? {
         let model = SystemLanguageModel.default

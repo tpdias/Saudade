@@ -197,13 +197,6 @@ enum VideoSoundtrack {
         else { throw CocoaError(.fileWriteUnknown) }
         session.audioMix = mix
         try? FileManager.default.removeItem(at: destination)
-        if #available(macOS 15, iOS 18, *) {
-            try await session.export(to: destination, as: .mp4)
-        } else {
-            session.outputURL = destination
-            session.outputFileType = .mp4
-            await session.export()
-            if let error = session.error { throw error }
-        }
+        try await session.export(to: destination, as: .mp4)
     }
 }

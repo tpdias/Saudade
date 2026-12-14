@@ -29,7 +29,6 @@ enum Main {
         #if canImport(CoreAI)
         if let flag = args.firstIndex(of: "--engine-bench"), args.count > flag + 1 {
             // On-device model check and timing:  LofiBossa --engine-bench model.aimodel [fixture.json]
-            guard #available(macOS 27.0, iOS 27.0, *) else { print("Core AI needs macOS/iOS 27"); exit(1) }
             let model = ModelFiles.resolve(args[flag + 1])
             let fixture = args.count > flag + 2 && !args[flag + 2].hasPrefix("--") ? URL(fileURLWithPath: args[flag + 2]) : nil
             // `--units cpu|gpu|ane` prefers one compute unit (default: Core AI decides).
@@ -42,7 +41,6 @@ enum Main {
         #if canImport(CoreAI)
         if let flag = args.firstIndex(of: "--radio-bench"), args.count > flag + 1 {
             // Radio feasibility:  LofiBossa --radio-bench model.aimodel [minutes] [--units cpu|gpu|ane]
-            guard #available(macOS 27.0, iOS 27.0, *) else { print("Core AI needs macOS/iOS 27"); exit(1) }
             let minutes = args.count > flag + 2 ? Double(args[flag + 2]) ?? 2 : 2
             let units: ComputeUnitKind? = args.firstIndex(of: "--units").flatMap { args.count > $0 + 1 ? args[$0 + 1] : nil }
                 .flatMap { ["cpu": .cpu, "gpu": .gpu, "ane": .neuralEngine][$0] }
@@ -50,7 +48,6 @@ enum Main {
             dispatchMain()
         }
         if let flag = args.firstIndex(of: "--engine-generate"), args.count > flag + 3 {
-            guard #available(macOS 27.0, iOS 27.0, *) else { print("Core AI needs macOS/iOS 27"); exit(1) }
             let seed = args.count > flag + 4 ? UInt64(args[flag + 4]) ?? 1 : 1
             Task { exit(await EngineGenerate.run(model: ModelFiles.resolve(args[flag + 1]), seconds: Double(args[flag + 2]) ?? 20,
                                                  output: URL(fileURLWithPath: args[flag + 3]), seed: seed)) }
@@ -58,7 +55,6 @@ enum Main {
         }
         if let flag = args.firstIndex(of: "--write-demo"), args.count > flag + 2 {
             // The Radio's bundled demo song:  LofiBossa --write-demo lofi|bossa out.json [seconds] [seed]
-            guard #available(macOS 27.0, iOS 27.0, *) else { print("Core AI needs macOS/iOS 27"); exit(1) }
             let style = MusicStyle(rawValue: args[flag + 1]) ?? .lofi
             let seconds = args.count > flag + 3 ? Double(args[flag + 3]) ?? 90 : 90
             let seed = args.count > flag + 4 ? UInt64(args[flag + 4]) ?? 1 : 1
@@ -461,7 +457,6 @@ enum DevTools {
     #if canImport(CoreAI)
     /// Writes a style's Radio demo (see `DemoSongs`) with the real model, in the style's demo
     /// mood and with the station's settings for it, as `SongSnapshot` JSON.
-    @available(macOS 27.0, iOS 27.0, *)
     static func writeDemo(style: MusicStyle, seconds: Double, seed: UInt64, output: URL) async -> Int32 {
         guard let url = ModelFiles.url(for: style) else { print("no model for \(style.rawValue)"); return 1 }
         do {

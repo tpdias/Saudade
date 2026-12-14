@@ -547,11 +547,7 @@ private struct CardActions: ViewModifier {
 private struct HardTopScrollEdge: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
-        if #available(macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.hard, for: .top)
-        } else {
-            content
-        }
+        content.scrollEdgeEffectStyle(.hard, for: .top)
         #else
         content
         #endif
@@ -562,11 +558,7 @@ private struct HardTopScrollEdge: ViewModifier {
 private struct HiddenToolbarTitle: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
-        if #available(macOS 15.0, *) {
-            content.toolbar(removing: .title)
-        } else {
-            content
-        }
+        content.toolbar(removing: .title)
         #else
         content.toolbarTitleDisplayMode(.inline).navigationBarTitleDisplayMode(.inline)
         #endif

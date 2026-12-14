@@ -10,7 +10,6 @@ import CoreAI
 /// before each query (the mask is position based), so a prompt longer than `prefillLength` is
 /// fed in chunks at increasing positions, and a shorter one is padded: the padding lands at later
 /// positions that no real query sees, and decode overwrites them as it goes.
-@available(macOS 27.0, iOS 27.0, *)
 final class MusicModel: LogitsModel {
     static let prefillLength = 512
     static let maxLength = 1024
@@ -156,7 +155,6 @@ final class MusicModel: LogitsModel {
 /// `LofiBossa --engine-bench model.aimodel [fixture.json]`: loads the asset, checks its logits
 /// against PyTorch's (from `training/engine_fixture.py`), and times prefill and decode on this
 /// device's real Core AI runtime. Prints a report and exits.
-@available(macOS 27.0, iOS 27.0, *)
 enum EngineBench {
     struct Fixture: Decodable {
         struct Top: Decodable { let indices: [Int]; let values: [Float] }
@@ -231,7 +229,6 @@ enum EngineBench {
 /// way the radio will (a 30 s opening, then 30 s extensions up to two minutes, then a new song)
 /// and reports, per stretch, seconds of work per second of music, how much of it was the model,
 /// and the app's memory footprint. Below 1.0 the radio keeps up; the budget decides how far below.
-@available(macOS 27.0, iOS 27.0, *)
 enum RadioBench {
     /// Counts what the sampler asks of the model.
     final class Metered: LogitsModel {
@@ -300,7 +297,6 @@ enum RadioBench {
 /// `LofiBossa --engine-generate model.aimodel seconds out.json [seed]`: writes a four-track song
 /// with the Swift sampler on Core AI (no clean-up yet) and saves it in the server's wire format,
 /// so `--render out.json lofi out.wav` can play it. Prints timing and note counts.
-@available(macOS 27.0, iOS 27.0, *)
 enum EngineGenerate {
     static func run(model url: URL, seconds: Double, output: URL, seed: UInt64) async -> Int32 {
         do {
