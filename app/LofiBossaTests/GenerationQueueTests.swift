@@ -92,8 +92,11 @@ final class GenerationQueueTests: XCTestCase {
         session.open(song); session.syncActiveModel()
         let model = try XCTUnwrap(session.activeModel)
         model.generate()
-        for _ in 0..<100 where !model.project.hasGenerated { try await Task.sleep(for: .milliseconds(50)) }
+        // The take is saved a moment before the model is free again: wait for both, or the
+        // bass rewrite below is lined up instead of started.
+        for _ in 0..<100 where !model.project.hasGenerated || model.isGeneratorBusy { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertTrue(model.project.hasGenerated)
+        XCTAssertFalse(model.isGeneratorBusy)
         let before = model.project.versions.count
         model.rewrite(.bass)
         XCTAssertEqual(model.rewritingTrack, .bass)
