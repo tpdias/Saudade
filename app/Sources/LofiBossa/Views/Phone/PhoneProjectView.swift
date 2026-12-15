@@ -3,7 +3,7 @@ import SwiftUI
 #if os(iOS)
 /// The sheets the project screen can show (components/Sheet). One at a time.
 enum PhoneSheet: Identifiable, Hashable {
-    case track(TrackID), sound, versions, export, log, nextTake, addTracks
+    case track(TrackID), sound, versions, export, log, nextTake, addTracks, talk
     var id: String {
         switch self {
         case .track(let t): "track-\(t.rawValue)"
@@ -13,6 +13,7 @@ enum PhoneSheet: Identifiable, Hashable {
         case .log: "log"
         case .nextTake: "next-take"
         case .addTracks: "add-tracks"
+        case .talk: "talk"
         }
     }
 }
@@ -134,6 +135,7 @@ struct PhoneProjectView: View {
                     case "export": sheet = .export
                     case "track": sheet = .track(.piano)
                     case "next": sheet = .nextTake
+                    case "talk": sheet = .talk
                     default: break
                     }
                 }
@@ -173,6 +175,13 @@ struct PhoneProjectView: View {
                 .padding(.leading, SaudadeSpace.s20)
         }
         .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { sheet = .talk } label: { Image(systemName: "bubble.left.and.text.bubble.right") }
+                .disabled(!model.project.hasGenerated)
+                .accessibilityLabel("Talk")
+                .accessibilityHint("Change the song by asking in your own words")
+                .accessibilityIdentifier("talk-open")
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button(action: model.undo) { Image(systemName: "arrow.uturn.backward") }
                 .disabled(!model.canUndo || model.isGenerating)
@@ -254,6 +263,8 @@ struct PhoneProjectView: View {
             case .export: PhoneExportSheet(model: model)
             case .log: PhoneLogSheet(model: model)
             case .nextTake: PhoneNextTakeSheet(model: model)
+            case .talk:
+                PhoneSheetScaffold(title: L("Talk")) { TalkView(model: model) }
             case .addTracks:
                 PhoneSheetScaffold(title: L("Add Tracks")) {
                     ScrollView { AddTracksPicker(model: model, showsTitle: false) { sheet = nil } }

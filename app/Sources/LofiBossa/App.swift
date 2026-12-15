@@ -371,7 +371,10 @@ enum DevTools {
             print("CHAT \(s)"); fflush(stdout)
             if let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); h.write(Data("CHAT \(s)\n".utf8)); try? h.close() }
         }
-        let chat = SongChat(model: model, responder: offline ? nil : ModelChatResponder())
+        // The song's own chat (shown in the Talk tab, so `--screenshot` can catch it); with
+        // `--chat-offline` a keywords-only one.
+        let chat = offline ? SongChat(model: model, responder: nil) : model.chat
+        model.inspectorTab = .talk
         say("model available \(SongIdeaModel.isAvailable), offline \(offline)")
         say("song before:\n\(ChatContext.describe(model))")
         for message in messages {

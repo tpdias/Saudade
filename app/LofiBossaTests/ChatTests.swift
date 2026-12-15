@@ -175,7 +175,7 @@ final class ChatTests: XCTestCase {
 
     // MARK: Turns
 
-    func testATurnUsesTheModelsWordsWhenEverythingWasMade() async {
+    func testATurnsReplyIsWrittenFromWhatHappened() async {
         await generate()
         responder.next = .success(ChatReply(reply: "Softened the drums.", changes: [ChatChange(action: .volume, track: .drums, direction: .less)],
                                             suggestions: ["Add rain"]))
@@ -183,7 +183,8 @@ final class ChatTests: XCTestCase {
         await chat.send("softer drums")
         let turn = chat.turns[0]
         XCTAssertEqual(turn.state, .answered)
-        XCTAssertEqual(turn.reply, "Softened the drums.")
+        XCTAssertEqual(turn.reply, SongChat.summary(of: turn.outcome))
+        XCTAssertTrue(turn.reply.contains(turn.outcome.made[0].label))
         XCTAssertFalse(turn.usedKeywords)
         XCTAssertEqual(turn.suggestions, ["Add rain"])
         XCTAssertTrue(turn.canUndo)
@@ -197,6 +198,18 @@ final class ChatTests: XCTestCase {
         await chat.send("softer vibes")
         XCTAssertNotEqual(chat.turns[0].reply, "Softened the vibes.")
         XCTAssertFalse(chat.turns[0].canUndo)
+    }
+
+    func testAddingATrackAsksFirst() async {
+        await generate()
+        responder.next = .success(ChatReply(reply: "Added vibes.", changes: [
+            ChatChange(action: .volume, track: .drums, direction: .less), ChatChange(action: .addTrack, track: .vibes)]))
+        let chat = chat()
+        await chat.send("softer drums")
+        let turn = chat.turns[0]
+        XCTAssertEqual(turn.outcome.made.map(\.action), [.volume])
+        XCTAssertEqual(turn.outcome.confirmation?.changes.map(\.action), [.addTrack])
+        XCTAssertEqual(turn.outcome.confirmation?.button, L("Add"))
     }
 
     func testWithoutTheModelKeywordsAreUsed() async {

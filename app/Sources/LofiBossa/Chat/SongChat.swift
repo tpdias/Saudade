@@ -206,11 +206,11 @@ final class SongChat {
         let changesLeft = reply.changes.contains { $0.action != .undo }
         if wantsUndo, !changesLeft {
             turn.reply = undid ? L("Took back the last change.") : L("Nothing to take back.")
-        } else if !keywords, !wantsUndo, !reply.reply.isEmpty, !outcome.applied.contains(where: { $0.kind == .skipped }) {
-            turn.reply = reply.reply
         } else if !changesLeft {
             turn.reply = reply.reply.isEmpty ? L("Couldn’t match that. Try one of these:") : reply.reply
         } else {
+            // Written from what really happened: the model's own words can name a change it
+            // didn't make (a rewrite read back as "Softened the bass").
             turn.reply = (undid ? L("Took back the last change.") + " " : "") + Self.summary(of: outcome)
         }
         turns[i] = turn
