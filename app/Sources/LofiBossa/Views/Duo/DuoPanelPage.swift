@@ -1,9 +1,9 @@
 #if os(iOS)
 import SwiftUI
 
-/// The right page's three panels (HANDOFF §2.2): Sound, Versions, Notes.
+/// The right page's panels (HANDOFF §2.2): Sound, Versions, Notes, and Talk (the song chat).
 enum DuoPanel: String, CaseIterable, Identifiable {
-    case sound = "Sound", versions = "Versions", notes = "Notes"
+    case sound = "Sound", versions = "Versions", notes = "Notes", talk = "Talk"
     var id: String { rawValue }
 }
 
@@ -17,16 +17,23 @@ struct DuoPanelPage: View {
 
     private var panel: Binding<DuoPanel> {
         Binding(
-            get: { model.isPianoRollOpen ? .notes : (model.inspectorTab == .versions ? .versions : .sound) },
+            get: {
+                if model.isPianoRollOpen { return .notes }
+                switch model.inspectorTab {
+                case .sound: return .sound
+                case .versions: return .versions
+                case .talk: return .talk
+                }
+            },
             set: { new in
                 switch new {
                 case .notes:
                     guard !model.isPianoRollOpen, let snapshot = model.displayedSnapshot else { return }
                     let track = model.selectedTrack.flatMap { snapshot.hasTrack($0) ? $0 : nil } ?? snapshot.trackIDs.first ?? .piano
                     model.openEditor(for: track)
-                case .sound, .versions:
+                case .sound, .versions, .talk:
                     if model.isPianoRollOpen { model.closeEditor() }
-                    model.inspectorTab = new == .sound ? .sound : .versions
+                    model.inspectorTab = new == .sound ? .sound : new == .versions ? .versions : .talk
                 }
             })
     }
@@ -43,6 +50,7 @@ struct DuoPanelPage: View {
             case .sound: DuoSoundPane(model: model)
             case .versions: DuoVersionsPane(model: model)
             case .notes: DuoNotesPane(model: model)
+            case .talk: TalkView(model: model)
             }
         }
         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 12)

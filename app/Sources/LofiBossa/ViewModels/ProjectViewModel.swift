@@ -12,7 +12,7 @@ struct SectionSelection: Equatable {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case sound = "Sound", versions = "Versions"
+    case sound = "Sound", versions = "Versions", talk = "Talk"
     var id: String { rawValue }
 }
 

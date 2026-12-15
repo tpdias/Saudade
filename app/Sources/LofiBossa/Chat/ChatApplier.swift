@@ -68,6 +68,10 @@ enum ChatApplier {
         if let remove = changes.first(where: { $0.action == .removeTrack }), let track = remove.track {
             return ChatConfirmation(question: L("Remove the \(track.inlineTitle)?"), button: L("Remove"), changes: changes)
         }
+        if let add = changes.first(where: { $0.action == .addTrack }), let track = add.track,
+           !changes.contains(where: { $0.action == .newTake || $0.action == .style }) {
+            return ChatConfirmation(question: L("Add the \(track.inlineTitle)?"), button: L("Add"), changes: changes)
+        }
         return ChatConfirmation(question: L("Write a new take?"), button: L("Write New Take"), changes: changes)
     }
 

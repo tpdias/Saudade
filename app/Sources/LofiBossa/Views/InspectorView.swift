@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Inspector: Sound tab (three EffectCards) and Versions tab (history list).
+/// Inspector: Sound tab (three EffectCards), Versions tab (history list) and Talk (the song chat).
 struct InspectorView: View {
     @Bindable var model: ProjectViewModel
 
@@ -15,6 +15,7 @@ struct InspectorView: View {
             switch model.inspectorTab {
             case .sound: SoundTab(model: model)
             case .versions: VersionsTab(model: model)
+            case .talk: TalkView(model: model)
             }
         }
         .background(Color.surface)

@@ -53,6 +53,8 @@ struct SidebarView: View {
                     .listRowSeparator(.hidden)
                     .selectionDisabled()
             }
+            // The icons are the brand purple, not the Mac's own accent colour (System Settings),
+            // which may be any colour. Set per section: a tint on the List itself is ignored.
             Section {
                 Label("All Projects", systemImage: "square.grid.2x2")
                     .badge(store.active.count)
@@ -66,14 +68,15 @@ struct SidebarView: View {
                     .tag(SidebarSelection.recentlyDeleted)
                     .accessibilityIdentifier("sidebar-trash")
             }
+            .listItemTint(.fixed(Color.lofiAccent))
             if !store.folders.isEmpty {
                 Section("Folders") {
-                    ForEach(rows()) { row in rowView(row) }
+                    ForEach(rows()) { row in rowView(row) }.listItemTint(.fixed(Color.lofiAccent))
                 }
             }
             if !recentLoose.isEmpty {
                 Section("Recent") {
-                    ForEach(recentLoose) { project in songRow(project, depth: 0) }
+                    ForEach(recentLoose) { project in songRow(project, depth: 0) }.listItemTint(.fixed(Color.lofiAccent))
                 }
             }
         }

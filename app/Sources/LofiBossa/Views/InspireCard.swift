@@ -383,7 +383,7 @@ private struct FlowChips: View {
 }
 
 /// Lays its views out in rows, wrapping to the next row when one is full.
-private struct WrapLayout: Layout {
+struct WrapLayout: Layout {
     var spacing: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

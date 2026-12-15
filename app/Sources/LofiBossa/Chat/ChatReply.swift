@@ -27,7 +27,7 @@ enum ChatAction: String, CaseIterable, Sendable {
     case rename, undo
 
     /// These wait for a tap: they replace the song's notes or drop a part.
-    var asksFirst: Bool { [.newTake, .style, .removeTrack].contains(self) }
+    var asksFirst: Bool { [.newTake, .style, .removeTrack, .addTrack].contains(self) }
     /// Saved now, heard when the next take is written.
     var isSongSetting: Bool { [.tempo, .busyness, .noteLength, .groove, .dynamics, .key, .mode].contains(self) }
 }
