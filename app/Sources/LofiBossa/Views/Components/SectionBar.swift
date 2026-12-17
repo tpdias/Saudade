@@ -97,15 +97,15 @@ private struct SectionBarButtonStyle: ButtonStyle {
     }
 }
 
-/// System glass on macOS / iOS 26 and later, the regular material before; `shadow-raised`
-/// (a border under Increase Contrast).
+/// System glass (solid with Reduce Transparency); `shadow-raised` (a border under Increase
+/// Contrast).
 struct GlassTile: ViewModifier {
     var cornerRadius: CGFloat = SaudadeRadius.tile
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
-            .glassEffect(.regular, in: shape)
+            .saudadeGlass(in: shape)
             .saudadeShadow(.raised, in: shape)
     }
 }

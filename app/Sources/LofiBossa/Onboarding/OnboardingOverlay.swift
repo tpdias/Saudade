@@ -45,6 +45,9 @@ private struct StepCopy {
     /// nil: no button (the writing step moves on by itself).
     var action: LocalizedStringKey? = "Next"
     var target: OnboardingTarget?
+    /// What VoiceOver reads instead of `body`, where the step is done differently without
+    /// sight (the note step: no dragging, swipe up or down on the note).
+    var spokenBody: LocalizedStringKey? = nil
 
     @MainActor
     static func of(_ onboarding: Onboarding) -> StepCopy? {
@@ -73,7 +76,8 @@ private struct StepCopy {
         case .note:
             return StepCopy(title: "Change a note",
                             body: "Drag this note **up or down**. The loop plays it back so you hear the change.",
-                            target: .note)
+                            target: .note,
+                            spokenBody: "Find the highlighted piano note, then swipe up or down on it to move it. The loop plays it back so you hear the change.")
         case .talk:
             if onboarding.talkSent { return nil }   // the reply is coming: nothing in its way
             return StepCopy(title: "Ask for a change",
@@ -189,6 +193,7 @@ private struct OnboardingCard: View {
                     .fontWeight(.medium)
                     .foregroundStyle(.white.opacity(0.9))
                     .tint(style.glow)
+                    .modifier(SpokenBody(text: copy.spokenBody))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, SaudadeSpace.s8)
                 HStack {
@@ -301,6 +306,7 @@ private struct CoachMark: View {
     let container: CGSize
 
     @Environment(\.saudadeStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focused: Bool
     @State private var appeared = false
 
@@ -330,8 +336,8 @@ private struct CoachMark: View {
                 // here would move the whole ZStack, scrim and all.)
                 .frame(height: below ? nil : max(hole.minY - gap, 0), alignment: .bottom)
                 .offset(x: x, y: below ? hole.maxY + gap : 0)
-                .scaleEffect(appeared ? 1 : 0.9, anchor: below ? .top : .bottom)
-                .opacity(appeared ? 1 : 0)
+                .scaleEffect(appeared || reduceMotion ? 1 : 0.9, anchor: below ? .top : .bottom)
+                .opacity(appeared || reduceMotion ? 1 : 0)
         }
         .frame(width: container.width, height: container.height, alignment: .topLeading)
         .onAppear {
@@ -354,6 +360,7 @@ private struct CoachMark: View {
                 .foregroundStyle(.white.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, SaudadeSpace.s4)
+                .modifier(SpokenBody(text: copy.spokenBody))
             HStack(spacing: SaudadeSpace.s12) {
                 Spacer(minLength: 0)
                 Button("Skip") { onboarding.skip() }
@@ -472,5 +479,13 @@ private struct WritingBar: View {
         .accessibilityElement()
         .accessibilityLabel("Writing")
         .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
+    }
+}
+
+/// Reads `text` to VoiceOver in place of what's shown, when there is one.
+private struct SpokenBody: ViewModifier {
+    let text: LocalizedStringKey?
+    func body(content: Content) -> some View {
+        if let text { content.accessibilityLabel(Text(text)) } else { content }
     }
 }

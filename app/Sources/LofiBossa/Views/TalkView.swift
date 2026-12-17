@@ -80,7 +80,7 @@ struct TalkView: View {
             }
             .padding(.leading, SaudadeSpace.s12)
             .padding(SaudadeSpace.s4)
-            .talkGlass(in: .capsule, interactive: true)
+            .saudadeGlass(in: .capsule, interactive: true)
             Text("Read on this device. Never uploaded.")
                 .saudadeFont(.caption).foregroundStyle(.ink2)
                 .padding(.leading, SaudadeSpace.s12)
@@ -255,7 +255,7 @@ private struct TalkChangeCard: View {
             if !made.isEmpty { footer }
         }
         .padding(.horizontal, SaudadeSpace.s12)
-        .talkGlass(in: .rect(cornerRadius: 18))
+        .saudadeGlass(in: .rect(cornerRadius: 18))
         .opacity(turn.isUndone ? 0.55 : 1)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilitySummary)
@@ -387,30 +387,5 @@ private struct TalkChangeRow: View {
         case .rename: "pencil"
         case .undo: "arrow.uturn.backward"
         }
-    }
-}
-
-// MARK: - Glass, or solid with Reduce Transparency
-
-private struct TalkGlass<S: Shape>: ViewModifier {
-    let shape: S
-    let interactive: Bool
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    func body(content: Content) -> some View {
-        if reduceTransparency {
-            content
-                .background(Color.surface, in: shape)
-                .overlay(shape.stroke(Color.controlStroke, lineWidth: 1))
-        } else {
-            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-        }
-    }
-}
-
-private extension View {
-    /// Talk's glass (the input bar, the change cards): a solid surface with Reduce Transparency.
-    func talkGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
-        modifier(TalkGlass(shape: shape, interactive: interactive))
     }
 }
