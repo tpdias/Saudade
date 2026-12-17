@@ -174,7 +174,7 @@ At accessibility sizes on iOS:
   The final 21 SVGs are in the Icons asset group. The SoundTile previews sketch the same waveforms.
 - **No icon sits in a tinted square.** Glyphs stand alone. Only SoundTile draws a tile, and the tile is the control, not decoration.
 - **App icon:** keep the disc with four note bars. A dark record with faint grooves sits on `lofi-band`. Its label is a `lofi-glow` ring around a dark centre, and the four bars stand inside in the stage track colours, the way notes glow on the stage. Layered SVGs for Icon Composer are in the AppIcon asset group.
-- **Artwork:** sleeves, mood and style scenes, and empty states are square record-sleeve prints in a few inks each. `assets/Handoff/ASSET_PROMPTS.md` holds the style guide and one prompt per image.
+- **Artwork:** sleeves, mood and style scenes, and empty states are square record-sleeve prints in a few inks each. The clay pictures were made with Nano Banana (Google Gemini).
 
 ## Accessibility
 

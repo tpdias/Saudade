@@ -66,7 +66,8 @@ struct AboutSheet: View {
                         credit("Trained on", "The Lakh MIDI Dataset by Colin Raffel, the Groove MIDI Dataset by Google Magenta and GuitarSet, all CC BY 4.0.")
                         credit("Sound", "General MIDI instruments from macOS; on iPhone and iPad, the GeneralUser GS SoundFont by S. Christian Collins.")
                         credit("Type", "Fraunces, by the Undercase Type project (SIL Open Font License).")
-                        credit("Characters and design", "The clay characters and the Saudade design system were made for this app.")
+                        credit("Characters and design", "The Saudade design system was made for this app. The clay characters and covers were made with Nano Banana (Google Gemini) from prompts written for this app.")
+                        credit("Made with AI", "The code was written with Claude Opus 5.5 (Anthropic) and reviewed by Thiago Parisotto Dias. The pictures were made with Nano Banana (Google Gemini). Talk to your song and Start from a picture or words use Apple Intelligence on this device.")
                     }
 
                     Text("© 2026 Thiago Parisotto Dias. All rights reserved.")

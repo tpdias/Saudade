@@ -24,13 +24,15 @@ No server, no account, no internet.
 | 🎹 **A piano roll** | Draw, move, stretch and shape notes by hand, with the other parts as ghost notes. |
 | 📻 **Radio** | Endless lo-fi or bossa written live while you listen. Each song is written a minute ahead and crossfades into the next, within an Eco, Balanced or Fast budget. |
 | 🎬 **Soundtrack a video** | Pick a video, match the song to its length, and export the video with the music mixed in. |
-| 🧑‍🎤 **A friendly first launch** | A short tutorial walks you through your first song while the app quietly writes it, so it's almost ready when you press Generate. |
+| 💬 **Talk to your song** | Ask for a change in your own words ("softer drums", "rain instead", "rewrite the bass"). Apple Intelligence reads it on the device and the change is made at once, on a card with one Undo. |
+| 🧑‍🎤 **A two-minute first launch** | A short tutorial opens a finished song (written ahead of time by the app's own model), has you drag one note in the piano roll, then change the song by talking to it. |
 
 ## What it does
 
 - **Moods and settings.** Start from a mood (Rainy study, Beach sunset…) or set things yourself: style, length (15 s to 3 min), busyness, note length, groove, dynamics, key and tempo, and a background sound (rain, forest, ocean, vinyl…).
 - **Start from a picture or words.** Describe a moment ("rainy Sunday, a little hopeful"), add a photo, or both. Apple Intelligence reads them on the device (it looks at the photo itself) and picks the style, tempo, key, feel, background sound and mix. With both, a slider sets which counts more, and anything you ask for outright in words wins. The photo becomes the song's sleeve and cover. Without Apple Intelligence, a keyword matcher in every app language and the Vision framework's photo labels stand in.
 - **Generate, with a seed.** Pin a seed to get the same take again, or leave it random and copy out the one you liked.
+- **Talk to your song.** Ask in words for softer drums, a different background sound, more wobble, a new bass line… Each message's changes are made at once and shown on a card with one Undo; bigger ones (rewriting a track) wait for a tap. Without Apple Intelligence a keyword reader handles the common requests.
 - **Versions.** Every generate, rewrite, note-editing session and restore adds a version. Undo and Redo step through them.
 - **Rewrite a track or a section.** Select a stretch of one instrument and the model rewrites only that, around the other instruments and the music before and after it.
 - **Lock and extend.** Lock a track and the next take is written around it. Extend continues the song from where it ends, up to 3:00.
@@ -69,14 +71,22 @@ No server, no account, no internet.
 
 ## Run it
 
-Requirements: Xcode 27 with the macOS 27 / iOS 27 SDK (Core AI).
+**Open `app/LofiBossa.xcodeproj`, choose the `LofiBossa` scheme with My Mac, and press Run.** It needs macOS 27 and Xcode 27 (Core AI). Apple Intelligence makes Talk and Start from a picture or words smarter, but everything works without it. No network is used.
 
-1. Open `app/LofiBossa.xcodeproj`.
-2. Pick the `LofiBossa` scheme (Mac) or `LofiBossaiOS` (iPhone, iPad, Duo) and press Run.
+For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run the music model, so it plays and edits songs but can't write new ones; use a real device or the Mac for that.
+
+### A three-minute tour
+
+1. **The tutorial (about 2 minutes).** It starts on first launch: press **+**, pick **Rainy study**, press **Generate**. A finished song opens and plays. Drag the highlighted note up or down in the piano roll, then tap **Softer drums** in Talk and hear the change.
+2. **Generate New Take** (`⌘↩`). The model writes a fresh take on the Mac in about twenty seconds. Lock a track first and the new take is written around it.
+3. **Talk to your song** (`⌘T`). Type something like "rain instead" or "rewrite the bass". Each change can be undone from its card.
+4. **Radio** in the sidebar: endless lo-fi or bossa written live, one song ahead.
+
+Replay the tutorial any time from **Credits & Settings** at the bottom of the sidebar.
 
 **The models.** The apps bundle `bossa.aimodel` and `lofi.aimodel` (int8, about 125 MB each) from `app/Models/`. They are git-ignored, so on a fresh checkout put the CC BY fine-tuned checkpoints in `checkpoints/ccby/bossa` and `checkpoints/ccby/lofi` and run `training/export_app_models.sh`. Without them the app still builds and says the model isn't in this build; on the Mac it falls back to the Python server below.
 
-Keys: `⌘↩` generates, `Space` plays and pauses, `⌘Z` / `⇧⌘Z` step through versions, `⌘E` exports, and double-clicking a track opens its piano roll. Help ▸ Keyboard Shortcuts (`⌘/`) lists them all.
+Keys: `⌘↩` generates, `⌘T` talks to the song, `Space` plays and pauses, `⌘Z` / `⇧⌘Z` step through versions, `⌘E` exports, and double-clicking a track opens its piano roll. Help ▸ Keyboard Shortcuts (`⌘/`) lists them all.
 
 The project picks up every file under `app/Sources/LofiBossa/` by itself, so new Swift files need no project changes. `app/Package.swift` builds the same sources with `swift run` (Mac only, without the asset catalog).
 
@@ -235,8 +245,8 @@ ignores it and only the Xcode build picks it up).
 
 ## Keyboard shortcuts
 
-Help ▸ Keyboard Shortcuts (⌘/) lists them all. The menus carry them: Edit (⌘Z / ⇧⌘Z step through
-versions and name what they undo), Song, Transport (⌘[ ⌘] nudge the playhead), Track (⌘1–⌘7 pick a
+Help ▸ Keyboard Shortcuts (⌘/) lists them all, and so does Credits & Settings. The menus carry them: Edit (⌘Z / ⇧⌘Z step through
+versions and name what they undo), Song (⌘↩ new take, ⌘T talk), Transport (⌘[ ⌘] nudge the playhead), Track (⌘1–⌘7 pick a
 track; ⌥⌘M mute, ⌥⌘S solo, ⌥⌘P piano roll, ⌘R rewrite), View (⌥⌘I inspector). Section and
 piano-roll keys work when those have focus.
 
@@ -253,7 +263,7 @@ xcodebuild test -project app/LofiBossa.xcodeproj -scheme LofiBossa -destination 
 The unit tests take about a minute (run them one at a time: the audio-export tests compete for
 the audio engine in parallel). The Python tests cover the reference clean-up and training helpers.
 
-- **Unit tests** (`app/LofiBossaTests`, about 260): the Swift engine checked against fixtures
+- **Unit tests** (`app/LofiBossaTests`, about 370): the Swift engine checked against fixtures
   from the Python reference, clean-up, the tutorial, note editing, project coding, the audio
   engine, and the view model (generate, versions, undo, listening to a past version, section edits and
   rewrites, piano-roll sessions) against `FakeGeneratorClient` and a temporary project folder.
@@ -275,6 +285,8 @@ the audio engine in parallel). The Python tests cover the reference clean-up and
 
 Music model: Anticipatory Music Transformer by John Thickstun, David Hall, Chris Donahue and Percy Liang (Stanford CRFM), Apache 2.0. Fine-tuned on the Lakh MIDI Dataset by Colin Raffel (CC BY 4.0), the Groove MIDI Dataset by Google Magenta (CC BY 4.0) and GuitarSet (CC BY 4.0).
 
-The iOS app bundles the GeneralUser GS v2.0.3 SoundFont by S. Christian Collins ([license](app/SoundBank/LICENSE-GeneralUser-GS.txt)). The display face is Fraunces (SIL OFL). The clay characters were made for this project.
+The iOS app bundles the GeneralUser GS v2.0.3 SoundFont by S. Christian Collins ([license](app/SoundBank/LICENSE-GeneralUser-GS.txt)). The display face is Fraunces (SIL OFL). The background sounds (rain, ocean, forest, vinyl and the rest) are synthesized in code.
+
+**AI use.** The code was written with Claude Opus 5.5 (Anthropic) and reviewed by me. The clay characters and covers were made with Nano Banana (Google Gemini) from prompts written for this project. In the app, Talk to your song and Start from a picture or words use Apple Intelligence on the device, and the music is written by the fine-tuned model above, on the device.
 
 This repository has no license file yet.

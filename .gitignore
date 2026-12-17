@@ -24,3 +24,16 @@ app/**/.build/
 
 # on-device models bundled by the Xcode build (app/tools/bundle_models.sh); too big for git
 app/Models/*.aimodel
+
+# Planning and prompting material, kept locally only: image-generation prompts, the design
+# handoff briefs, the Design canvas sources and working check screenshots, redesign briefs.
+# The repository keeps documentation about the project (design system, tokens, icon, screenshots).
+docs/design/ASSET_PROMPTS*.md
+docs/design/saudade/assets/Handoff/ASSET_PROMPTS.md
+docs/design/HANDOFF*.md
+docs/design/artboards/
+docs/design/starter/
+docs/design/*-check/
+docs/design/fx/
+docs/design/preview-ios.png
+/redesign-brief/

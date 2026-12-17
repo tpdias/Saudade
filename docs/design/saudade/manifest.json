@@ -4,7 +4,6 @@
   "namespace": "Saudade",
   "files": [
     "assets/AppIcon/README.md",
-    "assets/Handoff/ASSET_PROMPTS.md",
     "assets/Handoff/README.md",
     "assets/Handoff/saudade-tokens.json",
     "assets/Icons/README.md",
