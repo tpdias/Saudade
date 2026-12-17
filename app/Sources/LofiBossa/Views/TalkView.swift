@@ -56,6 +56,15 @@ struct TalkView: View {
                     .saudadeFont(.body)
                     .focused($fieldFocused)
                     .onSubmit { send(draft) }
+                    #if os(macOS)
+                    // A field with room for more lines takes Return as a new line: Return sends,
+                    // Shift-Return (or Option-Return) starts a new line.
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
+                        send(draft)
+                        return .handled
+                    }
+                    #endif
                     .submitLabel(.send)
                     .accessibilityLabel("Ask for a change")
                     .accessibilityIdentifier("talk-field")
@@ -71,7 +80,7 @@ struct TalkView: View {
             }
             .padding(.leading, SaudadeSpace.s12)
             .padding(SaudadeSpace.s4)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .talkGlass(in: .capsule, interactive: true)
             Text("Read on this device. Never uploaded.")
                 .saudadeFont(.caption).foregroundStyle(.ink2)
                 .padding(.leading, SaudadeSpace.s12)
@@ -187,7 +196,7 @@ private struct TalkTurnView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if hasCard {
-            TalkChangeCard(model: model, turn: turn)
+            TalkChangeCard(model: model, turn: turn, isNewest: isLast)
         }
         if hasCard, turn.outcome.heardInNextTake, !turn.isUndone {
             Text("Heard in the next take.").saudadeFont(.caption).foregroundStyle(.ink2)
@@ -216,6 +225,9 @@ private struct TalkTurnView: View {
 private struct TalkChangeCard: View {
     @Bindable var model: ProjectViewModel
     let turn: SongChat.Turn
+    /// The newest card's Undo is a button; older ones are a quieter text button, so they don't
+    /// read as disabled copies of it.
+    let isNewest: Bool
     @Environment(\.saudadeStyle) private var style
 
     private var chat: SongChat { model.chat }
@@ -243,7 +255,7 @@ private struct TalkChangeCard: View {
             if !made.isEmpty { footer }
         }
         .padding(.horizontal, SaudadeSpace.s12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .talkGlass(in: .rect(cornerRadius: 18))
         .opacity(turn.isUndone ? 0.55 : 1)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilitySummary)
@@ -255,14 +267,26 @@ private struct TalkChangeCard: View {
                 .saudadeFont(.caption).foregroundStyle(.ink2)
             Spacer()
             if turn.canUndo {
-                Button("Undo") { chat.undo(turn.id) }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
+                undoButton
                     .accessibilityLabel(L("Undo these changes"))
                     .accessibilityIdentifier("talk-undo")
             }
         }
         .padding(.vertical, SaudadeSpace.s8)
+    }
+
+    @ViewBuilder private var undoButton: some View {
+        if isNewest {
+            Button("Undo") { chat.undo(turn.id) }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+        } else {
+            Button("Undo") { chat.undo(turn.id) }
+                .buttonStyle(.borderless)
+                .saudadeFont(.label)
+                .foregroundStyle(style.accent)
+                .help("Takes back these changes, and every change asked for after them")
+        }
     }
 
     private var accessibilitySummary: String {
@@ -363,5 +387,30 @@ private struct TalkChangeRow: View {
         case .rename: "pencil"
         case .undo: "arrow.uturn.backward"
         }
+    }
+}
+
+// MARK: - Glass, or solid with Reduce Transparency
+
+private struct TalkGlass<S: Shape>: ViewModifier {
+    let shape: S
+    let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content
+                .background(Color.surface, in: shape)
+                .overlay(shape.stroke(Color.controlStroke, lineWidth: 1))
+        } else {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        }
+    }
+}
+
+private extension View {
+    /// Talk's glass (the input bar, the change cards): a solid surface with Reduce Transparency.
+    func talkGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        modifier(TalkGlass(shape: shape, interactive: interactive))
     }
 }

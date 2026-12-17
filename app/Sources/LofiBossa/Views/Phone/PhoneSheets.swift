@@ -243,11 +243,8 @@ struct PhoneVersionsSheet: View {
             VStack(spacing: 0) {
                 PhoneStatusLine(model: model, onDetails: {})
                 if versions.isEmpty {
-                    ContentUnavailableView {
-                        Text("No versions yet").saudadeFont(.displayM)
-                    } description: {
-                        Text("Generate a take to start the history.")
-                    }
+                    EmptyStateView(title: "No versions yet", message: "Generate a take to start the history.")
+                        .padding(.top, SaudadeSpace.s28)
                     Spacer()
                 } else {
                     List {
