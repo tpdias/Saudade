@@ -27,6 +27,8 @@ struct TalkView: View {
                         ForEach(chat.turns) { turn in
                             TalkTurnView(model: model, turn: turn, isLast: turn.id == chat.turns.last?.id, send: send)
                                 .id(turn.id)
+                                // The tutorial's confetti comes from the newest change.
+                                .modifier(TalkTutorialAnchor(isNewest: turn.id == chat.turns.last?.id))
                         }
                     }
                     .padding(SaudadeSpace.s16)
@@ -393,5 +395,14 @@ private struct TalkChangeRow: View {
         case .rename: "pencil"
         case .undo: "arrow.uturn.backward"
         }
+    }
+}
+
+/// Marks the newest turn as the tutorial's Talk target, once the empty state (the target until
+/// then) has gone.
+private struct TalkTutorialAnchor: ViewModifier {
+    let isNewest: Bool
+    func body(content: Content) -> some View {
+        if isNewest { content.onboardingTarget(.talk) } else { content }
     }
 }

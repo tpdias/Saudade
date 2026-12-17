@@ -1,0 +1,172 @@
+import SwiftUI
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// A short "well done" after a tutorial step the user *did* (not one they only pressed Next on):
+/// confetti from the thing they changed, a soft chime in the song's key and tempo, a success
+/// haptic, and a spoken line for VoiceOver. With Reduce Motion the confetti is a gentle glow.
+struct Celebration: Identifiable, Equatable {
+    enum Kind: Equatable {
+        /// The note in the piano roll was moved.
+        case note
+        /// The first Talk change was heard.
+        case talk
+    }
+
+    let id = UUID()
+    let kind: Kind
+
+    /// Where the burst comes from: the thing the user changed.
+    var origin: OnboardingTarget {
+        switch kind {
+        case .note: .note
+        case .talk: .talk
+        }
+    }
+
+    /// What VoiceOver says.
+    var spoken: String {
+        switch kind {
+        case .note: L("Nice! You changed a note.")
+        case .talk: L("Nice! Your song changed.")
+        }
+    }
+
+    /// How long the confetti (or the glow) lasts.
+    static let duration: Double = 1.4
+}
+
+// MARK: - The chime
+
+enum CelebrationChime {
+    /// The notes of the chime: the song's home chord broken upwards (root, third, fifth, octave)
+    /// around C5, so it sits above the band and never clashes with the key.
+    static func pitches(key: String?) -> [Int] {
+        let (root, minor) = parse(key)
+        let base = 72 + root - (root > 5 ? 12 : 0)   // the root nearest C5
+        let third = minor ? 3 : 4
+        return [base, base + third, base + 7, base + 12]
+    }
+
+    /// The gap between the chime's notes: a 32nd note at the song's tempo, kept between 70 and
+    /// 120 ms so it sounds like a sparkle and not a melody.
+    static func gap(bpm: Double?) -> Double {
+        guard let bpm, bpm > 0 else { return 0.09 }
+        return min(max(60 / bpm / 8, 0.07), 0.12)
+    }
+
+    /// "A minor" → (9, true), "F# major" → (6, false). Unknown → C major.
+    static func parse(_ key: String?) -> (root: Int, minor: Bool) {
+        guard let key, let first = key.first else { return (0, false) }
+        let names: [Character: Int] = ["C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11]
+        guard var root = names[Character(first.uppercased())] else { return (0, false) }
+        let rest = key.dropFirst()
+        if rest.hasPrefix("#") || rest.hasPrefix("♯") { root += 1 }
+        if rest.hasPrefix("b") || rest.hasPrefix("♭") { root -= 1 }
+        return ((root + 12) % 12, key.lowercased().contains("minor") || key.hasSuffix("m"))
+    }
+
+    /// Plays the chime softly on the song's piano, through the song's own audio engine (so it
+    /// follows the song's volume and output, under the music).
+    @MainActor static func play(on song: ProjectViewModel) {
+        let notes = pitches(key: song.displayedKey)
+        let step = gap(bpm: song.project.currentSnapshot?.beatGrid?.bpm)
+        for (i, pitch) in notes.enumerated() {
+            let last = i == notes.count - 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + step * Double(i)) {
+                song.previewNote(pitch: pitch, velocity: last ? 64 : 52, track: .piano)
+            }
+        }
+    }
+}
+
+// MARK: - Haptics
+
+@MainActor enum CelebrationHaptic {
+    static func play() {
+        #if os(iOS)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        #else
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        #endif
+    }
+}
+
+// MARK: - Confetti
+
+/// A brief burst of confetti in the style's colours from `origin`, falling under gravity and
+/// fading out within `Celebration.duration`. Drawn with `Canvas`, no hit testing. With Reduce
+/// Motion: a soft glow around the origin instead.
+struct ConfettiBurst: View {
+    let origin: CGPoint
+    let colors: [Color]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date()
+    @State private var pieces: [Piece] = []
+    @State private var glow = false
+
+    struct Piece {
+        var angle: Double, speed: Double, spin: Double, size: CGSize, color: Int, delay: Double
+    }
+
+    var body: some View {
+        Group {
+            if reduceMotion {
+                Circle()
+                    .fill(RadialGradient(colors: [colors.first?.opacity(0.55) ?? .clear, .clear],
+                                         center: .center, startRadius: 0, endRadius: 70))
+                    .frame(width: 140, height: 140)
+                    .overlay {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 30, weight: .semibold))
+                            .foregroundStyle(.white, colors.first ?? .accentColor)
+                    }
+                    .position(origin)
+                    .opacity(glow ? 0 : 1)
+                    .onAppear {
+                        withAnimation(.easeOut(duration: Celebration.duration).delay(0.3)) { glow = true }
+                    }
+            } else {
+                TimelineView(.animation) { timeline in
+                    Canvas { context, _ in
+                        let t = timeline.date.timeIntervalSince(start)
+                        for piece in pieces {
+                            let age = t - piece.delay
+                            guard age > 0 else { continue }
+                            let fade = max(0, 1 - age / (Celebration.duration - piece.delay))
+                            guard fade > 0 else { continue }
+                            // Thrown outwards, slowed by air, pulled down by gravity.
+                            let travel = piece.speed * (1 - exp(-age * 3)) / 3
+                            let x = origin.x + cos(piece.angle) * travel
+                            let y = origin.y + sin(piece.angle) * travel + 260 * age * age
+                            var c = context
+                            c.opacity = fade
+                            c.translateBy(x: x, y: y)
+                            c.rotate(by: .radians(piece.spin * age))
+                            // A flat paper strip turning over: its width swings with the spin.
+                            let w = piece.size.width * abs(cos(piece.spin * age * 0.7))
+                            let rect = CGRect(x: -w / 2, y: -piece.size.height / 2, width: max(w, 1), height: piece.size.height)
+                            c.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(colors[piece.color % colors.count]))
+                        }
+                    }
+                }
+                .onAppear {
+                    start = .now
+                    pieces = (0..<70).map { _ in
+                        Piece(angle: .random(in: -.pi * 0.95 ... -.pi * 0.05),   // upwards, in a fan
+                              speed: .random(in: 380...900),
+                              spin: .random(in: -9...9),
+                              size: CGSize(width: .random(in: 6...10), height: .random(in: 9...15)),
+                              color: .random(in: 0..<max(colors.count, 1)),
+                              delay: .random(in: 0...0.12))
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
