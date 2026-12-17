@@ -52,20 +52,23 @@ struct SidebarView: View {
                 SidebarBrand()
                     .listRowSeparator(.hidden)
                     .selectionDisabled()
+                    #if os(macOS)
+                    .background(SidebarSystemHighlightOff())
+                    #endif
             }
             // The icons are the brand purple, not the Mac's own accent colour (System Settings),
             // which may be any colour. Set per section: a tint on the List itself is ignored.
             Section {
                 Label("All Projects", systemImage: "square.grid.2x2")
                     .badge(store.active.count)
-                    .tag(SidebarSelection.allProjects)
+                    .sidebarRow(SidebarSelection.allProjects, selection: selection)
                     .accessibilityIdentifier("sidebar-library")
                     .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: nil, in: store) }
                 RadioSidebarLabel()
-                    .tag(SidebarSelection.radio)
+                    .sidebarRow(SidebarSelection.radio, selection: selection)
                 Label("Recently Deleted", systemImage: "trash")
                     .badge(store.trashed.count)
-                    .tag(SidebarSelection.recentlyDeleted)
+                    .sidebarRow(SidebarSelection.recentlyDeleted, selection: selection)
                     .accessibilityIdentifier("sidebar-trash")
             }
             .listItemTint(.fixed(Color.lofiAccent))
@@ -151,7 +154,7 @@ struct SidebarView: View {
             Spacer(minLength: 0)
         }
         .padding(.leading, CGFloat(depth) * 14)
-        .tag(SidebarSelection.folder(folder.id))
+        .sidebarRow(SidebarSelection.folder(folder.id), selection: selection)
         .draggable(SidebarDrag.folder(folder.id))
         .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: folder.id, in: store) }
         .contextMenu {
@@ -167,7 +170,7 @@ struct SidebarView: View {
     private func songRow(_ project: Project, depth: Int) -> some View {
         SidebarSongRow(project: project)
             .padding(.leading, depth == 0 ? 0 : CGFloat(depth) * 14 + 16)
-            .tag(SidebarSelection.project(project.id))
+            .sidebarRow(SidebarSelection.project(project.id), selection: selection)
             .help(ProjectCard.meta(for: project))
             .draggable(SidebarDrag.song(project.id))
             .contextMenu {
@@ -692,3 +695,62 @@ private struct SidebarWriteBadge: View {
         }
     }
 }
+
+// MARK: - The selected row
+
+extension View {
+    /// A sidebar row: its tag, and on the Mac the brand's selected look. The Mac draws a List's
+    /// selection in the system accent colour (System Settings), whatever the app sets, so the
+    /// sidebar turns that off (`SidebarSystemHighlightOff`) and draws its own.
+    func sidebarRow(_ tag: SidebarSelection, selection: SidebarSelection) -> some View {
+        modifier(SidebarRowLook(tag: tag, isSelected: tag == selection))
+    }
+}
+
+private struct SidebarRowLook: ViewModifier {
+    let tag: SidebarSelection
+    let isSelected: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .tag(tag)
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.lofiAccent.opacity(isSelected ? (contrast == .increased ? 0.4 : 0.24) : 0))
+                    .padding(.horizontal, 10)
+            )
+        #else
+        content.tag(tag)
+        #endif
+    }
+}
+
+#if os(macOS)
+/// Finds the sidebar's table and stops it drawing its selection (in the system accent colour);
+/// `SidebarRowLook` draws the selected row instead. Selection, the keyboard and VoiceOver are
+/// unchanged.
+private struct SidebarSystemHighlightOff: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { Self.apply(from: view) }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { Self.apply(from: view) }
+    }
+
+    private static func apply(from view: NSView) {
+        var next = view.superview
+        while let current = next {
+            if let table = current as? NSTableView {
+                if table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
+                return
+            }
+            next = current.superview
+        }
+    }
+}
+#endif

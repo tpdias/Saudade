@@ -9,6 +9,7 @@ struct AddTracksPicker: View {
     var showsTitle = true
     var onDone: () -> Void = {}
     @State private var chosen: Set<TrackID> = []
+    @Environment(\.saudadeStyle) private var style
 
     private var addable: [TrackID] { model.addableTracks }
     private var ordered: [TrackID] { addable.filter(chosen.contains) }
@@ -63,7 +64,7 @@ struct AddTracksPicker: View {
             HStack(spacing: SaudadeSpace.s12) {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18))
-                    .foregroundStyle(isOn ? Color.accentColor : Color.ink3)
+                    .foregroundStyle(isOn ? style.accent : Color.ink3)
                 TrackGlyph(id: id, size: 22)
                 Text(id.title).saudadeFont(.body).foregroundStyle(Color.ink)
                 Spacer(minLength: 0)
