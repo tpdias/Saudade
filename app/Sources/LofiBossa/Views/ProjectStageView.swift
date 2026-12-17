@@ -245,7 +245,9 @@ private struct EmptyStage: View {
                         if model.isGenerating {
                             WritingWave(color: id.sgNoteColor, startedAt: model.writeStartedAt)
                         }
-                        if model.isGenerating || model.status == .starting {
+                        // Waiting for the model on an empty song; a song already there (the
+                        // tutorial's) isn't drawn as being written.
+                        if model.isGenerating || (model.status == .starting && model.project.currentSnapshot == nil) {
                             WriteHead(startedAt: model.writeStartedAt)
                         }
                     }

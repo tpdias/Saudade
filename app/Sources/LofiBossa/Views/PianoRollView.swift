@@ -402,6 +402,7 @@ struct PianoRollView: View {
                     .allowsHitTesting(false)
             }
             scrollIndicators.allowsHitTesting(false)
+            tutorialTarget
             // Wheel / trackpad scrolling and pinch: SwiftUI (macOS 14) has no hook for them, so a
             // small AppKit view answers only those events and lets everything else through.
             // Touch, Pencil and pinch on iOS: `touchSurface` (PianoRollView+Touch below).
@@ -764,9 +765,31 @@ struct PianoRollView: View {
     private func placeViewOnNotesOnce() {
         guard !didPlaceView, viewport.height > 100 else { return }
         didPlaceView = true
+        // The tutorial's note: about 16 s in view, the note a third of the way in.
+        if let id = model.tutorialNoteID, let n = notes.first(where: { $0.id == id }) {
+            zoom = min(max(CGFloat(duration / 16), 1), maxZoom)
+            let width = CGFloat(duration) * fitPPS * zoom
+            scrollTo(x: timeToX(n.start) - viewW / 3, y: max(pitchToY(n.pitch) - viewH / 2, 0), contentWidth: width)
+            return
+        }
         let pitches = notes.map(\.pitch).sorted()
         let middle = pitches.isEmpty ? (track == .bass ? 40 : track == .drums ? 45 : 64) : pitches[pitches.count / 2]
         scrollTo(y: max(pitchToY(middle) - viewH / 2, 0))
+    }
+
+    /// What the tutorial's note step points at: the note's place on screen, a little larger.
+    @ViewBuilder private var tutorialTarget: some View {
+        if let id = model.tutorialNoteID, let n = notes.first(where: { $0.id == id }) {
+            let r = noteRect(n).offsetBy(dx: -scroll.x, dy: -scroll.y).insetBy(dx: -4, dy: -3)
+            if r.maxX > 0, r.maxY > 0 {
+                Color.clear
+                    .frame(width: r.width, height: r.height)
+                    .onboardingTarget(.note)   // before the padding that places it
+                    .padding(.leading, max(r.minX, 0))
+                    .padding(.top, max(r.minY, 0))
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     // MARK: Loudness lane

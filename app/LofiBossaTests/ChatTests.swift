@@ -375,4 +375,12 @@ final class ChatTests: XCTestCase {
         XCTAssertLessThan(track(.drums)!.volume, drums, summary)
         XCTAssertEqual(model.currentEffects.background.ambience, .rain, summary)
     }
+
+    func testTheStarterChipsForAChangeHeardAtOnceAreUnderstood() {
+        for chip in ["Softer drums", "Add rain", "Ocean waves instead", "Rain instead", "More wobble"] {
+            let changes = OfflineChat.changes(from: chip)
+            XCTAssertNotNil(changes, chip)
+            XCTAssertFalse(changes?.contains { $0.action == .tempo } ?? true, chip)
+        }
+    }
 }

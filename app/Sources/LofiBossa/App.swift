@@ -58,7 +58,9 @@ enum Main {
             let style = MusicStyle(rawValue: args[flag + 1]) ?? .lofi
             let seconds = args.count > flag + 3 ? Double(args[flag + 3]) ?? 90 : 90
             let seed = args.count > flag + 4 ? UInt64(args[flag + 4]) ?? 1 : 1
-            Task { exit(await DevTools.writeDemo(style: style, seconds: seconds, seed: seed,
+            // `--extra keys|lead|vibes` adds one track to the core four (the tutorial's song).
+            let extra = args.firstIndex(of: "--extra").flatMap { args.count > $0 + 1 ? TrackID(rawValue: args[$0 + 1]) : nil }
+            Task { exit(await DevTools.writeDemo(style: style, seconds: seconds, seed: seed, extra: extra,
                                                  output: URL(fileURLWithPath: args[flag + 2]))) }
             dispatchMain()
         }
@@ -548,12 +550,12 @@ enum DevTools {
     #if canImport(CoreAI)
     /// Writes a style's Radio demo (see `DemoSongs`) with the real model, in the style's demo
     /// mood and with the station's settings for it, as `SongSnapshot` JSON.
-    static func writeDemo(style: MusicStyle, seconds: Double, seed: UInt64, output: URL) async -> Int32 {
+    static func writeDemo(style: MusicStyle, seconds: Double, seed: UInt64, extra: TrackID? = nil, output: URL) async -> Int32 {
         guard let url = ModelFiles.url(for: style) else { print("no model for \(style.rawValue)"); return 1 }
         do {
             let mood = DemoSongs.mood(for: style)
             let model = try await MusicModel(contentsOf: url)
-            let tracks = TrackID.core
+            let tracks = TrackID.core + (extra.map { [$0] } ?? [])
             let result = try await MusicEngine.generate(
                 model: model, seconds: seconds, seed: seed, tracks: tracks,
                 busyness: Dictionary(uniqueKeysWithValues: tracks.map { ($0, mood.busyness) }),
@@ -630,7 +632,8 @@ enum DevTools {
             let audio = AudioEngine()
             for id in TrackID.allCases {
                 audio.setInstrument(id.program(for: snapshot.track(id).instrument), for: id)
-                audio.setVolume(0.8, for: id)
+                // A saved song plays at its own track volumes (the tutorial song's mix).
+                audio.setVolume(saved == nil ? 0.8 : snapshot.track(id).volume, for: id)
                 audio.apply(snapshot.track(id).effects, for: id)
             }
             audio.apply(snapshot.effects)

@@ -77,6 +77,11 @@ final class ProjectViewModel {
     /// Called just before the song starts playing, so the Radio can step aside (one audio owner
     /// at a time; set by `AppSession`).
     @ObservationIgnored var onWillPlay: (() -> Void)?
+    /// Called when a change to a track's notes in the piano roll is finished (a click, or the
+    /// end of a drag): the tutorial's note step moves on.
+    @ObservationIgnored var onNoteEdit: (() -> Void)?
+    /// The note the tutorial points at in the piano roll (the roll zooms to it).
+    var tutorialNoteID: Note.ID?
 
     init(project: Project, store: ProjectStore, generator: any GeneratorClient) {
         self.project = project
@@ -835,6 +840,7 @@ final class ProjectViewModel {
         }
         setEditingNotes(notes, vi: vi, ti: ti)
         if isPianoRollOpen, track == editingTrack { nameUndoAction() }
+        if !isInNoteGesture { onNoteEdit?() }
     }
 
     private func setEditingNotes(_ notes: [Note], vi: Int, ti: Int) {
@@ -886,7 +892,11 @@ final class ProjectViewModel {
         guard !isInNoteGesture else { return }
         isInNoteGesture = true; gestureRecorded = false
     }
-    func endNoteGesture() { isInNoteGesture = false; gestureRecorded = false }
+    func endNoteGesture() {
+        let changed = isInNoteGesture && gestureRecorded
+        isInNoteGesture = false; gestureRecorded = false
+        if changed { onNoteEdit?() }
+    }
 
     /// Hands the window's undo manager to the open roll's undo stack (the roll views call this
     /// when they appear). Steps already made are registered with it, so the menu can undo them.

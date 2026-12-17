@@ -119,6 +119,7 @@ private struct TalkEmptyState: View {
                 .fixedSize(horizontal: false, vertical: true)
             TalkChips(items: suggestions, send: send)
         }
+        .onboardingTarget(.talk)   // the tutorial's Talk step
         .padding(.top, SaudadeSpace.s20)
     }
 }

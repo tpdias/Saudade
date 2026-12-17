@@ -41,4 +41,22 @@ enum DemoSongs {
         lock.withLock { cache[style] = song }
         return song
     }
+
+    /// The first-launch tutorial's song, "Rainy Study": 90 s of Lo-Fi in A minor, written by the
+    /// app's own model (seed 17, with a keys track), then shaped, polished and mixed by hand
+    /// (a sparse intro, the piano on top, soft rain, an ending on the home chord). Unlike the
+    /// Radio's demos it keeps its own mix and rain. In `Demo/tutorial.json`.
+    static var tutorialSong: SongSnapshot? { tutorialSong(in: directory) }
+
+    static func tutorialSong(in directory: URL?) -> SongSnapshot? {
+        if let cached = lock.withLock({ tutorialCache }) { return cached }
+        guard let directory,
+              let data = try? Data(contentsOf: directory.appendingPathComponent("tutorial.json")),
+              let song = try? JSONDecoder().decode(SongSnapshot.self, from: data),
+              song.lengthSeconds > 0 else { return nil }
+        lock.withLock { tutorialCache = song }
+        return song
+    }
+
+    private static var tutorialCache: SongSnapshot?
 }
