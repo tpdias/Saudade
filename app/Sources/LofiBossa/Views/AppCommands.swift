@@ -41,6 +41,13 @@ struct AppCommands: Commands {
                 .disabled(!(model?.canExtend ?? false))
             Button("Copy Seed") { post(.lfbCopySeed) }.keyboardShortcut("c", modifiers: [.command, .shift])
             Divider()
+            Button("Talk to Your Song") {
+                post(.lfbShowInspector)
+                model?.startTalking()
+            }
+            .keyboardShortcut("t", modifiers: .command)
+            .disabled(model == nil)
+            Divider()
             Button("Export…") { post(.lfbExport) }.keyboardShortcut("e", modifiers: .command)
         }
 
@@ -161,6 +168,7 @@ enum KeyboardShortcuts {
             Item(keys: "⌘↩", what: "Generate a new take (locked tracks stay)"),
             Item(keys: "⇧⌘↩", what: "Extend the song by 30 seconds"),
             Item(keys: "⇧⌘C", what: "Copy the seed"),
+            Item(keys: "⌘T", what: "Talk to your song: ask for a change in words"),
             Item(keys: "⌘E", what: "Export"),
             Item(keys: "⌘Z / ⇧⌘Z", what: "Undo / redo (note edits in the piano roll, else versions)"),
         ]),

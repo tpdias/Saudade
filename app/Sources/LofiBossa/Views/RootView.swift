@@ -24,6 +24,7 @@ struct RootView: View {
                 .animation(.easeInOut(duration: 0.2), value: session.backgroundModel != nil)
         }
         .onReceive(NotificationCenter.default.publisher(for: .lfbToggleInspector)) { _ in showInspector.toggle() }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbShowInspector)) { _ in showInspector = true }
         .onReceive(NotificationCenter.default.publisher(for: .lfbShowShortcuts)) { _ in showShortcuts = true }
         .sheet(isPresented: $showShortcuts) { ShortcutsSheet() }
     }

@@ -38,10 +38,14 @@ struct PhoneProjectView: View {
     @State private var renaming = false
     @State private var draftName = ""
     @State private var height: CGFloat = LFBDevice.iphone.height
+    @State private var width: CGFloat = LFBDevice.iphone.width
     @State private var bandCollapsed = false
 
     /// Below 760 pt (the Duo's outer display) the lanes get shorter.
     private var isShort: Bool { height < 760 }
+    /// Under 400 pt wide (iPhone 17e and smaller) the toolbar is tight: the character gives up
+    /// its leading inset and Undo moves into More, so New Take still fits.
+    private var isNarrow: Bool { width < 400 }
     private var snapshot: SongSnapshot? { model.displayedSnapshot }
     private var trackIDs: [TrackID] { snapshot?.trackIDs ?? TrackID.core }
     private var style: SaudadeStyle { SaudadeStyle(model.project.style) }
@@ -96,6 +100,7 @@ struct PhoneProjectView: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom }) {
             height = $0
         }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .navigationTitle(model.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -172,7 +177,7 @@ struct PhoneProjectView: View {
         ToolbarItem(placement: .topBarLeading) {
             SongCharacter(model: model)
                 .frame(width: 54, height: 44)
-                .padding(.leading, SaudadeSpace.s20)
+                .padding(.leading, isNarrow ? 0 : SaudadeSpace.s20)
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) {
@@ -182,11 +187,13 @@ struct PhoneProjectView: View {
                 .accessibilityHint("Change the song by asking in your own words")
                 .accessibilityIdentifier("talk-open")
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(action: model.undo) { Image(systemName: "arrow.uturn.backward") }
-                .disabled(!model.canUndo || model.isGenerating)
-                .accessibilityLabel(model.undoTitle.map { L("Undo \($0)") } ?? L("Undo"))
-                .accessibilityIdentifier("undo")
+        if !isNarrow {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: model.undo) { Image(systemName: "arrow.uturn.backward") }
+                    .disabled(!model.canUndo || model.isGenerating)
+                    .accessibilityLabel(model.undoTitle.map { L("Undo \($0)") } ?? L("Undo"))
+                    .accessibilityIdentifier("undo")
+            }
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
@@ -217,6 +224,12 @@ struct PhoneProjectView: View {
             Button("Export…", systemImage: "square.and.arrow.up") { sheet = .export }
                 .disabled(!model.project.hasGenerated || model.isGenerating)
             Divider()
+            if isNarrow {
+                Button(model.undoTitle.map { L("Undo \($0)") } ?? L("Undo"), systemImage: "arrow.uturn.backward",
+                       action: model.undo)
+                    .disabled(!model.canUndo || model.isGenerating)
+                    .accessibilityIdentifier("undo")
+            }
             Button("Redo", systemImage: "arrow.uturn.forward", action: model.redo)
                 .disabled(!model.canRedo || model.isGenerating)
             Button("Rename", systemImage: "pencil", action: startRename)

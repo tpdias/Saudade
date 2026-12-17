@@ -44,6 +44,13 @@ struct TalkView: View {
             inputBar
         }
         .onAppear { chat.prewarm() }
+        // ⌘T: focus the field, once the tab (and the inspector) has had a moment to show.
+        .task(id: model.focusesTalkField) {
+            guard model.focusesTalkField else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            fieldFocused = true
+            model.focusesTalkField = false
+        }
         .accessibilityIdentifier("talk")
     }
 
@@ -56,15 +63,14 @@ struct TalkView: View {
                     .saudadeFont(.body)
                     .focused($fieldFocused)
                     .onSubmit { send(draft) }
-                    #if os(macOS)
                     // A field with room for more lines takes Return as a new line: Return sends,
-                    // Shift-Return (or Option-Return) starts a new line.
+                    // Shift-Return (or Option-Return) starts a new line. On the Mac and on iPad
+                    // with a hardware keyboard.
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
                         send(draft)
                         return .handled
                     }
-                    #endif
                     .submitLabel(.send)
                     .accessibilityLabel("Ask for a change")
                     .accessibilityIdentifier("talk-field")

@@ -5,6 +5,16 @@ import SwiftUI
 struct AboutSheet: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @State private var showingShortcuts = false
+
+    /// The Mac, and iPad (often used with a keyboard); not iPhone.
+    private static var listsShortcuts: Bool {
+        #if os(macOS)
+        true
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad
+        #endif
+    }
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -32,6 +42,11 @@ struct AboutSheet: View {
                         }
                         .buttonStyle(.saudadePlain)
                         .accessibilityIdentifier("replay-tutorial")
+                        if Self.listsShortcuts {
+                            Button("Keyboard Shortcuts") { showingShortcuts = true }
+                                .buttonStyle(.saudadePlain)
+                                .accessibilityIdentifier("show-shortcuts")
+                        }
                     }
 
                     #if DEBUG
@@ -74,6 +89,7 @@ struct AboutSheet: View {
         #if os(macOS)
         .frame(width: 480, height: 600)
         #endif
+        .sheet(isPresented: $showingShortcuts) { ShortcutsSheet() }
         .accessibilityIdentifier("about-sheet")
     }
 
