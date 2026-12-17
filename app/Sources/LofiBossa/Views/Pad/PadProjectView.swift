@@ -60,6 +60,9 @@ struct PadProjectView: View {
             if snapshot != nil { showExport = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: .lfbToggleInspector)) { _ in toggleInspector() }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbShowInspector)) { _ in
+            if !inspectorShown { toggleInspector() }
+        }
         .sheet(isPresented: $showExport) { PadExportSheet(model: model) }
         .sheet(isPresented: $showLog) { PadLogSheet(log: model.generator.fullLog) }
         .alert("Rename Project", isPresented: $renaming) {

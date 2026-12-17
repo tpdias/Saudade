@@ -143,6 +143,7 @@ extension Notification.Name {
     static let lfbToggleLoop = Notification.Name("lfbToggleLoop")
     static let lfbExport = Notification.Name("lfbExport")
     static let lfbToggleInspector = Notification.Name("lfbToggleInspector")
+    static let lfbShowInspector = Notification.Name("lfbShowInspector")
     static let lfbShowShortcuts = Notification.Name("lfbShowShortcuts")
 }
 

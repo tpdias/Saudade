@@ -71,6 +71,14 @@ final class ProjectViewModel {
 
     // Inspector
     var inspectorTab: InspectorTab = .sound
+    /// Set by Song ▸ Talk to Your Song (⌘T): Talk's field takes focus when it next shows.
+    var focusesTalkField = false
+
+    /// Opens Talk with its field ready to type in (the commands also show the inspector).
+    func startTalking() {
+        inspectorTab = .talk
+        focusesTalkField = true
+    }
     /// Set while "listening" to a past version from the Versions tab, without restoring it.
     var listeningVersionID: Version.ID?
 
