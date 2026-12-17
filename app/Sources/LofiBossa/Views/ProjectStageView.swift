@@ -155,6 +155,33 @@ private struct BandActions: View {
     private var other: MusicStyle { model.project.style == .lofi ? .bossa : .lofi }
     private var waiting: Bool { !model.status.acceptsJobs }
 
+    /// Why the model can't take a job yet, or nil.
+    private var modelReason: String? {
+        switch model.status {
+        case .offline: L("The model isn't available on this device.")
+        case .starting, .loadingModel: L("The model is getting ready. This works in a moment.")
+        case .ready: nil
+        }
+    }
+
+    /// Why Extend is greyed out (its tooltip then), or nil when it can be used.
+    private var extendReason: String? {
+        if let modelReason { return modelReason }
+        guard let snapshot = model.project.currentSnapshot else { return L("Generate a take first, then extend it.") }
+        if model.isGeneratorBusy { return L("Wait for the take being written.") }
+        if model.listeningVersionID != nil { return L("Go back to the current version to extend it.") }
+        if snapshot.lengthSeconds >= ProjectViewModel.maxSongLength - 1 { return L("The song is already 3:00, the longest it can be.") }
+        return nil
+    }
+
+    /// Why Generate is greyed out, or nil when it can be used.
+    private var generateReason: String? {
+        if let modelReason { return modelReason }
+        if !model.canGenerate { return L("Every track is locked. Unlock one to write a new take.") }
+        if model.isGeneratorBusy && !model.canQueueTake { return L("Wait for the change being written.") }
+        return nil
+    }
+
     var body: some View {
         Button(other.title) { model.setStyle(other) }
             .buttonStyle(.saudadeBand())
@@ -164,7 +191,8 @@ private struct BandActions: View {
         Button { model.extend() } label: { Label("Extend", systemImage: "arrow.right.to.line") }
             .buttonStyle(.saudadeBand())
             .disabled(!model.canExtend || waiting)
-            .help(L("Continue the song for \(Int(ProjectViewModel.extendStep)) more seconds (up to 3:00)"))
+            .help(extendReason ?? L("Continue the song for \(Int(ProjectViewModel.extendStep)) more seconds (up to 3:00)"))
+            .accessibilityHint(extendReason ?? "")
             .accessibilityIdentifier("extend")
             .accessibilityInputLabels(["Extend", "Continue the song", "Make it longer"])
         if model.isGenerating {
@@ -190,9 +218,10 @@ private struct BandActions: View {
         .buttonStyle(.saudadeBand(primary: !lining))
         .keyboardShortcut(.return, modifiers: .command)
         .disabled(waiting || !model.canGenerate || (model.isGeneratorBusy && !model.canQueueTake))
-        .help(lining ? L("Line up another take; it starts when the ones before it are done (⌘↩)")
+        .help(generateReason ?? (lining ? L("Line up another take; it starts when the ones before it are done (⌘↩)")
               : model.lockedTracks.isEmpty ? L("Write a new take of every track (⌘↩)")
-              : L("Write a new take around the locked tracks (⌘↩)"))
+              : L("Write a new take around the locked tracks (⌘↩)")))
+        .accessibilityHint(generateReason ?? "")
         .accessibilityIdentifier("generate")
         .accessibilityInputLabels(["Generate", "Generate new take", "Write music", "Queue another take"])
     }

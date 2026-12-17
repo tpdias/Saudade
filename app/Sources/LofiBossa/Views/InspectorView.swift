@@ -133,9 +133,9 @@ private struct VersionsTab: View {
     var body: some View {
         StillAwareScroll {
             if model.project.versions.isEmpty {
-                Text("No versions yet")
-                    .saudadeFont(.label).foregroundStyle(Color.ink2)
+                EmptyStateView(title: "No versions yet", message: "Generate a take to start the history.")
                     .padding(SaudadeSpace.s16)
+                    .padding(.top, SaudadeSpace.s20)
             } else {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(groups, id: \.day) { group in
