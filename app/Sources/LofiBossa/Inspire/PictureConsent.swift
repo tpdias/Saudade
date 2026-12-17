@@ -19,13 +19,14 @@ struct PictureConsentView: View {
     let dropped: Bool
     let agree: () -> Void
     let decline: () -> Void
+    @Environment(\.saudadeStyle) private var style
 
     var body: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 Image(systemName: "photo")
                     .font(.system(size: 30))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(style.accent)
                     .accessibilityHidden(true)
                 Text("Use a picture for this song?")
                     .saudadeFont(.displayM)
