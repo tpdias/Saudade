@@ -309,7 +309,6 @@ struct PhoneTransport: View {
     var onVersions: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.saudadeStyle) private var style
-    @Environment(\.colorSchemeContrast) private var contrast
 
     private var hasSong: Bool { model.displayedSnapshot != nil }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous) }
@@ -367,8 +366,7 @@ struct PhoneTransport: View {
         }
         .padding(.horizontal, SaudadeSpace.s4)
         .frame(minHeight: SaudadeSize.Phone.transport)
-        .glassEffect(.regular.tint(style.transport.opacity(0.82)), in: shape)
-        .overlay { if contrast == .increased { shape.strokeBorder(Color.stageLineStrong, lineWidth: 1.5) } }
+        .saudadeGlass(in: shape, tint: style.transport.opacity(0.82), solid: style.transport, edge: Color.stageLineStrong)
         .environment(\.colorScheme, .dark)   // the transport continues the stage: dark in every appearance
     }
 

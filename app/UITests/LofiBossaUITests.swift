@@ -126,6 +126,57 @@ final class LofiBossaUITests: XCTestCase {
         try audit("piano roll")
     }
 
+    /// The inspector's tab by its title (a segmented picker's segments are radio buttons on the Mac).
+    private func openInspectorTab(_ title: String) {
+        let tab = app.radioButtons[title].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "no \(title) tab in the inspector")
+        tab.click()
+    }
+
+    func testAccessibilityAuditOfTalk() throws {
+        makeProjectWithSong()
+        openInspectorTab("Talk")
+        XCTAssertTrue(app.descendants(matching: .any)["talk"].waitForExistence(timeout: 5), "Talk did not open")
+        try audit("talk")
+    }
+
+    func testAccessibilityAuditOfVersions() throws {
+        makeProjectWithSong()
+        openInspectorTab("Versions")
+        try audit("versions")
+    }
+
+    func testAccessibilityAuditOfTheNewSongSheet() throws {
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["new-project-next"].waitForExistence(timeout: 10), "the New Project sheet did not open")
+        try audit("new song: style")
+        app.buttons["new-project-next"].click()
+        XCTAssertTrue(app.buttons["new-project-create"].waitForExistence(timeout: 5))
+        try audit("new song: settings")
+    }
+
+    // MARK: The tutorial
+
+    /// Relaunches on a tutorial step (`--onboarding-step N`), with the real tutorial song.
+    private func relaunchOnTutorialStep(_ step: Int) {
+        app.terminate()
+        app.launchArguments += ["--onboarding-step", "\(step)"]
+        app.launch()
+    }
+
+    func testAccessibilityAuditOfTheTutorialsWelcomeCard() throws {
+        relaunchOnTutorialStep(1)
+        XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 10), "no tutorial card")
+        try audit("tutorial: welcome")
+    }
+
+    func testAccessibilityAuditOfTheTutorialsNoteStep() throws {
+        relaunchOnTutorialStep(6)
+        XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 15), "the note step didn't show")
+        XCTAssertTrue(app.buttons["roll-done"].exists, "the piano roll isn't open on the note step")
+        try audit("tutorial: note")
+    }
+
     // MARK: Radio
 
     private func openRadioAndTuneIn() {

@@ -19,7 +19,7 @@ struct PhoneChipStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous)
             configuration.label
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))   // grows with Dynamic Type
                 .lineLimit(1)
                 .foregroundStyle(isEnabled ? Color.ink : Color.ink3)
                 .padding(.horizontal, SaudadeSpace.s12)
