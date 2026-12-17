@@ -114,6 +114,50 @@ final class OnboardingTests: XCTestCase {
         XCTAssertNil(session.onboarding.step)
     }
 
+    /// A step the user *does* (moving the note, hearing a Talk change) is celebrated once; a step
+    /// that's only a button press (Start, Next, Generate) never is.
+    func testOnlyTheStepsTheUserDoesAreCelebrated() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.next()   // past the writing step
+        XCTAssertEqual(onboarding.step, .note)
+        XCTAssertEqual(onboarding.celebrationCount, 0, "Start, Next and Generate are only buttons")
+        XCTAssertNil(onboarding.celebration)
+
+        let song = try XCTUnwrap(onboarding.song)
+        song.chat = SongChat(model: song, responder: nil)   // keywords: no Apple Intelligence in a test
+        var notes = try XCTUnwrap(song.project.currentSnapshot).track(.piano).notes
+        let i = try XCTUnwrap(notes.firstIndex { $0.id == onboarding.targetNote })
+        notes[i].pitch += 2
+        song.updateEditingNotes(notes, for: .piano)
+        XCTAssertEqual(onboarding.celebration?.kind, .note, "moving the note is celebrated")
+        XCTAssertEqual(onboarding.celebrationCount, 1)
+        notes[i].pitch += 1
+        song.updateEditingNotes(notes, for: .piano)
+        XCTAssertEqual(onboarding.celebrationCount, 1, "once per step")
+
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .talk)
+        await song.chat.send("Softer drums")
+        await waitUntil({ onboarding.celebration?.kind == .talk })
+        XCTAssertEqual(onboarding.celebrationCount, 2, "hearing the Talk change is celebrated")
+        await waitUntil({ onboarding.step == .done }, timeout: 5)
+        onboarding.next()
+        XCTAssertNil(onboarding.step)
+        XCTAssertEqual(onboarding.celebrationCount, 2, "Done is only a button")
+    }
+
+    func testTheChimeIsTheSongsHomeChord() {
+        XCTAssertEqual(CelebrationChime.pitches(key: "A minor"), [69, 72, 76, 81])   // A C E A
+        XCTAssertEqual(CelebrationChime.pitches(key: "C major"), [72, 76, 79, 84])   // C E G C
+        XCTAssertEqual(CelebrationChime.pitches(key: "F# major"), [66, 70, 73, 78])
+        XCTAssertEqual(CelebrationChime.pitches(key: nil), [72, 76, 79, 84], "no key: C major")
+        XCTAssertEqual(CelebrationChime.gap(bpm: 72), 60 / 72 / 8, accuracy: 0.001)
+        XCTAssertEqual(CelebrationChime.gap(bpm: 200), 0.07, "never a blur")
+    }
+
     func testALibraryWithSongsGetsNoTutorial() {
         store.create(name: "Old song")
         let session = AppSession(store: store, generator: FakeGeneratorClient())

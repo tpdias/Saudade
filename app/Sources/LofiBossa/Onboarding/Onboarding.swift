@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Accessibility
 #if os(iOS)
 import UIKit
 #endif
@@ -53,6 +54,11 @@ final class Onboarding {
     /// The Talk step's message was sent: its callout steps aside while the reply comes, then
     /// the tutorial moves on.
     private(set) var talkSent = false
+    /// The "well done" showing now (confetti, chime): after the note is moved and after the
+    /// first Talk change is heard. Never after a step that's only a button press.
+    private(set) var celebration: Celebration?
+    /// How many celebrations this run of the tutorial has had (for tests).
+    @ObservationIgnored private(set) var celebrationCount = 0
 
     var isRunning: Bool { step != nil }
     /// While the New Song flow is under the tutorial, its settings are shown but locked: the
@@ -214,6 +220,7 @@ final class Onboarding {
     private func noteEdited() {
         guard step == .note else { return }
         song?.onNoteEdit = nil
+        celebrate(.note)
         timer?.cancel()
         timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
@@ -241,12 +248,28 @@ final class Onboarding {
                 guard let turn = chat.turns.last else { continue }
                 self.talkSent = true
                 if turn.state != .thinking {
+                    if turn.state == .answered { self.celebrate(.talk) }
                     try? await Task.sleep(for: .seconds(2.5))   // time to read the reply
                     guard !Task.isCancelled, self.step == .talk else { return }
                     self.go(.done)
                     return
                 }
             }
+        }
+    }
+
+    /// Confetti from what was changed, a chime in the song's key, a success haptic, and a line
+    /// for VoiceOver. It clears itself once the confetti has fallen.
+    func celebrate(_ kind: Celebration.Kind) {
+        let celebration = Celebration(kind: kind)
+        self.celebration = celebration
+        celebrationCount += 1
+        if let song { CelebrationChime.play(on: song) }
+        CelebrationHaptic.play()
+        AccessibilityNotification.Announcement(celebration.spoken).post()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Celebration.duration + 0.2))
+            if self?.celebration?.id == celebration.id { self?.celebration = nil }
         }
     }
 

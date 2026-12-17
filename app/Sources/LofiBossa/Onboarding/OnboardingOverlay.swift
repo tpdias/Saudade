@@ -113,6 +113,15 @@ private struct OnboardingLayer: View {
                 .id(stepID(step))
                 .transition(.opacity)
             }
+            // Drawn by the root only, over everything, from what the user changed (the middle
+            // of the window when that isn't on screen, as in an iPhone sheet).
+            if cards, let celebration = onboarding.celebration {
+                let origin = anchors[celebration.origin].map { geo[$0] }
+                ConfettiBurst(origin: origin.map { CGPoint(x: $0.midX, y: $0.midY) }
+                                ?? CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.45),
+                              colors: confettiColors)
+                    .id(celebration.id)
+            }
         }
         .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion),
                    value: onboarding.step.map(stepID))
@@ -120,6 +129,12 @@ private struct OnboardingLayer: View {
     }
 
     private func stepID(_ step: Onboarding.Step) -> Int { step.rawValue }
+
+    /// The song's style, and its four core instruments' colours.
+    private var confettiColors: [Color] {
+        let style = SaudadeStyle(onboarding.song?.project.style ?? .lofi)
+        return [style.glow, style.accent] + TrackID.core.map(\.stageColor) + [.white]
+    }
 }
 
 // MARK: - Scrim
