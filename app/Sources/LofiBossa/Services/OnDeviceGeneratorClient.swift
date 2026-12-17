@@ -97,11 +97,11 @@ final class OnDeviceGeneratorClient: GeneratorClient {
         }
         #if canImport(CoreAI)
         finetunedStyles = Set(MusicStyle.allCases.filter(ModelFiles.hasOwnModel))
-        // Mac: every style's model up front. iPhone/iPad: only the first one; the others load
-        // when a style needs them (see `model(for:)`), so only one sits in memory.
-        let styles = Self.keepsOneModel ? Array(MusicStyle.allCases.prefix(1)) : MusicStyle.allCases
-        for style in styles {
-            guard let url = ModelFiles.url(for: style), loaded[url] == nil else { continue }
+        // The first style's model (Lo-Fi, the tutorial's and the first mood's) up front, then
+        // ready: a cold first launch waits for one model (~20 s), not all of them. The Mac then
+        // warms the other styles' models in the background; iPhone/iPad load them when a style
+        // needs them (see `model(for:)`), so only one sits in memory.
+        if let url = MusicStyle.allCases.first.flatMap(ModelFiles.url(for:)), loaded[url] == nil {
             do {
                 try await projectGate.run { try await self.load(url) }
             } catch {
@@ -111,9 +111,29 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             }
         }
         currentStatus = .ready
+        if !Self.keepsOneModel {
+            Task { await self.warmOtherModels() }
+        }
         #else
         note("This build has no Core AI (e.g. the Simulator)")
         currentStatus = .offline(reason: GeneratorProblem.unsupportedDevice.message)
+        #endif
+    }
+
+    /// Mac: loads the other styles' models after launch, one at a time, without showing
+    /// "Getting the model ready…". Not in `projectGate`, so a Lo-Fi take written meanwhile
+    /// doesn't wait ~20 s behind it (the Mac has the memory for both); a job for that style
+    /// waits on the same load.
+    private func warmOtherModels() async {
+        #if canImport(CoreAI)
+        for style in MusicStyle.allCases.dropFirst() {
+            guard let url = ModelFiles.url(for: style), loaded[url] == nil else { continue }
+            do {
+                try await load(url, quietly: true)
+            } catch {
+                note("Couldn't load \(url.lastPathComponent): \(error)")   // a job for it tries again
+            }
+        }
         #endif
     }
 
@@ -178,7 +198,7 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     /// second call for a model already loading waits for that load. After launch, the status
     /// is `.loadingModel` meanwhile.
     @discardableResult
-    private func load(_ url: URL) async throws -> MusicModel {
+    private func load(_ url: URL, quietly: Bool = false) async throws -> MusicModel {
         if let pending = pending[url] { return try await pending.value as! MusicModel }
         let task = Task<AnyObject, Error> { @MainActor in
             if Self.keepsOneModel { self.loaded = [:] }
@@ -189,7 +209,7 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             return model
         }
         pending[url] = task
-        if currentStatus == .ready { currentStatus = .loadingModel }
+        if currentStatus == .ready, !quietly { currentStatus = .loadingModel }
         defer {
             pending[url] = nil
             if pending.isEmpty, currentStatus == .loadingModel { currentStatus = .ready }

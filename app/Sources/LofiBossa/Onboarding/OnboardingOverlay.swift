@@ -1,7 +1,8 @@
 import SwiftUI
 
 // The tutorial's two surfaces (docs/design/saudade-new-assets, overlay-tokens.json):
-// - a card (steps 1 and 7, and step 2 when its button can't be pointed at), 420 pt wide on the
+// - a card (welcome, writing and done, and any pointing step whose target isn't on screen),
+//   420 pt wide on the
 //   Mac and iPad, full width minus 16 pt at the bottom on iPhone;
 // - a coach mark: the window dimmed, the target left bright inside a ring with the style's
 //   glow, and a callout with an arrow beside it.
@@ -9,11 +10,10 @@ import SwiftUI
 // Views mark what can be pointed at with `.onboardingTarget(_:)`. A host (`.onboardingHost`)
 // collects the targets in its view tree and draws the current step if its target is there.
 // The New Song flow is a sheet, a separate presentation, so it has its own host: the root's
-// host draws the cards and the + coach mark, the sheet's the mood, name, settings and Generate.
+// host draws the cards and the +, note and Talk coach marks, the sheet's the mood and Generate.
 
 enum OnboardingTarget: Hashable {
-    case newSong, picture, moods, name, generate
-    case section(Onboarding.SettingsPart)
+    case newSong, moods, generate, note, talk
 }
 
 private struct OnboardingAnchors: PreferenceKey {
@@ -42,7 +42,8 @@ extension View {
 private struct StepCopy {
     var title: LocalizedStringKey
     var body: LocalizedStringKey
-    var action: LocalizedStringKey = "Next"
+    /// nil: no button (the writing step moves on by itself).
+    var action: LocalizedStringKey? = "Next"
     var target: OnboardingTarget?
 
     @MainActor
@@ -54,41 +55,33 @@ private struct StepCopy {
                             body: "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Let's make your first one.",
                             action: "Start")
         case .newSong:
-            return StepCopy(title: "New song", body: "Every song starts here.", action: "New Song", target: .newSong)
-        case .picture:
-            return StepCopy(title: "Start from a picture",
-                            body: "You can also start a song from a **photo** or a **few words**. They're read **on this device** and never uploaded, and Saudade asks **once** before using a picture. This first song starts from a mood.",
-                            target: .picture)
+            return StepCopy(title: "New song",
+                            body: "Every song starts here: from a **mood**, a **photo** or a **few words**.",
+                            action: "New Song", target: .newSong)
         case .mood:
             return StepCopy(title: "Pick a mood",
                             body: "Each mood sets the **tempo, key and sound**. Let's start with **Rainy study**.",
                             action: "Rainy Study", target: .moods)
-        case .name:
-            return StepCopy(title: "Name it", body: "Give your song a **name**, or keep this one.", target: .name)
-        case .settings:
-            switch onboarding.settingsPart {
-            case .song:
-                return StepCopy(title: "Song", body: "How **long** it is, and its **style**: Lo-Fi at night, Bossa Nova by day.",
-                                target: .section(.song))
-            case .feel:
-                return StepCopy(title: "Feel",
-                                body: "How **busy** it is, how long the **notes ring**, how tight the **groove** and how much it **breathes**.",
-                                target: .section(.feel))
-            case .keyAndTempo:
-                return StepCopy(title: "Key and tempo", body: "Leave them on **Auto** and the model chooses, or set your own.",
-                                target: .section(.keyAndTempo))
-            case .sound:
-                return StepCopy(title: "Sound",
-                                body: "**Rain**, **sea** or a soft noise under the music. Tap **?** next to any section to learn more.",
-                                target: .section(.sound))
-            }
         case .generate:
             return StepCopy(title: "Generate",
-                            body: "It has been **writing this song** since you opened the app, so it's nearly ready.",
+                            body: "These are the song's settings. Tap **?** next to any of them to learn more.",
                             action: "Generate", target: .generate)
+        case .writing:
+            return StepCopy(title: "Writing your first song…",
+                            body: "Piano, guitar, bass, drums and keys, written **on this device**.",
+                            action: nil)
+        case .note:
+            return StepCopy(title: "Change a note",
+                            body: "Drag this note **up or down**. The loop plays it back so you hear the change.",
+                            target: .note)
+        case .talk:
+            if onboarding.talkSent { return nil }   // the reply is coming: nothing in its way
+            return StepCopy(title: "Ask for a change",
+                            body: "Say it in your own words, or tap **Softer drums**. You hear it at once.",
+                            target: .talk)
         case .done:
-            return StepCopy(title: "You're all set",
-                            body: "Your song plays **as soon as it's written**. Shape it in **Sound**; every change is kept in **Versions**.",
+            return StepCopy(title: "Your turn",
+                            body: "Your first song is ready. **Generate New Take** writes a new one on this device. Drag notes, turn the knobs in **Sound**, or ask in **Talk**.",
                             action: "Done")
         }
     }
@@ -107,8 +100,9 @@ private struct OnboardingLayer: View {
                 Group {
                     if let target = copy.target, let anchor = anchors[target] {
                         CoachMark(onboarding: onboarding, copy: copy, target: geo[anchor], container: geo.size)
-                    } else if cards && (copy.target == nil || copy.target == .newSong) {
-                        // Steps 1 and 7, and step 2 when the + isn't on screen to point at.
+                    } else if cards && copy.target != .moods && copy.target != .generate {
+                        // The cards, and a pointing step whose target isn't on screen (the +
+                        // on a narrow window, the note and Talk on an iPhone).
                         OnboardingCard(onboarding: onboarding, copy: copy, step: step, compact: geo.size.width < 560)
                     }
                 }
@@ -121,7 +115,7 @@ private struct OnboardingLayer: View {
         .ignoresSafeArea()
     }
 
-    private func stepID(_ step: Onboarding.Step) -> Int { step.rawValue * 10 + onboarding.settingsPart.rawValue }
+    private func stepID(_ step: Onboarding.Step) -> Int { step.rawValue }
 }
 
 // MARK: - Scrim
@@ -177,7 +171,7 @@ private struct OnboardingCard: View {
     /// The character on top of the card: the DJ to start, the writer while it writes, the
     /// headphones at the end.
     private var art: CharacterArt {
-        switch step { case .welcome: .dj; case .done: .vibing; default: .thinking }
+        switch step { case .welcome: .dj; case .done, .note, .talk: .vibing; default: .thinking }
     }
 
     var body: some View {
@@ -205,12 +199,18 @@ private struct OnboardingCard: View {
                             .accessibilityIdentifier("onboarding-skip")
                     }
                     Spacer(minLength: SaudadeSpace.s12)
-                    Button(copy.action) { onboarding.next() }
-                        .buttonStyle(OnboardingNextStyle())
-                        .keyboardShortcut(.defaultAction)
-                        .accessibilityIdentifier("onboarding-next")
+                    if let action = copy.action {
+                        Button(action) { onboarding.next() }
+                            .buttonStyle(OnboardingNextStyle())
+                            .keyboardShortcut(.defaultAction)
+                            .accessibilityIdentifier("onboarding-next")
+                    }
                 }
                 .padding(.top, SaudadeSpace.s20)
+                if step == .writing {
+                    WritingBar(progress: onboarding.writingProgress)
+                        .padding(.top, SaudadeSpace.s12)
+                }
             }
             .padding(24)
             .padding(.top, 36)   // room for the character
@@ -360,9 +360,11 @@ private struct CoachMark: View {
                     .buttonStyle(OnboardingSkipStyle())
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("onboarding-skip")
-                Button(copy.action) { onboarding.next() }
-                    .buttonStyle(OnboardingNextStyle())
-                    .accessibilityIdentifier("onboarding-next")
+                if let action = copy.action {
+                    Button(action) { onboarding.next() }
+                        .buttonStyle(OnboardingNextStyle())
+                        .accessibilityIdentifier("onboarding-next")
+                }
             }
             .padding(.top, SaudadeSpace.s12)
         }
@@ -448,5 +450,27 @@ private struct PulsingRing: View {
                 .shadow(color: style.glow.opacity(0.7 + 0.3 * pulse), radius: 6 + 8 * pulse)
                 .frame(width: size.width, height: size.height)
         }
+    }
+}
+
+/// The writing step's bar: fills over its few seconds, in the style's glow.
+private struct WritingBar: View {
+    let progress: Double
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.18))
+                Capsule().fill(style.glow)
+                    .frame(width: max(geo.size.width * progress, 6))
+                    .shadow(color: style.glow.opacity(0.7), radius: 6)
+            }
+        }
+        .frame(height: 6)
+        .animation(.linear(duration: 0.1), value: progress)
+        .accessibilityElement()
+        .accessibilityLabel("Writing")
+        .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
     }
 }

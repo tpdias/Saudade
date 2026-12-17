@@ -69,12 +69,6 @@ struct NewProjectFlow: View {
                         .frame(maxWidth: .infinity)
                     }
                     .scrollBounceBehavior(.basedOnSize)
-                    .onChange(of: tutorialSpot) { _, spot in
-                        guard let spot else { return }
-                        withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
-                            proxy.scrollTo(spot, anchor: .center)
-                        }
-                    }
                 }
                 footer
             }
@@ -93,7 +87,7 @@ struct NewProjectFlow: View {
         // Generate (iPhone/iPad keep one model loaded).
         .onChange(of: draft.style, initial: true) { _, style in session.generator.prepare(style: style) }
         .onChange(of: onboarding.step) { _, now in
-            if now == .name && step == .style { choose(Onboarding.mood) }
+            if now == .generate && step == .style { choose(Onboarding.mood) }
         }
         .background(Color.canvas)
         .saudadeStyle(draft.style)
@@ -103,16 +97,6 @@ struct NewProjectFlow: View {
         // the two-column layout.
         .frame(minWidth: welcome ? nil : 760, minHeight: welcome ? nil : 640)
         #endif
-    }
-
-    /// What the tutorial points at on this page, scrolled into view.
-    private var tutorialSpot: OnboardingTarget? {
-        switch onboarding.step {
-        case .picture: .picture
-        case .name: .name
-        case .settings: .section(onboarding.settingsPart)
-        default: nil
-        }
     }
 
     private var radioAction: (() -> Void)? {
@@ -315,8 +299,6 @@ struct NewProjectStyleStep: View {
             if let inspire {
                 InspireCard(model: inspire, length: draft.length, takenTitles: takenTitles, onUse: onIdea,
                             locked: onlyMood != nil)
-                    .onboardingTarget(.picture)
-                    .id(OnboardingTarget.picture)
             }
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
@@ -464,7 +446,7 @@ struct NewProjectSongStep: View {
     }
 
     private var song: some View {
-        SettingsGroup("Song", target: .song,
+        SettingsGroup("Song",
                       about: "Length sets how long the song is: shorter songs are written faster. Style picks the instruments and the feel: Lo-Fi is night, dusty keys and a swung beat; Bossa Nova is day, nylon guitar and light percussion.") {
             SettingRow("Name") {
                 TextField("Name", text: $draft.name, prompt: Text("Untitled"))
@@ -473,8 +455,6 @@ struct NewProjectSongStep: View {
                     .accessibilityIdentifier("new-project-name")
             }
             .help("Leave it empty for a numbered name")
-            .onboardingTarget(.name)
-            .id(OnboardingTarget.name)
             Group {
             SettingRow("Length") {
                 Slider(value: $draft.length, in: ProjectDraft.lengthRange, step: 15)
@@ -506,7 +486,7 @@ struct NewProjectSongStep: View {
     }
 
     private var feel: some View {
-        SettingsGroup("Feel", target: .feel,
+        SettingsGroup("Feel",
                       about: "Busyness is how many of the model's notes are kept. Note Length stretches short notes, Groove pulls notes onto the beat, and Dynamics gives the song louder and softer moments.") {
             FeelRow(title: "Busyness", low: "Sparse", high: "Busy", id: "busyness", value: $draft.busyness)
             FeelRow(title: "Note Length", low: "Short", high: "Long", id: "noteLength", value: $draft.noteLength)
@@ -517,7 +497,7 @@ struct NewProjectSongStep: View {
     }
 
     private var keyAndTempo: some View {
-        SettingsGroup("Key and Tempo", target: .keyAndTempo,
+        SettingsGroup("Key and Tempo",
                       about: "On Auto the model picks a key and a tempo, and the app detects them from what it writes. Choose a key to keep the notes in it, or set your own tempo.") {
             SettingRow("Key") {
                 Picker("Key", selection: $draft.key) {
@@ -558,7 +538,7 @@ struct NewProjectSongStep: View {
     }
 
     private var sound: some View {
-        SettingsGroup("Sound", help: "A bed of sound under the music while it plays", target: .sound,
+        SettingsGroup("Sound", help: "A bed of sound under the music while it plays",
                       about: "A bed of rain, sea, wind or soft noise plays under the music. It carries over to every new take and goes into exports.") {
             BackgroundSoundPicker(background: $draft.background)
         }
@@ -606,17 +586,14 @@ struct NewProjectSongStep: View {
 private struct SettingsGroup<Content: View>: View {
     let title: LocalizedStringKey
     var help: LocalizedStringKey?
-    /// What the tutorial calls this section (it points at the heading).
-    var target: Onboarding.SettingsPart?
     /// The ? beside the heading.
     var about: LocalizedStringKey?
     @ViewBuilder var content: Content
 
-    init(_ title: LocalizedStringKey, help: LocalizedStringKey? = nil, target: Onboarding.SettingsPart? = nil,
+    init(_ title: LocalizedStringKey, help: LocalizedStringKey? = nil,
          about: LocalizedStringKey? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
         self.help = help
-        self.target = target
         self.about = about
         self.content = content()
     }
@@ -632,18 +609,9 @@ private struct SettingsGroup<Content: View>: View {
                     .modifier(OptionalHelp(text: help))
                 if let about { SectionHelp(title: title, text: about).padding(.vertical, -10) }
             }
-            .modifier(TutorialTarget(part: target))
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .id(target.map(OnboardingTarget.section))
-    }
-}
-
-private struct TutorialTarget: ViewModifier {
-    let part: Onboarding.SettingsPart?
-    func body(content: Content) -> some View {
-        if let part { content.onboardingTarget(.section(part)) } else { content }
     }
 }
 

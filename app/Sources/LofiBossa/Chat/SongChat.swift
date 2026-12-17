@@ -128,8 +128,10 @@ final class SongChat {
         var out: [String] = []
         let snapshot = model.project.currentSnapshot
         if let drums = snapshot?.tracks.first(where: { $0.id == .drums }), drums.volume > 0.35, !drums.isMuted { out.append(L("Softer drums")) }
-        out.append(model.currentEffects.background.isOn ? L("No background") : L("Add rain"))
-        out.append((model.displayedTempo ?? 90) > 75 ? L("A little slower") : L("A little faster"))
+        // Changes heard at once first: tempo and busyness are only heard in the next take.
+        let background = model.currentEffects.background
+        out.append(!background.isOn ? L("Add rain") : background.ambience == .rain ? L("Ocean waves instead") : L("Rain instead"))
+        out.append(L("More wobble"))
         if snapshot?.hasTrack(.bass) == true { out.append(L("Rewrite the bass")) }
         return out
     }

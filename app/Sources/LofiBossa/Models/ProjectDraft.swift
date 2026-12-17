@@ -68,4 +68,18 @@ extension ProjectStore {
         update(project)
         return project
     }
+
+    /// The tutorial's ready-made song as a new project: the draft's settings, and the song as
+    /// its first take, with its own mix.
+    @discardableResult
+    func createTutorialSong(from draft: ProjectDraft, snapshot: SongSnapshot) -> Project {
+        var project = create(from: draft)
+        project.lengthSeconds = snapshot.lengthSeconds
+        let version = Version(number: 1, createdAt: Date(), kind: .newTake(seed: snapshot.seed),
+                              changedTracks: Set(snapshot.trackIDs), snapshot: snapshot)
+        project.versions = [version]
+        project.currentVersionID = version.id
+        update(project)
+        return project
+    }
 }
