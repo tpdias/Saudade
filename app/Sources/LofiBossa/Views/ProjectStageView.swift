@@ -151,6 +151,7 @@ struct ProjectScreen: View {
 /// (Stop while writing).
 private struct BandActions: View {
     @Bindable var model: ProjectViewModel
+    @Environment(\.bandActionsIconOnly) private var iconOnly
 
     private var other: MusicStyle { model.project.style == .lofi ? .bossa : .lofi }
     private var waiting: Bool { !model.status.acceptsJobs }
@@ -190,6 +191,7 @@ private struct BandActions: View {
             .accessibilityIdentifier("style-switch")
         Button { model.extend() } label: { Label("Extend", systemImage: "arrow.right.to.line") }
             .buttonStyle(.saudadeBand())
+            .labelStyle(iconOnly ? AnyLabelStyle(IconOnlyLabelStyle()) : AnyLabelStyle(TitleAndIconLabelStyle()))
             .disabled(!model.canExtend || waiting)
             .help(extendReason ?? L("Continue the song for \(Int(ProjectViewModel.extendStep)) more seconds (up to 3:00)"))
             .accessibilityHint(extendReason ?? "")
@@ -198,6 +200,7 @@ private struct BandActions: View {
         if model.isGenerating {
             Button(action: model.cancelGenerate) { Label("Stop", systemImage: "stop.fill") }
                 .buttonStyle(.saudadeBand())
+                .labelStyle(iconOnly ? AnyLabelStyle(IconOnlyLabelStyle()) : AnyLabelStyle(TitleAndIconLabelStyle()))
                 .help("Stop writing; your current take stays")
                 .accessibilityIdentifier("generate-stop")
         } else if model.isQueued {
@@ -205,6 +208,7 @@ private struct BandActions: View {
                 Label(model.queuePosition.map { L("#\($0) in line") } ?? L("In line"), systemImage: "hourglass")
             }
             .buttonStyle(.saudadeBand())
+            .labelStyle(iconOnly ? AnyLabelStyle(IconOnlyLabelStyle()) : AnyLabelStyle(TitleAndIconLabelStyle()))
             .help("Waiting for its turn; click to leave the line.")
             .accessibilityIdentifier("generate-queued")
             .accessibilityLabel(model.queuePosition.map { L("Waiting in line, number \($0). Click to leave the line.") } ?? L("Waiting in line"))
@@ -216,6 +220,7 @@ private struct BandActions: View {
                   systemImage: lining ? "text.line.last.and.arrowtriangle.forward" : "sparkles")
         }
         .buttonStyle(.saudadeBand(primary: !lining))
+        .labelStyle(iconOnly && lining ? AnyLabelStyle(IconOnlyLabelStyle()) : AnyLabelStyle(TitleAndIconLabelStyle()))
         .keyboardShortcut(.return, modifiers: .command)
         .disabled(waiting || !model.canGenerate || (model.isGeneratorBusy && !model.canQueueTake))
         .help(generateReason ?? (lining ? L("Line up another take; it starts when the ones before it are done (⌘↩)")
@@ -704,4 +709,11 @@ struct InspectorToggleButton: View {
             .accessibilityLabel("Inspector")
             .accessibilityIdentifier("inspector-toggle")
     }
+}
+
+/// A label style picked at run time (the band's actions go to icons when the band is tight).
+struct AnyLabelStyle: LabelStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }

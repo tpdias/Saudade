@@ -110,7 +110,11 @@ struct PadProjectView: View {
         ProjectScreen(model: model, metrics: .pad,
                       onRename: { draftName = model.project.name; renaming = true },
                       onShowLog: { showLog = true })
-            .frame(maxWidth: .infinity)
+            // The stage is dense editing chrome (track keys, lanes, the transport): past the
+            // first accessibility size it stops growing, as in Apple's own editors, so it stays
+            // on screen. What people read (the inspector, Talk, sheets) keeps growing.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .frame(minWidth: 0, maxWidth: .infinity)
     }
 
     private var inspector: some View {

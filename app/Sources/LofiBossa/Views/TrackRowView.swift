@@ -170,7 +170,9 @@ struct TrackRowView: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .fixedSize()
+        // On a touch screen at a large text size the name is cut ("Electric Pi…") rather than
+        // pushing the whole tag column past the edge of the screen.
+        .fixedSize(horizontal: !metrics.isTouch, vertical: true)
         .frame(minHeight: metrics.isTouch ? metrics.iconButton : nil)
         .accessibilityLabel("Instrument")
         .accessibilityValue(localizedName(track.instrument))
