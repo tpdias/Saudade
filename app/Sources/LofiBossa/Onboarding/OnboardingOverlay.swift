@@ -369,6 +369,10 @@ private struct CoachMark: View {
     /// The callout's measured height (an estimate until it is laid out), so it goes on the side
     /// of the target where it fits, also at large text sizes and in a half-height sheet.
     @State private var calloutHeight: CGFloat = 170
+    /// The buttons' row, measured: what the words leave room for.
+    @State private var buttonsHeight: CGFloat = 50
+    /// The words' own height (title and body), measured, to know when they must scroll.
+    @State private var wordsHeight: CGFloat = 0
 
     private let pad: CGFloat = 6           // highlight around the target
     private let arrow = CGSize(width: 18, height: 9)
@@ -379,7 +383,11 @@ private struct CoachMark: View {
         let hole = target.insetBy(dx: -pad, dy: -pad)
         // Below the target when there is room for a callout, otherwise above it.
         let need = calloutHeight + gap + 8
-        let roomBelow = container.height - hole.maxY, roomAbove = hole.minY
+        // A target running off the screen (a long list) leaves no room on that side.
+        // A target starting below the screen (a long list at the largest text sizes) is pointed
+        // at from the bottom edge.
+        let top = min(hole.minY, container.height - 24)
+        let roomBelow = max(container.height - hole.maxY, 0), roomAbove = max(top, 0)
         let below = roomBelow >= need || (roomAbove < need && roomBelow >= roomAbove)
         let calloutWidth = min(width, container.width - 32)
         let x = min(max(hole.midX - calloutWidth / 2, 16), container.width - calloutWidth - 16)
@@ -391,13 +399,13 @@ private struct CoachMark: View {
                 .offset(x: hole.minX, y: hole.minY)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            callout(arrowX: arrowX, pointsUp: below)
+            callout(arrowX: arrowX, pointsUp: below,
+                    maxHeight: max((below ? roomBelow : roomAbove) - gap - 8, 120))
                 .frame(width: calloutWidth)
-                .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { calloutHeight = $0 }
                 // Above: sits on the bottom of the space over the target. (An alignment guide
                 // here would move the whole ZStack, scrim and all.)
-                .frame(height: below ? nil : max(hole.minY - gap, 0), alignment: .bottom)
+                .frame(height: below ? nil : max(top - gap, 0), alignment: .bottom)
                 .offset(x: x, y: below ? hole.maxY + gap : 0)
                 .scaleEffect(appeared || reduceMotion ? 1 : 0.9, anchor: below ? .top : .bottom)
                 .opacity(appeared || reduceMotion ? 1 : 0)
@@ -409,8 +417,10 @@ private struct CoachMark: View {
         }
     }
 
-    private func callout(arrowX: CGFloat, pointsUp: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    /// `maxHeight`: the room on its side of the target. At the largest text sizes the body
+    /// scrolls inside it, so the buttons always stay on screen.
+    private func callout(arrowX: CGFloat, pointsUp: Bool, maxHeight: CGFloat) -> some View {
+        let words = VStack(alignment: .leading, spacing: 0) {
             Text(copy.title)
                 .saudadeFont(.displayS)
                 .fontWeight(.bold)
@@ -424,6 +434,23 @@ private struct CoachMark: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, SaudadeSpace.s4)
                 .modifier(SpokenBody(text: copy.spokenBody))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        return VStack(alignment: .leading, spacing: 0) {
+            // The words as they are when they fit, else scrolling, so the buttons stay on screen.
+            // The callout's padding and arrow take about 40 pt.
+            let room = max(maxHeight - buttonsHeight - SaudadeSpace.s12 - 40, 60)
+            Group {
+                if wordsHeight > room {
+                    ScrollView { words }.scrollBounceBehavior(.basedOnSize).frame(height: room)
+                } else {
+                    words
+                }
+            }
+            .background {
+                words.fixedSize(horizontal: false, vertical: true).hidden()
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { wordsHeight = $0 }
+            }
             HStack(spacing: SaudadeSpace.s12) {
                 Spacer(minLength: 0)
                 Button("Skip") { onboarding.skip() }
@@ -436,6 +463,7 @@ private struct CoachMark: View {
                         .accessibilityIdentifier("onboarding-next")
                 }
             }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { buttonsHeight = $0 }
             .padding(.top, SaudadeSpace.s12)
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))

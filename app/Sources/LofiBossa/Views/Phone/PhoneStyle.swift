@@ -262,6 +262,7 @@ struct PhoneLaneNotes: View {
                 }
             }
         }
+        .modifier(NoteRevealMask())
     }
 }
 

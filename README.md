@@ -73,7 +73,7 @@ No server, no account, no internet.
 
 **Open `app/LofiBossa.xcodeproj`, choose the `LofiBossa` scheme with My Mac, and press Run.** It needs macOS 27 and Xcode 27 (Core AI). Apple Intelligence makes Talk and Start from a picture or words smarter, but everything works without it. No network is used.
 
-For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run the music model, so it plays and edits songs but can't write new ones; use a real device or the Mac for that.
+For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run the music model, so it plays and edits songs but can't write new ones; use a real device or the Mac for that. Pick a Simulator on iOS 27.2: the app is built with the 27.2 SDK and won't launch on an older Simulator runtime.
 
 ### A three-minute tour
 

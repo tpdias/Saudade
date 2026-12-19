@@ -46,6 +46,35 @@ extension EnvironmentValues {
     }
 }
 
+/// How much of a song's notes the stage draws, left to right: 0...1 while the tutorial "writes"
+/// its ready-made song, nil (all of them) otherwise. Injected at each project screen's root.
+private struct NoteRevealKey: EnvironmentKey { static let defaultValue: Double? = nil }
+extension EnvironmentValues {
+    var noteReveal: Double? {
+        get { self[NoteRevealKey.self] }
+        set { self[NoteRevealKey.self] = newValue }
+    }
+}
+
+/// Shows only the revealed part of a lane (`noteReveal`); with Reduce Motion, nothing until the
+/// whole song is there.
+struct NoteRevealMask: ViewModifier {
+    @Environment(\.noteReveal) private var reveal
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if let reveal {
+            content.mask(alignment: .leading) {
+                GeometryReader { geo in
+                    Rectangle().frame(width: reduceMotion ? 0 : geo.size.width * reveal)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - Layer
 
 /// Draws the glow for notes that sound right now, and their sparks, over a lane or roll.

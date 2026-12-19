@@ -1564,6 +1564,46 @@
         }
       }
     },
+    "Change a note" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Note ändern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia una nota"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer une note"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia una nota"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mude uma nota"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改一个音符"
+          }
+        }
+      }
+    },
     "Change Picture…" : {
       "localizations" : {
         "de" : {
@@ -2044,6 +2084,46 @@
         }
       }
     },
+    "Credits & Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credits & Einstellungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créditos y ajustes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crédits et réglages"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crediti e impostazioni"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créditos e ajustes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "致谢与设置"
+          }
+        }
+      }
+    },
     "Describe a moment or add a photo. Apple Intelligence reads them on this device and picks the style, tempo, key, feel and sound. With both, the slider sets which counts more, and anything you ask for outright in words wins. Nothing leaves your device." : {
       "localizations" : {
         "de" : {
@@ -2204,6 +2284,46 @@
         }
       }
     },
+    "Drag this note **up or down**. The loop plays it back so you hear the change." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zieh diese Note **nach oben oder unten**. Die Schleife spielt sie wieder ab, damit du die Änderung hörst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra esta nota **hacia arriba o abajo**. El bucle la repite para que oigas el cambio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser cette note **vers le haut ou le bas**. La boucle la rejoue pour que vous entendiez le changement."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina questa nota **su o giù**. Il loop la ripete così senti la modifica."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste esta nota **para cima ou para baixo**. O loop a toca de novo para você ouvir a mudança."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把这个音符**向上或向下**拖动。循环会重放它，让你听到变化。"
+          }
+        }
+      }
+    },
     "Ducks under the kick" : {
       "localizations" : {
         "de" : {
@@ -2244,6 +2364,46 @@
         }
       }
     },
+    "Each mood sets the **tempo, key and sound**. Let's start with **Rainy study**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Stimmung legt **Tempo, Tonart und Klang** fest. Fangen wir mit **Rainy study** an."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada ambiente define el **tempo, la tonalidad y el sonido**. Empecemos con **Rainy study**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque ambiance fixe le **tempo, la tonalité et le son**. Commençons par **Rainy study**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni atmosfera imposta **tempo, tonalità e suono**. Iniziamo con **Rainy study**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada clima define o **andamento, o tom e o som**. Vamos começar com **Rainy study**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每种氛围都会设定**速度、调性和音色**。我们先从 **Rainy study** 开始。"
+          }
+        }
+      }
+    },
     "Easy" : {
       "localizations" : {
         "de" : {
@@ -2280,6 +2440,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "轻松"
+          }
+        }
+      }
+    },
+    "Every song starts here: from a **mood**, a **photo** or a **few words**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Song beginnt hier: mit einer **Stimmung**, einem **Foto** oder **ein paar Worten**."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada canción empieza aquí: con un **ambiente**, una **foto** o **unas palabras**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque morceau commence ici : une **ambiance**, une **photo** ou **quelques mots**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni brano inizia qui: da un'**atmosfera**, una **foto** o **poche parole**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toda música começa aqui: com um **clima**, uma **foto** ou **algumas palavras**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每首歌都从这里开始：一种**氛围**、一张**照片**或**几句话**。"
           }
         }
       }
@@ -2440,6 +2640,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新寻找"
+          }
+        }
+      }
+    },
+    "Find the highlighted piano note, then swipe up or down on it to move it. The loop plays it back so you hear the change." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finde die hervorgehobene Klaviernote und streiche darauf nach oben oder unten, um sie zu verschieben. Die Schleife spielt sie wieder ab, damit du die Änderung hörst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busca la nota de piano resaltada y desliza hacia arriba o abajo sobre ella para moverla. El bucle la repite para que oigas el cambio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouvez la note de piano en surbrillance, puis balayez vers le haut ou le bas pour la déplacer. La boucle la rejoue pour que vous entendiez le changement."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trova la nota di pianoforte evidenziata, poi scorri su o giù per spostarla. Il loop la ripete così senti la modifica."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encontre a nota de piano destacada e deslize para cima ou para baixo nela para movê-la. O loop a toca de novo para você ouvir a mudança."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找到高亮的钢琴音符，在它上面向上或向下轻扫来移动它。循环会重放它，让你听到变化。"
           }
         }
       }
@@ -2720,6 +2960,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在准备模型…"
+          }
+        }
+      }
+    },
+    "Getting the music model ready…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Musikmodell wird vorbereitet …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparando el modelo musical…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparation du modèle musical…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparazione del modello musicale…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparando o modelo musical…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在准备音乐模型…"
           }
         }
       }
@@ -3484,6 +3764,46 @@
         }
       }
     },
+    "Make a song" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mach einen Song"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea una canción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créez un morceau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea un brano"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faça uma música"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "做一首歌"
+          }
+        }
+      }
+    },
     "More like this" : {
       "localizations" : {
         "de" : {
@@ -3684,6 +4004,126 @@
         }
       }
     },
+    "New Folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Ordner"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva carpeta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau dossier"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuova cartella"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nova pasta"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建文件夹"
+          }
+        }
+      }
+    },
+    "New Song" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Song"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva canción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau morceau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuovo brano"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nova música"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新歌曲"
+          }
+        }
+      }
+    },
+    "New song" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Song"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva canción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau morceau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuovo brano"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nova música"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新歌曲"
+          }
+        }
+      }
+    },
     "New take in %@" : {
       "localizations" : {
         "de" : {
@@ -3720,6 +4160,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 新版本"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siguiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivant"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avanti"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Próximo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一步"
           }
         }
       }
@@ -4284,6 +4764,126 @@
         }
       }
     },
+    "Piano, guitar, bass, drums and keys, written **on this device**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klavier, Gitarre, Bass, Schlagzeug und Keys, geschrieben **auf diesem Gerät**."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piano, guitarra, bajo, batería y teclados, escritos **en este dispositivo**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piano, guitare, basse, batterie et claviers, écrits **sur cet appareil**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pianoforte, chitarra, basso, batteria e tastiere, scritti **su questo dispositivo**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piano, guitarra, baixo, bateria e teclados, escritos **neste dispositivo**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "钢琴、吉他、贝斯、鼓和键盘，**在这台设备上**写成。"
+          }
+        }
+      }
+    },
+    "Pick a mood" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähl eine Stimmung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un ambiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une ambiance"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli un'atmosfera"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha um clima"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选一种氛围"
+          }
+        }
+      }
+    },
+    "Radio" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rádio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电台"
+          }
+        }
+      }
+    },
     "Rain instead" : {
       "localizations" : {
         "de" : {
@@ -4324,6 +4924,46 @@
         }
       }
     },
+    "Rainy Study" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rainy Study"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rainy Study"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rainy Study"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rainy Study"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rainy Study"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rainy Study"
+          }
+        }
+      }
+    },
     "Reading the request…" : {
       "localizations" : {
         "de" : {
@@ -4360,6 +5000,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在读取请求…"
+          }
+        }
+      }
+    },
+    "Ready to write new takes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit für neue Takes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listo para nuevas tomas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prêt pour de nouvelles prises"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto per nuovi take"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto para novos takes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以生成新版本了"
           }
         }
       }
@@ -4644,6 +5324,86 @@
         }
       }
     },
+    "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Let's make your first one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade schreibt **Klavier, Gitarre, Bass und Schlagzeug** für dich, direkt auf diesem Gerät. Machen wir deinen ersten Song."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade escribe **piano, guitarra, bajo y batería** para ti, en este mismo dispositivo. Hagamos la primera."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade écrit **piano, guitare, basse et batterie** pour vous, directement sur cet appareil. Créons votre premier morceau."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade scrive **pianoforte, chitarra, basso e batteria** per te, direttamente su questo dispositivo. Facciamo il tuo primo brano."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Saudade escreve **piano, guitarra, baixo e bateria** para você, aqui mesmo neste dispositivo. Vamos fazer a sua primeira."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade 直接在这台设备上为你写出**钢琴、吉他、贝斯和鼓**。我们来做你的第一首吧。"
+          }
+        }
+      }
+    },
+    "Say it in your own words, or tap **Softer drums**. You hear it at once." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sag es mit deinen eigenen Worten oder tippe auf **Leiseres Schlagzeug**. Du hörst es sofort."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dilo con tus palabras o toca **Batería más suave**. Lo oyes al instante."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dites-le avec vos mots ou touchez **Batterie plus douce**. Vous l'entendez aussitôt."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dillo con parole tue o tocca **Batteria più morbida**. Lo senti subito."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diga com suas palavras ou toque em **Bateria mais suave**. Você ouve na hora."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用你自己的话说，或者点**鼓轻一点**。马上就能听到。"
+          }
+        }
+      }
+    },
     "Say the new name" : {
       "localizations" : {
         "de" : {
@@ -4884,6 +5644,46 @@
         }
       }
     },
+    "Skip" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überspringen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salta"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pular"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过"
+          }
+        }
+      }
+    },
     "Softer drums" : {
       "localizations" : {
         "de" : {
@@ -4960,6 +5760,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "歌曲图片"
+          }
+        }
+      }
+    },
+    "Start" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los geht's"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commencer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inizia"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Começar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始"
           }
         }
       }
@@ -5360,6 +6200,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这首歌已经 3:00，达到最长长度。"
+          }
+        }
+      }
+    },
+    "These are the song's settings. Tap **?** next to any of them to learn more." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das sind die Einstellungen des Songs. Tippe auf **?** neben einer davon, um mehr zu erfahren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos son los ajustes de la canción. Toca **?** junto a cualquiera para saber más."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voici les réglages du morceau. Touchez **?** à côté de l'un d'eux pour en savoir plus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queste sono le impostazioni del brano. Tocca **?** accanto a una di esse per saperne di più."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estes são os ajustes da música. Toque em **?** ao lado de qualquer um para saber mais."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些是歌曲的设置。点任意一项旁边的 **?** 了解更多。"
           }
         }
       }
@@ -5800,6 +6680,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在生成"
+          }
+        }
+      }
+    },
+    "Writing your first song…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein erster Song wird geschrieben …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribiendo tu primera canción…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écriture de votre premier morceau…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sto scrivendo il tuo primo brano…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrevendo sua primeira música…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在写你的第一首歌…"
           }
         }
       }
@@ -7840,6 +8760,166 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "多写这样的歌曲"
+          }
+        }
+      }
+    },
+    "Your first song is ready. **Generate New Take** writes a new one on this device. Drag notes, turn the knobs in **Sound**, or ask in **Talk**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein erster Song ist fertig. **Neuen Take generieren** schreibt auf diesem Gerät einen neuen. Zieh Noten, dreh an den Reglern in **Sound** oder frag in **Sprechen**."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu primera canción está lista. **Generar nueva toma** escribe otra en este dispositivo. Arrastra notas, gira los mandos en **Sonido** o pide en **Hablar**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre premier morceau est prêt. **Générer une nouvelle prise** en écrit un autre sur cet appareil. Faites glisser des notes, tournez les boutons dans **Son** ou demandez dans **Parler**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo primo brano è pronto. **Genera nuovo take** ne scrive un altro su questo dispositivo. Trascina le note, gira le manopole in **Suono** o chiedi in **Parla**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua primeira música está pronta. **Gerar novo take** escreve outra neste dispositivo. Arraste notas, gire os botões em **Som** ou peça em **Conversar**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的第一首歌好了。**生成新版本**会在这台设备上再写一首。拖动音符、在**声音**里转旋钮，或在**对话**里提要求。"
+          }
+        }
+      }
+    },
+    "Your first song is ready. Drag notes, turn the knobs in **Sound**, or ask in **Talk**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein erster Song ist fertig. Zieh Noten, dreh an den Reglern in **Sound** oder frag in **Sprechen**."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu primera canción está lista. Arrastra notas, gira los mandos en **Sonido** o pide en **Hablar**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre premier morceau est prêt. Faites glisser des notes, tournez les boutons dans **Son** ou demandez dans **Parler**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo primo brano è pronto. Trascina le note, gira le manopole in **Suono** o chiedi in **Parla**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua primeira música está pronta. Arraste notas, gire os botões em **Som** ou peça em **Conversar**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的第一首歌好了。拖动音符、在**声音**里转旋钮，或在**对话**里提要求。"
+          }
+        }
+      }
+    },
+    "Your first song is ready. Drag notes, turn the knobs in **Sound**, or ask in **Talk**. **Generate New Take** works once the music model is ready." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein erster Song ist fertig. Zieh Noten, dreh an den Reglern in **Sound** oder frag in **Sprechen**. **Neuen Take generieren** geht, sobald das Musikmodell bereit ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu primera canción está lista. Arrastra notas, gira los mandos en **Sonido** o pide en **Hablar**. **Generar nueva toma** funciona en cuanto el modelo musical esté listo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre premier morceau est prêt. Faites glisser des notes, tournez les boutons dans **Son** ou demandez dans **Parler**. **Générer une nouvelle prise** fonctionne dès que le modèle musical est prêt."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo primo brano è pronto. Trascina le note, gira le manopole in **Suono** o chiedi in **Parla**. **Genera nuovo take** funziona appena il modello musicale è pronto."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua primeira música está pronta. Arraste notas, gire os botões em **Som** ou peça em **Conversar**. **Gerar novo take** funciona assim que o modelo musical estiver pronto."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的第一首歌好了。拖动音符、在**声音**里转旋钮，或在**对话**里提要求。音乐模型准备好后就能用**生成新版本**。"
+          }
+        }
+      }
+    },
+    "Your turn" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du bist dran"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu turno"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À vous"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca a te"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua vez"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轮到你了"
           }
         }
       }

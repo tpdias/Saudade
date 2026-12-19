@@ -47,6 +47,7 @@ struct NoteLaneView: View {
         .overlay {
             if glows { NoteGlowLayer(notes: notes, color: color, isDrums: isDrums, rect: glowRect) }
         }
+        .modifier(NoteRevealMask())
         .accessibilityLabel("Notes overview")
         .accessibilityHint("Click to move the playhead")
     }

@@ -166,6 +166,7 @@ final class Onboarding {
         Self.isDone = true   // the song is made: a relaunch from here starts as usual
         go(.writing)
         writingProgress = 0
+        model.notesRevealed = 0   // drawn in as the card "writes" it
         timer?.cancel()
         timer = Task { [weak self] in
             let ticks = 50
@@ -173,6 +174,7 @@ final class Onboarding {
                 try? await Task.sleep(for: .seconds(Self.writingSeconds / Double(ticks)))
                 guard !Task.isCancelled, let self else { return }
                 self.writingProgress = Double(i) / Double(ticks)
+                self.song?.notesRevealed = self.writingProgress
             }
             guard !Task.isCancelled, let self, self.step == .writing else { return }
             self.openSong()
@@ -198,6 +200,7 @@ final class Onboarding {
     private func openSong() {
         timer?.cancel()
         writingProgress = 1
+        song?.notesRevealed = nil
         guard let song, let snapshot = song.project.currentSnapshot else { go(.done); return }
         let notes = snapshot.track(Self.noteTrack).notes
         let target = Self.targetNote(in: notes)
@@ -313,6 +316,7 @@ final class Onboarding {
             song.tutorialNoteID = nil
             song.chat.onTurnAdded = nil
             song.opensTalk = false
+            song.notesRevealed = nil
             if song.isPianoRollOpen { song.closeEditor() }
             song.clearLoop()
         }

@@ -95,6 +95,7 @@ struct PadRootView: View {
         case .project(let id):
             if let model = session.activeModel, model.project.id == id {
                 PadProjectView(model: model)
+                    .environment(\.noteReveal, model.notesRevealed)
                     .id(id)   // fresh toolbar and focus state when switching projects
             } else {
                 ProgressView()
