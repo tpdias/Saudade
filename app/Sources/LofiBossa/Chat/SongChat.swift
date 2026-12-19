@@ -102,6 +102,9 @@ final class SongChat {
 
     private(set) var turns: [Turn] = []
     @ObservationIgnored private weak var model: ProjectViewModel?
+    /// Called the moment a message is added, before its reply (the tutorial's Talk callout
+    /// steps aside then, so it never lands on the new message).
+    @ObservationIgnored var onTurnAdded: (() -> Void)?
     @ObservationIgnored private let responder: ChatResponding?
     @ObservationIgnored private let modelReady: () -> Bool
 
@@ -144,6 +147,7 @@ final class SongChat {
         let message = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxLength))
         guard !message.isEmpty, !isThinking, let model else { return }
         turns.append(Turn(message: message))
+        onTurnAdded?()
         let i = turns.count - 1
 
         var reply: ChatReply

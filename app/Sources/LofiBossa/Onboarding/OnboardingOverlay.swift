@@ -115,9 +115,10 @@ private struct OnboardingLayer: View {
                 Group {
                     if let target = copy.target, let anchor = anchors[target] {
                         CoachMark(onboarding: onboarding, copy: copy, target: geo[anchor], container: geo.size)
-                    } else if cards && copy.target != .moods && copy.target != .generate {
+                    } else if cards && copy.target != .moods && copy.target != .generate
+                                && !(copy.target == .talk && Onboarding.talksInASheet) {
                         // The cards, and a pointing step whose target isn't on screen (the +
-                        // on a narrow window, the note and Talk on an iPhone).
+                        // on a narrow window). On an iPhone, Talk is a sheet with its own host.
                         OnboardingCard(onboarding: onboarding, copy: copy, step: step, compact: geo.size.width < 560)
                     }
                 }
@@ -126,7 +127,9 @@ private struct OnboardingLayer: View {
             }
             // Drawn by the root only, over everything, from what the user changed (the middle
             // of the window when that isn't on screen, as in an iPhone sheet).
-            if cards, let celebration = onboarding.celebration {
+            // Or by a sheet's host when it starts in there (the iPhone's Talk sheet), which the
+            // root's layer is under.
+            if let celebration = onboarding.celebration, cards || anchors[celebration.origin] != nil {
                 let origin = anchors[celebration.origin].map { geo[$0] }
                 ConfettiBurst(origin: origin.map { CGPoint(x: $0.midX, y: $0.midY) }
                                 ?? CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.45),
@@ -363,6 +366,9 @@ private struct CoachMark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focused: Bool
     @State private var appeared = false
+    /// The callout's measured height (an estimate until it is laid out), so it goes on the side
+    /// of the target where it fits, also at large text sizes and in a half-height sheet.
+    @State private var calloutHeight: CGFloat = 170
 
     private let pad: CGFloat = 6           // highlight around the target
     private let arrow = CGSize(width: 18, height: 9)
@@ -372,7 +378,9 @@ private struct CoachMark: View {
     var body: some View {
         let hole = target.insetBy(dx: -pad, dy: -pad)
         // Below the target when there is room for a callout, otherwise above it.
-        let below = container.height - hole.maxY > 190 || hole.minY < 190
+        let need = calloutHeight + gap + 8
+        let roomBelow = container.height - hole.maxY, roomAbove = hole.minY
+        let below = roomBelow >= need || (roomAbove < need && roomBelow >= roomAbove)
         let calloutWidth = min(width, container.width - 32)
         let x = min(max(hole.midX - calloutWidth / 2, 16), container.width - calloutWidth - 16)
         let arrowX = min(max(hole.midX - x, 24), calloutWidth - 24)
@@ -386,6 +394,7 @@ private struct CoachMark: View {
             callout(arrowX: arrowX, pointsUp: below)
                 .frame(width: calloutWidth)
                 .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { calloutHeight = $0 }
                 // Above: sits on the bottom of the space over the target. (An alignment guide
                 // here would move the whole ZStack, scrim and all.)
                 .frame(height: below ? nil : max(hole.minY - gap, 0), alignment: .bottom)

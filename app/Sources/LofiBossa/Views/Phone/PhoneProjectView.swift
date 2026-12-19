@@ -34,6 +34,9 @@ struct PhoneProjectView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var sheet: PhoneSheet?
+    /// The sheets' height: half by default; the tutorial's Talk step opens Talk at full height so
+    /// its callout fits inside the sheet.
+    @State private var sheetDetent: PresentationDetent = .medium
     @AppStorage("lfb.hapticBeat") private var hapticBeat = false
     @State private var renaming = false
     @State private var draftName = ""
@@ -124,6 +127,20 @@ struct PhoneProjectView: View {
             case (_, .failed): PhoneHaptics.error()
             default: break
             }
+        }
+        // Also on appear: the request can come before this screen is up.
+        .task(id: model.opensTalk) {
+            guard model.opensTalk else { return }
+            // After the roll has popped back to this screen (the tutorial closes it first).
+            try? await Task.sleep(for: .milliseconds(500))
+            model.opensTalk = false
+            sheetDetent = session.onboarding.isRunning ? .large : .medium
+            sheet = .talk
+        }
+        .onChange(of: sheet) { _, new in if new == nil { sheetDetent = .medium } }
+        // The tutorial's last card is drawn over this screen, not over a sheet.
+        .onChange(of: session.onboarding.step) { _, new in
+            if new == .done, sheet == .talk { sheet = nil }
         }
         .onChange(of: model.status) { _, new in
             if case .offline = new { PhoneHaptics.warning() }
@@ -277,14 +294,16 @@ struct PhoneProjectView: View {
             case .log: PhoneLogSheet(model: model)
             case .nextTake: PhoneNextTakeSheet(model: model)
             case .talk:
+                // A sheet is its own presentation: the tutorial's Talk step points in here.
                 PhoneSheetScaffold(title: L("Talk")) { TalkView(model: model) }
+                    .onboardingHost(session.onboarding, cards: false)
             case .addTracks:
                 PhoneSheetScaffold(title: L("Add Tracks")) {
                     ScrollView { AddTracksPicker(model: model, showsTitle: false) { sheet = nil } }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $sheetDetent)
         .presentationDragIndicator(.visible)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .saudadeStyle(model.project.style)

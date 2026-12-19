@@ -202,13 +202,16 @@ final class Onboarding {
         let notes = snapshot.track(Self.noteTrack).notes
         let target = Self.targetNote(in: notes)
         targetNote = target?.id
-        if let target, Self.opensRollInTutorial {
+        if let target {
             let bar = snapshot.beatGrid.map { 4 * 60 / $0.bpm } ?? 3
             let start = (target.start / bar).rounded(.down) * bar
             song.setLoopRange(max(start - bar, 0)...(start + bar))
             song.seek(to: max(start - bar, 0))
             song.tutorialNoteID = target.id
             song.openEditor(for: Self.noteTrack)
+            // Selected, so the first drag moves it (on an iPhone, a drag on an unselected note
+            // scrolls the roll).
+            song.selectedNoteIDs = [target.id]
             song.onNoteEdit = { [weak self] in self?.noteEdited() }
         }
         song.play()
@@ -222,13 +225,12 @@ final class Onboarding {
         }
     }
 
-    /// The piano roll opens in the stage on the Mac and iPad; on an iPhone it is a full-screen
-    /// sheet over the tutorial, so the note step is a card there.
-    static var opensRollInTutorial: Bool {
+    /// On an iPhone, Talk opens as a sheet, which draws the Talk step itself.
+    static var talksInASheet: Bool {
         #if os(iOS)
-        UIDeviceIdiom.isPhone == false
+        UIDeviceIdiom.isPhone
         #else
-        true
+        false
         #endif
     }
 
@@ -253,6 +255,14 @@ final class Onboarding {
             if song.isPianoRollOpen { song.closeEditor() }   // the edit becomes a version
             song.clearLoop()
             song.inspectorTab = .talk
+            // Talk in view on every layout: the inspector (shown even in iPad portrait, as ⌘T
+            // does) or, on an iPhone, the Talk sheet.
+            song.opensTalk = true
+            NotificationCenter.default.post(name: .lfbShowInspector, object: nil)
+            song.chat.onTurnAdded = { [weak self] in
+                guard let self, self.step == .talk else { return }
+                self.talkSent = true
+            }
         }
         talkSent = false
         go(.talk)
@@ -262,7 +272,7 @@ final class Onboarding {
                 try? await Task.sleep(for: .milliseconds(300))
                 guard let self, self.step == .talk, let chat = self.song?.chat else { return }
                 guard let turn = chat.turns.last else { continue }
-                self.talkSent = true
+                self.talkSent = true   // already set by `onTurnAdded`; this covers a turn added before
                 if turn.state != .thinking {
                     if turn.state == .answered { self.celebrate(.talk) }
                     try? await Task.sleep(for: .seconds(2.5))   // time to read the reply
@@ -301,6 +311,8 @@ final class Onboarding {
         if let song {
             song.onNoteEdit = nil
             song.tutorialNoteID = nil
+            song.chat.onTurnAdded = nil
+            song.opensTalk = false
             if song.isPianoRollOpen { song.closeEditor() }
             song.clearLoop()
         }
