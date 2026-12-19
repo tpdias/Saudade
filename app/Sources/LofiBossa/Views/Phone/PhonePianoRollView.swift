@@ -353,6 +353,7 @@ struct PhonePianoRollView: View {
                 return r.maxX >= 0 && r.minX <= size.width && r.maxY >= 0 && r.minY <= size.height ? r : nil
             }
         }
+        .overlay(alignment: .topLeading) { tutorialTarget }
         .clipped()
         .contentShape(Rectangle())
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
@@ -634,8 +635,30 @@ struct PhonePianoRollView: View {
         startTime = model.loopRange?.lowerBound ?? max(model.position - 2, 0)
         let pitches = notes.map(\.pitch).sorted()
         let middle = pitches.isEmpty ? (track == .bass ? 40 : track == .drums ? 45 : 64) : pitches[pitches.count / 2]
-        topPitch = Double(middle) + visibleRows / 2
+        // The tutorial's note in the middle of the screen, so its callout has room around it.
+        let centre = tutorialNote?.pitch ?? middle
+        topPitch = Double(centre) + visibleRows / 2
         clampView()
+    }
+
+    private var tutorialNote: Note? {
+        model.tutorialNoteID.flatMap { id in notes.first { $0.id == id } }
+    }
+
+    /// What the tutorial's note step points at (the root's tutorial layer draws the callout).
+    @ViewBuilder private var tutorialTarget: some View {
+        if let n = tutorialNote {
+            let r = noteRect(n).insetBy(dx: -4, dy: -3)
+            if r.maxX > 0, r.maxY > 0, r.minX < gridSize.width, r.minY < gridSize.height {
+                Color.clear
+                    .frame(width: r.width, height: r.height)
+                    .onboardingTarget(.note)   // before the padding that places it
+                    .padding(.leading, max(r.minX, 0))
+                    .padding(.top, max(r.minY, 0))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private func followPlayhead(_ p: Double) {

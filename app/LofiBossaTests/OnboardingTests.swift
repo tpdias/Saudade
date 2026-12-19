@@ -92,6 +92,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(song.isPianoRollOpen)
         XCTAssertEqual(song.editingTrack, .piano)
         XCTAssertEqual(song.tutorialNoteID, note.id)
+        XCTAssertEqual(song.selectedNoteIDs, [note.id], "selected, so the first drag moves it (iPhone)")
         let loop = try XCTUnwrap(song.loopRange)
         XCTAssertTrue(loop.contains(note.start), "the loop plays the note back")
 
@@ -108,6 +109,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(song.project.versions.count, 2, "the edit is kept as a version")
         XCTAssertNil(song.loopRange)
         XCTAssertEqual(song.inspectorTab, .talk)
+        XCTAssertTrue(song.opensTalk, "Talk is brought into view (iPad inspector, iPhone sheet)")
         session.onboarding.next()
         XCTAssertEqual(session.onboarding.step, .done)
         session.onboarding.next()
@@ -147,6 +149,25 @@ final class OnboardingTests: XCTestCase {
         onboarding.next()
         XCTAssertNil(onboarding.step)
         XCTAssertEqual(onboarding.celebrationCount, 2, "Done is only a button")
+    }
+
+    /// The Talk callout steps aside the moment a message is added, not on the next poll, so it
+    /// never lands on the new message.
+    func testTheTalkCalloutStepsAsideAsSoonAsAMessageIsSent() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.next()   // past the writing step
+        onboarding.next()   // past the note step
+        XCTAssertEqual(onboarding.step, .talk)
+        XCTAssertFalse(onboarding.talkSent)
+        let song = try XCTUnwrap(onboarding.song)
+        let added = try XCTUnwrap(song.chat.onTurnAdded)
+        added()
+        XCTAssertTrue(onboarding.talkSent)
+        onboarding.skip()
+        XCTAssertNil(song.chat.onTurnAdded, "the hook goes with the tutorial")
     }
 
     /// The done card promises Generate New Take only once the model can write: a cold first

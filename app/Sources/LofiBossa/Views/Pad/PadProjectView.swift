@@ -63,6 +63,14 @@ struct PadProjectView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lfbShowInspector)) { _ in
             if !inspectorShown { toggleInspector() }
         }
+        // The tutorial's Talk step: the inspector, on Talk, even in portrait (also when the
+        // request came before this screen was up).
+        .task(id: model.opensTalk) {
+            guard model.opensTalk else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            model.opensTalk = false
+            if !inspectorShown { toggleInspector() }
+        }
         .sheet(isPresented: $showExport) { PadExportSheet(model: model) }
         .sheet(isPresented: $showLog) { PadLogSheet(log: model.generator.fullLog) }
         .alert("Rename Project", isPresented: $renaming) {

@@ -73,6 +73,9 @@ final class ProjectViewModel {
     var inspectorTab: InspectorTab = .sound
     /// Set by Song ▸ Talk to Your Song (⌘T): Talk's field takes focus when it next shows.
     var focusesTalkField = false
+    /// Asks a compact layout (the iPhone) to present Talk, without putting the keyboard up: the
+    /// tutorial's Talk step, whose starter chip should stay in view.
+    var opensTalk = false
 
     /// Opens Talk with its field ready to type in (the commands also show the inspector).
     func startTalking() {
