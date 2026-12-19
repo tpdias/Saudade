@@ -41,6 +41,8 @@ struct InspireCard: View {
                     .padding(.vertical, -10)
             }
 
+            // Locked in the tutorial; the ? above still opens.
+            Group {
             HStack(alignment: .top, spacing: SaudadeSpace.s12) {
                 pictureWell
                 VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
@@ -75,6 +77,8 @@ struct InspireCard: View {
                 }
             default: EmptyView()
             }
+            }
+            .disabled(locked)
         }
         .padding(SaudadeSpace.s16)
         .background(Color.surface, in: RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous))
@@ -82,7 +86,6 @@ struct InspireCard: View {
             RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous)
                 .strokeBorder(Color.hairline, lineWidth: SaudadeStroke.hairline)
         }
-        .disabled(locked)
         .animation(.snappy, value: model.state)
         .onDisappear { model.cancel() }
     }

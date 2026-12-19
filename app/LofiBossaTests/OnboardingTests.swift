@@ -26,6 +26,15 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(condition(), "timed out", file: file, line: line)
     }
 
+    /// Moves the note step's note up a tone, as a drag does.
+    private func moveTheNote(_ session: AppSession) throws {
+        let song = try XCTUnwrap(session.onboarding.song)
+        var notes = try XCTUnwrap(song.project.currentSnapshot).track(.piano).notes
+        let i = try XCTUnwrap(notes.firstIndex { $0.id == session.onboarding.targetNote })
+        notes[i].pitch += 2
+        song.updateEditingNotes(notes, for: .piano)
+    }
+
     /// Walks the tutorial to its Generate step.
     private func toGenerate(_ session: AppSession) {
         let onboarding = session.onboarding
@@ -96,13 +105,19 @@ final class OnboardingTests: XCTestCase {
         let loop = try XCTUnwrap(song.loopRange)
         XCTAssertTrue(loop.contains(note.start), "the loop plays the note back")
 
-        // A finished edit moves on (after the loop has played it back); Next does it at once.
+        // Next waits for the drag; a finished edit turns it on (no moving on by itself: the loop
+        // keeps playing the change).
+        session.onboarding.next()
+        XCTAssertEqual(session.onboarding.step, .note, "Next waits for the note to be moved")
+        XCTAssertFalse(session.onboarding.noteMoved)
         XCTAssertNotNil(song.onNoteEdit)
         var notes = snapshot.track(.piano).notes
         let i = try XCTUnwrap(notes.firstIndex { $0.id == note.id })
         notes[i].pitch += 2
         song.updateEditingNotes(notes, for: .piano)
         XCTAssertNil(song.onNoteEdit, "the edit was noticed")
+        XCTAssertTrue(session.onboarding.noteMoved)
+        XCTAssertEqual(session.onboarding.step, .note, "no auto-advance after the drag")
         session.onboarding.next()
         XCTAssertEqual(session.onboarding.step, .talk)
         XCTAssertFalse(song.isPianoRollOpen)
@@ -111,9 +126,9 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(song.inspectorTab, .talk)
         XCTAssertTrue(song.opensTalk, "Talk is brought into view (iPad inspector, iPhone sheet)")
         session.onboarding.next()
-        XCTAssertEqual(session.onboarding.step, .done)
-        session.onboarding.next()
-        XCTAssertNil(session.onboarding.step)
+        XCTAssertEqual(session.onboarding.step, .talk, "Next waits for a Talk change")
+        session.onboarding.skip()
+        XCTAssertNil(session.onboarding.step, "Skip always works")
     }
 
     /// A step the user *does* (moving the note, hearing a Talk change) is celebrated once; a step
@@ -145,7 +160,11 @@ final class OnboardingTests: XCTestCase {
         await song.chat.send("Softer drums")
         await waitUntil({ onboarding.celebration?.kind == .talk })
         XCTAssertEqual(onboarding.celebrationCount, 2, "hearing the Talk change is celebrated")
-        await waitUntil({ onboarding.step == .done }, timeout: 5)
+        XCTAssertTrue(onboarding.talkHeard)
+        try? await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(onboarding.step, .talk, "no auto-advance: the user presses Next")
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .done)
         onboarding.next()
         XCTAssertNil(onboarding.step)
         XCTAssertEqual(onboarding.celebrationCount, 2, "Done is only a button")
@@ -159,6 +178,7 @@ final class OnboardingTests: XCTestCase {
         toGenerate(session)
         onboarding.generate(name: "Rainy Study")
         onboarding.next()   // past the writing step
+        try moveTheNote(session)
         onboarding.next()   // past the note step
         XCTAssertEqual(onboarding.step, .talk)
         XCTAssertFalse(onboarding.talkSent)
@@ -168,6 +188,26 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(onboarding.talkSent)
         onboarding.skip()
         XCTAssertNil(song.chat.onTurnAdded, "the hook goes with the tutorial")
+    }
+
+    /// Next on the Talk step turns on once any reply is in (one the reader didn't understand,
+    /// or one that failed), so nobody is stuck.
+    func testAnyTalkReplyTurnsNextOn() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.next()   // past the writing step
+        try moveTheNote(session)
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .talk)
+        let song = try XCTUnwrap(onboarding.song)
+        song.chat = SongChat(model: song, responder: nil)
+        await song.chat.send("zzz qqq")   // nothing the keyword reader knows
+        await waitUntil({ onboarding.talkHeard })
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .done)
+        onboarding.skip()
     }
 
     /// The done card promises Generate New Take only once the model can write: a cold first
@@ -186,8 +226,19 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(CelebrationChime.pitches(key: "C major"), [72, 76, 79, 84])   // C E G C
         XCTAssertEqual(CelebrationChime.pitches(key: "F# major"), [66, 70, 73, 78])
         XCTAssertEqual(CelebrationChime.pitches(key: nil), [72, 76, 79, 84], "no key: C major")
-        XCTAssertEqual(CelebrationChime.gap(bpm: 72), 60 / 72 / 8, accuracy: 0.001)
-        XCTAssertEqual(CelebrationChime.gap(bpm: 200), 0.07, "never a blur")
+        XCTAssertEqual(CelebrationChime.gap(bpm: 96), 60 / 96 / 8, accuracy: 0.001)
+        XCTAssertEqual(CelebrationChime.gap(bpm: 72), 0.08, "a quick run, never a melody")
+        XCTAssertEqual(CelebrationChime.gap(bpm: 200), 0.05, "never a blur")
+        // The "da": the home chord an octave up, its top a third above the run's last note.
+        XCTAssertEqual(CelebrationChime.chord(key: "A minor"), [81, 84, 88])   // A C E
+        XCTAssertEqual(CelebrationChime.chord(key: "C major"), [84, 88, 91])   // C E G
+        for key in ["A minor", "C major", "F# major", "Bb minor"] {
+            let (root, minor) = CelebrationChime.parse(key)
+            let inChord = Set([0, minor ? 3 : 4, 7].map { ($0 + root) % 12 })
+            for p in CelebrationChime.pitches(key: key) + CelebrationChime.chord(key: key) {
+                XCTAssertTrue(inChord.contains(p % 12), "\(p) is in \(key)'s home chord")
+            }
+        }
     }
 
     func testALibraryWithSongsGetsNoTutorial() {

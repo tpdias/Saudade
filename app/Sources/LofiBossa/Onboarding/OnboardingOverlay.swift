@@ -48,6 +48,13 @@ private struct StepCopy {
     /// What VoiceOver reads instead of `body`, where the step is done differently without
     /// sight (the note step: no dragging, swipe up or down on the note).
     var spokenBody: LocalizedStringKey? = nil
+    /// Next is off until the step is done (the note moved, the Talk reply in).
+    var actionEnabled = true
+    /// What VoiceOver says about Next while it is off.
+    var actionHint: LocalizedStringKey? = nil
+    /// The app under the scrim still takes taps (the settings' ? buttons): the locked controls
+    /// stay disabled, so only help, the target and Cancel react.
+    var passesTouches = false
 
     @MainActor
     static func of(_ onboarding: Onboarding) -> StepCopy? {
@@ -64,25 +71,37 @@ private struct StepCopy {
         case .mood:
             return StepCopy(title: "Pick a mood",
                             body: "Each mood sets the **tempo, key and sound**. Let's start with **Rainy study**.",
-                            action: "Rainy Study", target: .moods)
+                            action: "Rainy Study", target: .moods, passesTouches: true)
         case .generate:
             return StepCopy(title: "Generate",
                             body: "These are the song's settings. Tap **?** next to any of them to learn more.",
-                            action: "Generate", target: .generate)
+                            action: "Generate", target: .generate, passesTouches: true)
         case .writing:
             return StepCopy(title: "Writing your first song…",
                             body: "Piano, guitar, bass, drums and keys, written **on this device**.",
                             action: nil)
         case .note:
+            if onboarding.noteMoved {
+                return StepCopy(title: "Nice!",
+                                body: "Hear it in the loop. Press **Next** when you're ready.",
+                                target: .note)
+            }
             return StepCopy(title: "Change a note",
                             body: "Drag this note **up or down**. The loop plays it back so you hear the change.",
                             target: .note,
-                            spokenBody: "Find the highlighted piano note, then swipe up or down on it to move it. The loop plays it back so you hear the change.")
+                            spokenBody: "Find the highlighted piano note, then swipe up or down on it to move it. The loop plays it back so you hear the change.",
+                            actionEnabled: false, actionHint: "Move the note first")
         case .talk:
+            if onboarding.talkHeard {
+                return StepCopy(title: "Your song changed",
+                                body: "Ask for more any time, in your own words. Press **Next** to finish.",
+                                target: .talk)
+            }
             if onboarding.talkSent { return nil }   // the reply is coming: nothing in its way
             return StepCopy(title: "Ask for a change",
                             body: "Say it in your own words, or tap **Softer drums**. You hear it at once.",
-                            target: .talk)
+                            target: .talk,
+                            actionEnabled: false, actionHint: "Ask for a change first")
         case .done:
             switch onboarding.modelReadiness {
             case .ready:
@@ -260,6 +279,8 @@ private struct OnboardingCard: View {
                     if let action = copy.action {
                         Button(action) { onboarding.next() }
                             .buttonStyle(OnboardingNextStyle())
+                            .disabled(!copy.actionEnabled)
+                            .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
                             .keyboardShortcut(.defaultAction)
                             .accessibilityIdentifier("onboarding-next")
                     }
@@ -332,16 +353,41 @@ extension Color {
 }
 
 private struct OnboardingNextStyle: ButtonStyle {
-    @Environment(\.saudadeStyle) private var style
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14, weight: .bold, design: .rounded))
-            .foregroundStyle(style.onGlow)
-            .padding(.horizontal, 18).padding(.vertical, 8)
-            .background(Capsule().fill(style.glow))
-            .shadow(color: style.glow.opacity(0.6), radius: configuration.isPressed ? 4 : 10)
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    func makeBody(configuration: Configuration) -> some View { NextBody(configuration: configuration) }
+
+    /// Dim while the step isn't done; when it turns on it pops and glows, so the eye finds it.
+    private struct NextBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.saudadeStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var pop = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundStyle(style.onGlow.opacity(isEnabled ? 1 : 0.6))
+                .padding(.horizontal, 18).padding(.vertical, 8)
+                .background(Capsule().fill(isEnabled ? style.glow : .white.opacity(0.18)))
+                .shadow(color: style.glow.opacity(isEnabled ? 0.6 : 0), radius: configuration.isPressed ? 4 : 10)
+                .scaleEffect(configuration.isPressed ? 0.95 : (pop ? 1.12 : 1))
+                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+                .onChange(of: isEnabled) { _, now in
+                    guard now, !reduceMotion else { return }
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { pop = true }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) { pop = false }
+                    }
+                }
+        }
+    }
+}
+
+private struct OptionalHint: ViewModifier {
+    let text: LocalizedStringKey?
+    func body(content: Content) -> some View {
+        if let text { content.accessibilityHint(text) } else { content }
     }
 }
 
@@ -395,6 +441,7 @@ private struct CoachMark: View {
 
         ZStack(alignment: .topLeading) {
             Scrim(hole: hole)
+                .allowsHitTesting(!copy.passesTouches)
             PulsingRing(size: hole.size)
                 .offset(x: hole.minX, y: hole.minY)
                 .allowsHitTesting(false)
@@ -460,6 +507,8 @@ private struct CoachMark: View {
                 if let action = copy.action {
                     Button(action) { onboarding.next() }
                         .buttonStyle(OnboardingNextStyle())
+                        .disabled(!copy.actionEnabled)
+                        .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
                         .accessibilityIdentifier("onboarding-next")
                 }
             }
@@ -476,7 +525,8 @@ private struct CoachMark: View {
                 .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
+        // Modal for VoiceOver, except where the app under it takes taps (the ? buttons).
+        .accessibilityAddTraits(copy.passesTouches ? [] : .isModal)
     }
 }
 

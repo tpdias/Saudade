@@ -7,6 +7,10 @@ struct SectionHelp: View {
     let title: LocalizedStringKey
     let text: LocalizedStringKey
     @State private var isShown = false
+    @State private var pulse = false
+    @Environment(\.highlightsHelp) private var highlighted
+    @Environment(\.saudadeStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button { isShown = true } label: {
@@ -16,6 +20,19 @@ struct SectionHelp: View {
                 .frame(width: SaudadePlatform.current.isTouch ? 44 : 28,
                        height: SaudadePlatform.current.isTouch ? 44 : 28)
                 .contentShape(Rectangle())
+                .overlay {
+                    // The tutorial's "Tap ? to learn more": a soft ring that breathes.
+                    if highlighted {
+                        Circle()
+                            .stroke(style.glow.opacity(pulse ? 0.3 : 0.9), lineWidth: 2)
+                            .frame(width: 26, height: 26)
+                            .scaleEffect(pulse && !reduceMotion ? 1.25 : 1)
+                            .onAppear {
+                                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
+                            }
+                            .allowsHitTesting(false)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("About \(Text(title))"))
@@ -37,4 +54,9 @@ struct SectionHelp: View {
             .presentationCompactAdaptation(.sheet)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The tutorial points at the ? buttons: they get a soft ring.
+    @Entry var highlightsHelp = false
 }

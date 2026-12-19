@@ -54,6 +54,10 @@ final class Onboarding {
     /// The Talk step's message was sent: its callout steps aside while the reply comes, then
     /// the tutorial moves on.
     private(set) var talkSent = false
+    /// The note step's note was moved: its Next turns on (the step waits for the drag).
+    private(set) var noteMoved = false
+    /// The Talk step's reply is in (or failed): its Next turns on.
+    private(set) var talkHeard = false
     /// The "well done" showing now (confetti, chime): after the note is moved and after the
     /// first Talk change is heard. Never after a step that's only a button press.
     private(set) var celebration: Celebration?
@@ -136,8 +140,8 @@ final class Onboarding {
         case .mood: go(.generate)                       // the flow picks the mood itself
         case .generate: generate(name: name)            // the callout's own Generate
         case .writing: openSong()
-        case .note: toTalk()
-        case .talk: timer?.cancel(); go(.done)
+        case .note: if noteMoved { toTalk() }      // Next waits for the drag
+        case .talk: if talkHeard { timer?.cancel(); go(.done) }
         case .done: finish()
         }
     }
@@ -205,6 +209,8 @@ final class Onboarding {
         let notes = snapshot.track(Self.noteTrack).notes
         let target = Self.targetNote(in: notes)
         targetNote = target?.id
+        // No note to drag (never for the bundled song): Next works at once, so nobody is stuck.
+        noteMoved = target == nil
         if let target {
             let bar = snapshot.beatGrid.map { 4 * 60 / $0.bpm } ?? 3
             let start = (target.start / bar).rounded(.down) * bar
@@ -237,17 +243,13 @@ final class Onboarding {
         #endif
     }
 
-    /// A note was changed in the roll: let the loop play it back, then move on to Talk.
+    /// A note was changed in the roll: celebrate, and turn on Next. The loop keeps playing the
+    /// change; the user moves on when they've heard it.
     private func noteEdited() {
         guard step == .note else { return }
         song?.onNoteEdit = nil
+        noteMoved = true
         celebrate(.note)
-        timer?.cancel()
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, let self, self.step == .note else { return }
-            self.toTalk()
-        }
     }
 
     private func toTalk() {
@@ -268,8 +270,10 @@ final class Onboarding {
             }
         }
         talkSent = false
+        talkHeard = false
         go(.talk)
-        // A message sent from Talk (a chip or typed) moves on once its reply is in.
+        // A message sent from Talk (a chip or typed): once its reply is in, celebrate and turn
+        // on Next. A reply that failed turns Next on too, so nobody gets stuck.
         timer = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(300))
@@ -277,10 +281,8 @@ final class Onboarding {
                 guard let turn = chat.turns.last else { continue }
                 self.talkSent = true   // already set by `onTurnAdded`; this covers a turn added before
                 if turn.state != .thinking {
+                    self.talkHeard = true
                     if turn.state == .answered { self.celebrate(.talk) }
-                    try? await Task.sleep(for: .seconds(2.5))   // time to read the reply
-                    guard !Task.isCancelled, self.step == .talk else { return }
-                    self.go(.done)
                     return
                 }
             }
@@ -332,6 +334,8 @@ final class Onboarding {
         targetNote = nil
         writingProgress = 0
         talkSent = false
+        noteMoved = false
+        talkHeard = false
     }
 
     private func go(_ next: Step) {
