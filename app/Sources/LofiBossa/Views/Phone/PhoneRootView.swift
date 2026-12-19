@@ -21,6 +21,7 @@ struct PhoneRootView: View {
                 .navigationDestination(isPresented: projectIsOpen) {
                     if let model = session.activeModel {
                         PhoneProjectView(model: model, exportOnOpen: $exportOnOpen)
+                    .environment(\.noteReveal, model.notesRevealed)
                             .id(model.project.id)
                     } else {
                         ProgressView()

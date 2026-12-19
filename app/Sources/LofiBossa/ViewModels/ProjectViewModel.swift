@@ -76,6 +76,8 @@ final class ProjectViewModel {
     /// Asks a compact layout (the iPhone) to present Talk, without putting the keyboard up: the
     /// tutorial's Talk step, whose starter chip should stay in view.
     var opensTalk = false
+    /// While the tutorial "writes" this (ready-made) song: how much of it the stage shows, 0...1.
+    var notesRevealed: Double?
 
     /// Opens Talk with its field ready to type in (the commands also show the inspector).
     func startTalking() {

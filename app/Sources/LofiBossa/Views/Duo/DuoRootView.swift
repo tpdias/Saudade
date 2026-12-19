@@ -26,6 +26,7 @@ struct DuoRootView: View {
                 if let model = session.activeModel, model.project.id == id {
                     if mode == .tabletop {
                         DuoTabletopView(model: model)
+                    .environment(\.noteReveal, model.notesRevealed)
                     } else {
                         DuoTwoPageProjectView(model: model)
                     }

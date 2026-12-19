@@ -632,16 +632,28 @@ private struct SettingRow<Content: View>: View {
         self.content = content()
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: SaudadeSpace.s12) {
-                label.frame(width: 92, alignment: .leading)
-                content
+        // At accessibility text sizes the label goes above its controls: in the 92 pt column it
+        // broke mid-word ("Lengt / h").
+        if typeSize.isAccessibilitySize {
+            stacked
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: SaudadeSpace.s12) {
+                    label.fixedSize().frame(minWidth: 92, alignment: .leading)   // never broken mid-word
+                    content
+                }
+                stacked
             }
-            VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
-                label
-                HStack(spacing: SaudadeSpace.s12) { content }
-            }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+            label
+            HStack(spacing: SaudadeSpace.s12) { content }
         }
     }
 

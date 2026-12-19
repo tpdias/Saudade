@@ -43,6 +43,7 @@ struct RootView: View {
         case .project(let id):
             if let model = session.activeModel, model.project.id == id {
                 ProjectStageView(model: model, showInspector: $showInspector)
+                    .environment(\.noteReveal, model.notesRevealed)
                     .inspector(isPresented: $showInspector) {
                         InspectorView(model: model)
                             .inspectorColumnWidth(min: 240, ideal: SaudadeSize.inspector, max: 340)

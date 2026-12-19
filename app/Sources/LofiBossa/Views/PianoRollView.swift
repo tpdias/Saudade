@@ -193,16 +193,23 @@ struct PianoRollView: View {
     /// scrolls sideways there instead of squeezing its controls. The Mac is unchanged.
     @ViewBuilder private var header: some View {
         #if os(iOS)
-        ScrollView(.horizontal, showsIndicators: false) { headerRow }
+        ScrollView(.horizontal, showsIndicators: false) { headerRow(compact: false) }
         #else
-        headerRow
+        // A narrow window drops the zoom and view toggles (zoom stays on ⌘+ / ⌘−), then scrolls,
+        // rather than pushing the window wider than the screen.
+        ViewThatFits(in: .horizontal) {
+            headerRow(compact: false)
+            headerRow(compact: true)
+            ScrollView(.horizontal, showsIndicators: false) { headerRow(compact: true) }
+        }
         #endif
     }
 
-    private var headerRow: some View {
+    private func headerRow(compact: Bool) -> some View {
         HStack(spacing: SaudadeSpace.s12) {
             TrackGlyph(id: track, size: 22)
             Text(track.title).saudadeFont(.headline).foregroundStyle(Color.ink)
+                .lineLimit(1).fixedSize()   // never one letter a line in a narrow window
 
             Picker("Tool", selection: $tool) {
                 Image(systemName: "cursorarrow").tag(Tool.select)
@@ -223,7 +230,8 @@ struct PianoRollView: View {
             .pickerStyle(.menu).fixedSize()
             .onAppear { if grid != nil, snapChoice == "s:0.25" { snapChoice = "b:0.25" } }
 
-            Toggle("Other parts", isOn: $showOtherParts).toggleStyle(.button).controlSize(.small)
+            if !compact {
+            Toggle("Other parts", isOn: $showOtherParts).toggleStyle(.button).controlSize(.small).fixedSize()
                 .help("Show the other instruments' notes, each in its own colour, faded")
 
             HStack(spacing: 2) {
@@ -231,15 +239,16 @@ struct PianoRollView: View {
                     .help("Zoom out (⌘−)").disabled(zoom <= 1.001)
                 Button { zoomBy(1.5) } label: { Image(systemName: "plus.magnifyingglass") }
                     .help("Zoom in (⌘+)").disabled(zoom >= maxZoom - 0.001)
-                Slider(value: zoomSliderBinding, in: 0...1).frame(width: 90).controlSize(.small)
+                Slider(value: zoomSliderBinding, in: 0...1).frame(minWidth: 36, maxWidth: 90).controlSize(.small)
                     .help("Zoom the timeline")
                     .accessibilityIdentifier("roll-zoom").accessibilityLabel("Zoom")
                 Button("Fit") { setZoom(1) }.help("Show the whole song (⌘0)").disabled(zoom <= 1.001).fixedSize()
             }
             .buttonStyle(.borderless)
 
-            Toggle("Follow", isOn: $followPlayhead).toggleStyle(.button).controlSize(.small)
+            Toggle("Follow", isOn: $followPlayhead).toggleStyle(.button).controlSize(.small).fixedSize()
                 .help("Scroll along with the playhead while playing")
+            }
 
             #if os(iOS)
             if !pencilUsed {
@@ -255,18 +264,19 @@ struct PianoRollView: View {
 
             if !selectedNotes.isEmpty {
                 Text("\(selectedNotes.count) selected").saudadeFont(.caption).foregroundStyle(Color.ink2)
+                    .lineLimit(1).fixedSize()
                 HStack(spacing: 6) {
                     Image(systemName: "speaker.wave.1").font(.caption)
                     Slider(value: loudnessBinding, in: 1...127) { editing in
                         editing ? model.beginNoteGesture() : model.endNoteGesture()
                     }
-                    .frame(width: 90)
+                    .frame(minWidth: 36, maxWidth: 90)
                 }
                 Button(role: .destructive, action: deleteSelection) { Image(systemName: "trash") }
                     .buttonStyle(.plain)
             }
 
-            Button("Done") { model.closeEditor() }.buttonStyle(.saudadePrimary).controlSize(.small)
+            Button("Done") { model.closeEditor() }.buttonStyle(.saudadePrimary).controlSize(.small).fixedSize()
                 .accessibilityIdentifier("roll-done")
         }
         .padding(.horizontal, SaudadeSpace.s12).padding(.vertical, SaudadeSpace.s8)
