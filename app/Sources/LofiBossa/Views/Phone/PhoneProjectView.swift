@@ -454,7 +454,8 @@ struct PhoneStatusLine: View {
                 case .generating(let startedAt, _):
                     TimelineView(.periodic(from: startedAt, by: 1)) { timeline in
                         let elapsed = max(Int(timeline.date.timeIntervalSince(startedAt)), 0)
-                        StatusBanner(.working, Text("Writing a new take · \(elapsed) s").monospacedDigit(),
+                        StatusBanner(.working, model.writtenUpTo.map { Text("Writing… \(formatTimecode($0)) of \(formatTimecode(model.duration))").monospacedDigit() }
+                                               ?? Text("Writing a new take · \(elapsed) s").monospacedDigit(),
                                      action: .init("Cancel", perform: model.cancelGenerate))
                     }
                     .accessibilityIdentifier("generating-banner")

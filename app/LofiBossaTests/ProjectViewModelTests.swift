@@ -961,4 +961,70 @@ final class ProjectViewModelTests: XCTestCase {
         XCTAssertEqual(project.songGroove, Project.defaultGroove)
         XCTAssertEqual(project.songDynamics, Project.defaultDynamics)
     }
+
+    // MARK: a long take, written in parts
+
+    private func waitFor(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(condition(), "timed out", file: file, line: line)
+    }
+
+    func testALongTakePlaysItsStartWhileTheRestIsWritten() async {
+        await generate(seed: 1)
+        let before = model.project.currentVersionID
+        generator.partialLengths = [8, 14]
+        generator.partialDelay = .milliseconds(250)
+        model.generate()
+        await waitFor { model.writtenUpTo == 8 }
+        XCTAssertTrue(model.isGenerating)
+        XCTAssertFalse(model.isWritingStart)
+        XCTAssertTrue(model.isPlaying, "the start plays as soon as it lands")
+        XCTAssertEqual(model.displayedSnapshot?.lengthSeconds, 8)
+        XCTAssertEqual(model.duration, 20, "the lanes keep the whole take's width")
+        XCTAssertEqual(model.project.currentVersionID, before, "no version until the take is whole")
+        await waitFor { model.writtenUpTo == 14 }
+        await waitUntilIdle()
+        XCTAssertNil(model.writtenUpTo)
+        XCTAssertEqual(versions.count, 2, "one new take, not one per part")
+        XCTAssertEqual(model.displayedSnapshot?.lengthSeconds, 20)
+        model.pause()
+    }
+
+    func testStoppingPartWayKeepsTheTakeThereWas() async {
+        await generate(seed: 1)
+        let before = model.project.currentSnapshot
+        generator.partialLengths = [8]
+        generator.partialDelay = .seconds(5)
+        model.generate()
+        await waitFor { model.writtenUpTo == 8 }
+        model.cancelGenerate()
+        await waitUntilIdle()
+        XCTAssertNil(model.writtenUpTo)
+        XCTAssertEqual(versions.count, 1)
+        XCTAssertEqual(model.displayedSnapshot, before)
+        model.pause()
+    }
+
+    func testMixChangesWhileWritingReachTheFinishedTake() async {
+        await generate(seed: 1)
+        generator.partialLengths = [8]
+        generator.partialDelay = .milliseconds(300)
+        model.generate()
+        await waitFor { model.writtenUpTo == 8 }
+        model.setMuted(true, for: .drums)
+        XCTAssertEqual(model.displayedSnapshot?.track(.drums).isMuted, true, "the keys answer at once")
+        await waitUntilIdle()
+        XCTAssertEqual(model.project.currentSnapshot?.track(.drums).isMuted, true)
+        model.pause()
+    }
+
+    func testALongTakeIsWrittenThirtySecondsAtATime() {
+        XCTAssertEqual(OnDeviceGeneratorClient.parts(for: 90), [30, 30, 30])
+        XCTAssertEqual(OnDeviceGeneratorClient.parts(for: 60), [30, 30])
+        XCTAssertEqual(OnDeviceGeneratorClient.parts(for: 75), [30, 45], "a short last bit joins the part before it")
+        XCTAssertEqual(OnDeviceGeneratorClient.parts(for: 100), [30, 30, 40])
+        XCTAssertEqual(OnDeviceGeneratorClient.parts(for: 180), [30, 30, 30, 30, 30, 30])
+        XCTAssertEqual(OnDeviceGeneratorClient.parts(for: 45), [45], "a short take is written at once")
+        XCTAssertEqual(OnDeviceGeneratorClient.parts(for: 30), [30])
+    }
 }

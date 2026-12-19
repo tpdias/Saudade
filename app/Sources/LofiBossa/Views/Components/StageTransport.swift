@@ -71,7 +71,7 @@ struct StageTransport: View {
                 }
             }
 
-            GeneratorStateText(status: model.status, phase: model.phase)
+            GeneratorStateText(status: model.status, phase: model.phase, writtenUpTo: model.writtenUpTo, of: model.duration)
         }
         .padding(.horizontal, SaudadeSpace.contentInset)
         .frame(height: SaudadeSize.transportHeight())
@@ -94,9 +94,19 @@ struct StageTransport: View {
 struct GeneratorStateText: View {
     let status: GeneratorStatus
     var phase: GenerationPhase = .idle
+    /// A long take written in parts: how far it is, of how long.
+    var writtenUpTo: Double? = nil
+    var of: Double = 0
 
     var body: some View {
         switch (status, phase) {
+        case (.ready, .generating) where writtenUpTo != nil:
+            HStack(spacing: SaudadeSpace.s8) {
+                ProgressView().controlSize(.small)
+                Text("Writing… \(formatTimecode(writtenUpTo ?? 0)) of \(formatTimecode(of))").monospacedDigit()
+            }
+            .modifier(StateTextStyle())
+            .help("Playing what's written; the rest follows. Stop keeps your current take.")
         case (.starting, _), (.loadingModel, _):
             HStack(spacing: SaudadeSpace.s8) {
                 ProgressView().controlSize(.small)
