@@ -150,10 +150,34 @@ private struct TalkChips: View {
         WrapLayout(spacing: SaudadeSpace.s8) {
             ForEach(items, id: \.self) { item in
                 Button(item) { send(item) }
-                    .buttonStyle(.glass)
+                    .buttonStyle(TalkChipStyle())
                     .saudadeFont(.label)
                     .accessibilityHint("Sends this request")
             }
+        }
+    }
+}
+
+/// A glass chip whose label keeps its full colour when the window isn't the active one (the
+/// system glass button greys it, so the chips looked disabled); greyed only when disabled.
+private struct TalkChipStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ChipBody(configuration: configuration)
+    }
+
+    private struct ChipBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(Color.ink)
+                .padding(.horizontal, SaudadeSpace.s12)
+                .padding(.vertical, 6)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .contentShape(.capsule)
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .opacity(isEnabled ? 1 : 0.45)
         }
     }
 }

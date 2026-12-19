@@ -200,10 +200,15 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     @discardableResult
     private func load(_ url: URL, quietly: Bool = false) async throws -> MusicModel {
         if let pending = pending[url] { return try await pending.value as! MusicModel }
-        let task = Task<AnyObject, Error> { @MainActor in
+        // User-initiated, and held as a process activity: the tutorial promises the model, and
+        // App Nap otherwise slows a first (cold, ~20 s) load to minutes while the window is
+        // in the background.
+        let task = Task<AnyObject, Error>(priority: .userInitiated) { @MainActor in
             if Self.keepsOneModel { self.loaded = [:] }
             let start = Date()
-            let model = try await MusicModel(contentsOf: url, computeUnit: Self.deviceUnit)
+            let model = try await BusyActivity.during("Loading the music model") {
+                try await MusicModel(contentsOf: url, computeUnit: Self.deviceUnit)
+            }
             self.loaded[url] = model
             self.note(String(format: "Loaded %@ in %.1f s", url.lastPathComponent, Date().timeIntervalSince(start)))
             return model
@@ -451,8 +456,21 @@ extension OnDeviceGeneratorClient {
     /// Runs `job` off the main actor; cancelling the caller cancels it.
     fileprivate static func detachedJob<T: Sendable>(priority: TaskPriority,
                                                      _ job: @escaping @Sendable () async throws -> T) async throws -> T {
-        let task = Task.detached(priority: priority, operation: job)
+        let task = Task.detached(priority: priority) {
+            try await BusyActivity.during("Writing music") { try await job() }
+        }
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+}
+
+/// Keeps the system from napping or idling the app while the model loads or writes, even with
+/// the window in the background (App Nap throttles a background app's work by default).
+enum BusyActivity {
+    nonisolated static func during<T>(_ reason: String, _ body: () async throws -> T) async rethrows -> T {
+        let token = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                          reason: reason)
+        defer { ProcessInfo.processInfo.endActivity(token) }
+        return try await body()
     }
 }
 
