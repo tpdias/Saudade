@@ -149,6 +149,17 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(onboarding.celebrationCount, 2, "Done is only a button")
     }
 
+    /// The done card promises Generate New Take only once the model can write: a cold first
+    /// launch is still loading it when the tutorial ends.
+    func testTheDoneCardFollowsTheModel() {
+        typealias R = Onboarding.ModelReadiness
+        XCTAssertEqual(R(.ready), .ready)
+        XCTAssertEqual(R(.starting), .loading)
+        XCTAssertEqual(R(.loadingModel), .loading)
+        XCTAssertEqual(R(.offline(reason: "no model")), .unavailable)
+        XCTAssertEqual(R(nil), .unavailable)
+    }
+
     func testTheChimeIsTheSongsHomeChord() {
         XCTAssertEqual(CelebrationChime.pitches(key: "A minor"), [69, 72, 76, 81])   // A C E A
         XCTAssertEqual(CelebrationChime.pitches(key: "C major"), [72, 76, 79, 84])   // C E G C

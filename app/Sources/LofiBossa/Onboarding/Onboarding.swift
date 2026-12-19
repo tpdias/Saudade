@@ -61,6 +61,22 @@ final class Onboarding {
     @ObservationIgnored private(set) var celebrationCount = 0
 
     var isRunning: Bool { step != nil }
+
+    /// Whether the music model can write a new take yet: the done card only promises Generate
+    /// New Take once it can (a cold first launch loads the model for ~20 s).
+    enum ModelReadiness: Equatable {
+        case ready, loading, unavailable
+
+        init(_ status: GeneratorStatus?) {
+            switch status {
+            case .ready?: self = .ready
+            case .starting?, .loadingModel?: self = .loading
+            case .offline?, nil: self = .unavailable
+            }
+        }
+    }
+
+    var modelReadiness: ModelReadiness { ModelReadiness(song?.status) }
     /// While the New Song flow is under the tutorial, its settings are shown but locked: the
     /// song that opens is Rainy study's.
     var locksSettings: Bool { if let step { step >= .mood && step <= .generate } else { false } }

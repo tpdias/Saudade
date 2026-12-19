@@ -84,9 +84,20 @@ private struct StepCopy {
                             body: "Say it in your own words, or tap **Softer drums**. You hear it at once.",
                             target: .talk)
         case .done:
-            return StepCopy(title: "Your turn",
-                            body: "Your first song is ready. **Generate New Take** writes a new one on this device. Drag notes, turn the knobs in **Sound**, or ask in **Talk**.",
-                            action: "Done")
+            switch onboarding.modelReadiness {
+            case .ready:
+                return StepCopy(title: "Your turn",
+                                body: "Your first song is ready. **Generate New Take** writes a new one on this device. Drag notes, turn the knobs in **Sound**, or ask in **Talk**.",
+                                action: "Done")
+            case .loading:
+                return StepCopy(title: "Your turn",
+                                body: "Your first song is ready. Drag notes, turn the knobs in **Sound**, or ask in **Talk**. **Generate New Take** works once the music model is ready.",
+                                action: "Done")
+            case .unavailable:
+                return StepCopy(title: "Your turn",
+                                body: "Your first song is ready. Drag notes, turn the knobs in **Sound**, or ask in **Talk**.",
+                                action: "Done")
+            }
         }
     }
 }
@@ -175,6 +186,30 @@ private struct ScrimShape: Shape {
 
 // MARK: - Card
 
+/// On the done card: whether Generate New Take can write yet, kept current while the card shows.
+private struct ModelReadinessLine: View {
+    let readiness: Onboarding.ModelReadiness
+
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            switch readiness {
+            case .loading:
+                ProgressView().controlSize(.small).tint(.white)
+                Text("Getting the music model ready…")
+            case .ready:
+                Image(systemName: "checkmark.circle.fill")
+                Text("Ready to write new takes")
+            case .unavailable:
+                EmptyView()
+            }
+        }
+        .saudadeFont(.label)
+        .foregroundStyle(.white.opacity(0.85))
+        .accessibilityElement(children: .combine)
+        .animation(.default, value: readiness)
+    }
+}
+
 private struct OnboardingCard: View {
     let onboarding: Onboarding
     let copy: StepCopy
@@ -229,6 +264,10 @@ private struct OnboardingCard: View {
                 .padding(.top, SaudadeSpace.s20)
                 if step == .writing {
                     WritingBar(progress: onboarding.writingProgress)
+                        .padding(.top, SaudadeSpace.s12)
+                }
+                if step == .done {
+                    ModelReadinessLine(readiness: onboarding.modelReadiness)
                         .padding(.top, SaudadeSpace.s12)
                 }
             }
