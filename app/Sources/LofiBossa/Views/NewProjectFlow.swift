@@ -73,6 +73,8 @@ struct NewProjectFlow: View {
                 footer
             }
         }
+        // The callouts here say "Tap ? to learn more".
+        .environment(\.highlightsHelp, onboarding.step == .mood || onboarding.step == .generate)
         .onboardingHost(onboarding, cards: false)
         .onAppear {
             guard onboarding.isRunning else { return }
@@ -486,18 +488,17 @@ struct NewProjectSongStep: View {
     }
 
     private var feel: some View {
-        SettingsGroup("Feel",
+        SettingsGroup("Feel", locked: locked,
                       about: "Busyness is how many of the model's notes are kept. Note Length stretches short notes, Groove pulls notes onto the beat, and Dynamics gives the song louder and softer moments.") {
             FeelRow(title: "Busyness", low: "Sparse", high: "Busy", id: "busyness", value: $draft.busyness)
             FeelRow(title: "Note Length", low: "Short", high: "Long", id: "noteLength", value: $draft.noteLength)
             FeelRow(title: "Groove", low: "Loose", high: "Tight", id: "groove", value: $draft.groove)
             FeelRow(title: "Dynamics", low: "Flat", high: "Expressive", id: "dynamics", value: $draft.dynamics)
         }
-        .disabled(locked)
     }
 
     private var keyAndTempo: some View {
-        SettingsGroup("Key and Tempo",
+        SettingsGroup("Key and Tempo", locked: locked,
                       about: "On Auto the model picks a key and a tempo, and the app detects them from what it writes. Choose a key to keep the notes in it, or set your own tempo.") {
             SettingRow("Key") {
                 Picker("Key", selection: $draft.key) {
@@ -534,19 +535,17 @@ struct NewProjectSongStep: View {
                 }
             }
         }
-        .disabled(locked)
     }
 
     private var sound: some View {
-        SettingsGroup("Sound", help: "A bed of sound under the music while it plays",
+        SettingsGroup("Sound", locked: locked, help: "A bed of sound under the music while it plays",
                       about: "A bed of rain, sea, wind or soft noise plays under the music. It carries over to every new take and goes into exports.") {
             BackgroundSoundPicker(background: $draft.background)
         }
-        .disabled(locked)
     }
 
     private var seed: some View {
-        SettingsGroup("Seed", help: "The same seed and settings write the same song, so a take can be made again",
+        SettingsGroup("Seed", locked: locked, help: "The same seed and settings write the same song, so a take can be made again",
                       about: "The same seed and settings write the same song. Keep New Each Time for a fresh take on every Generate, or fix the seed to make a take again.") {
             Picker("Seed", selection: Binding(
                 get: { draft.seed == nil },
@@ -578,7 +577,6 @@ struct NewProjectSongStep: View {
                 }
             }
         }
-        .disabled(locked)
     }
 }
 
@@ -588,11 +586,14 @@ private struct SettingsGroup<Content: View>: View {
     var help: LocalizedStringKey?
     /// The ? beside the heading.
     var about: LocalizedStringKey?
+    /// The tutorial: the controls are shown but locked; the ? still opens.
+    var locked = false
     @ViewBuilder var content: Content
 
-    init(_ title: LocalizedStringKey, help: LocalizedStringKey? = nil,
+    init(_ title: LocalizedStringKey, locked: Bool = false, help: LocalizedStringKey? = nil,
          about: LocalizedStringKey? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.locked = locked
         self.help = help
         self.about = about
         self.content = content()
@@ -609,7 +610,7 @@ private struct SettingsGroup<Content: View>: View {
                     .modifier(OptionalHelp(text: help))
                 if let about { SectionHelp(title: title, text: about).padding(.vertical, -10) }
             }
-            content
+            content.disabled(locked)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

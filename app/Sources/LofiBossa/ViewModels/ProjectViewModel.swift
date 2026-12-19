@@ -806,8 +806,8 @@ final class ProjectViewModel {
     // MARK: Piano-roll editing session
 
     /// Sounds a note through the track's instrument and effects, for auditioning while editing.
-    func previewNote(pitch: Int, velocity: Int, track: TrackID) {
-        audio.preview(pitch: pitch, velocity: velocity, track: track)
+    func previewNote(pitch: Int, velocity: Int, track: TrackID, length: Double = 0.35) {
+        audio.preview(pitch: pitch, velocity: velocity, track: track, length: length)
     }
 
     func openEditor(for track: TrackID) {
