@@ -369,25 +369,18 @@ struct LibraryGridView: View {
 
     @ViewBuilder private var header: some View {
         if isHome {
-            HStack(alignment: .center, spacing: SaudadeSpace.s12) {
-                HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
-                    Text(title)
-                        .saudadeFont(.displayM)
-                        .foregroundStyle(Color.ink)
-                        .accessibilityAddTraits(.isHeader)
-                        .help("Saved automatically on this device.")
-                    Text(countLine)
-                        .saudadeFont(.meta)
-                        .foregroundStyle(Color.ink3)
+            // One row; at a large text size, the filter goes under the title instead of
+            // breaking "All Projects" up a few letters a line.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: SaudadeSpace.s12) {
+                    homeTitle
+                    Spacer(minLength: SaudadeSpace.s12)
+                    styleFilterPicker
                 }
-                Spacer(minLength: SaudadeSpace.s12)
-                Picker("Style", selection: $styleFilter) {
-                    ForEach(LibraryStyleFilter.allCases) { Text($0.title).tag($0) }
+                VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                    homeTitle
+                    styleFilterPicker
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityIdentifier("library-style-filter")
             }
         } else {
             VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
@@ -403,6 +396,29 @@ struct LibraryGridView: View {
                     .foregroundStyle(Color.ink3)
             }
         }
+    }
+
+    private var homeTitle: some View {
+        HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
+            Text(title)
+                .saudadeFont(.displayM)
+                .foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+                .help("Saved automatically on this device.")
+            Text(countLine)
+                .saudadeFont(.meta)
+                .foregroundStyle(Color.ink3)
+        }
+    }
+
+    private var styleFilterPicker: some View {
+        Picker("Style", selection: $styleFilter) {
+            ForEach(LibraryStyleFilter.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityIdentifier("library-style-filter")
     }
 
     private var countLine: String {

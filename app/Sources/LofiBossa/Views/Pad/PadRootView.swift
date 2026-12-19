@@ -78,6 +78,8 @@ struct PadRootView: View {
         SidebarView(selection: selection)
             .scrollContentBackground(.hidden)
             .background(Color.sidebar.ignoresSafeArea())
+            // A fixed-width column: past the first accessibility size its words broke mid-word.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .frame(width: SaudadeSize.Touch.sidebar)
     }
 

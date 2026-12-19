@@ -30,6 +30,29 @@ struct StyleBand<Actions: View>: View {
         HStack(alignment: isCompact ? .center : .bottom, spacing: isCompact ? SaudadeSpace.s12 : SaudadeSpace.s24) {
             let sleeve = isCompact ? SaudadeSize.sleeveCompact : SaudadeSize.sleeveSize()
             sleeveView(size: sleeve)
+            // The actions keep their words while the title has room; in a tight band (a take
+            // being written adds Stop, and the sidebar and inspector are open) they go to icons
+            // rather than squeezing the title to a letter.
+            ViewThatFits(in: .horizontal) {
+                row(iconOnly: false)
+                row(iconOnly: true)
+            }
+        }
+        .foregroundStyle(style.bandInk)
+        .padding(.horizontal, SaudadeSpace.contentInset)
+        .padding(.vertical, isCompact ? SaudadeSpace.s8 : SaudadeSpace.s28)
+        .frame(height: isCompact ? SaudadeSize.bandCompact : SaudadeSize.band)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .background { style.band }
+        .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: isCompact)
+        .animation(SaudadeMotion.animation(SaudadeMotion.themeAnimation, reduceMotion: reduceMotion), value: style)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func row(iconOnly: Bool) -> some View {
+        HStack(alignment: isCompact ? .center : .bottom, spacing: isCompact ? SaudadeSpace.s12 : SaudadeSpace.s24) {
+            let titleRoom: CGFloat = isCompact ? 140 : 240
             Group {
                 if isCompact {
                     HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s12) {
@@ -49,20 +72,11 @@ struct StyleBand<Actions: View>: View {
                     .padding(.bottom, SaudadeSpace.s4)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: titleRoom, idealWidth: titleRoom, maxWidth: .infinity, alignment: .leading)
             HStack(spacing: SaudadeSpace.s8) { actions }
+                .environment(\.bandActionsIconOnly, iconOnly)
                 .fixedSize()
         }
-        .foregroundStyle(style.bandInk)
-        .padding(.horizontal, SaudadeSpace.contentInset)
-        .padding(.vertical, isCompact ? SaudadeSpace.s8 : SaudadeSpace.s28)
-        .frame(height: isCompact ? SaudadeSize.bandCompact : SaudadeSize.band)
-        .frame(maxWidth: .infinity)
-        .clipped()
-        .background { style.band }
-        .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: isCompact)
-        .animation(SaudadeMotion.animation(SaudadeMotion.themeAnimation, reduceMotion: reduceMotion), value: style)
-        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private func sleeveView(size: CGFloat) -> some View {
@@ -137,4 +151,9 @@ extension ProjectViewModel {
         }
     }
     .frame(width: 900)
+}
+
+extension EnvironmentValues {
+    /// The band's actions show only their icons (their names stay in help and VoiceOver).
+    @Entry var bandActionsIconOnly = false
 }

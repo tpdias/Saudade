@@ -168,14 +168,23 @@ private struct TalkChipStyle: ButtonStyle {
     private struct ChipBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.dynamicTypeSize) private var typeSize
+
+        /// A capsule; at the accessibility text sizes a rounded rectangle, since a long chip's
+        /// words wrap there (up to three lines) and a capsule would cut into them.
+        private var shape: AnyShape {
+            typeSize.isAccessibilitySize ? AnyShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) : AnyShape(Capsule())
+        }
 
         var body: some View {
             configuration.label
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                .multilineTextAlignment(.leading)
                 .foregroundStyle(Color.ink)
                 .padding(.horizontal, SaudadeSpace.s12)
                 .padding(.vertical, 6)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .contentShape(.capsule)
+                .glassEffect(.regular.interactive(), in: shape)
+                .contentShape(shape)
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
                 .opacity(isEnabled ? 1 : 0.45)
         }
