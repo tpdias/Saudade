@@ -179,12 +179,12 @@ struct PhoneTrackCard: View {
                     }
                     .opacity(isRewriting && model.rewritingRange == nil ? 0.2 : (track.isMuted ? 0.28 : 1))
                     .allowsHitTesting(false)
-                if hasSong && !model.isGenerating {
+                if hasSong && !model.isWritingStart {
                     Rectangle().fill(Color.playhead).frame(width: SaudadeStroke.playhead)
                         .offset(x: min(max(CGFloat(model.position / duration) * w - 1, 0), w - SaudadeStroke.playhead))
                         .accessibilityHidden(true)
                 }
-                if model.isGenerating { SweepView(color: id.stageColor) }
+                if model.isWritingStart { SweepView(color: id.stageColor) }
                 overlayPill
                     .frame(width: w, height: geo.size.height)
             }

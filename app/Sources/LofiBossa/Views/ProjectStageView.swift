@@ -434,6 +434,7 @@ private struct StageView: View {
             isRewriting: model.rewritingTrack == id,
             rewritingRange: model.rewritingTrack == id ? model.rewritingRange : nil,
             isGeneratingSong: model.isGenerating,
+            writtenUpTo: model.writtenUpTo,
             writeStartedAt: model.writeStartedAt,
             isGeneratorBusy: model.isGeneratorBusy && !model.canQueueRewrite,
             rewriteSlot: model.rewriteSlot(of: id),

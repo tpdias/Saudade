@@ -14,6 +14,10 @@ final class FakeGeneratorClient: GeneratorClient {
     /// "busy" state in between).
     var failure: Error?
     var delay: Duration = .zero
+    /// Hand the take over in parts first (as the device does for a long take): one partial
+    /// take per length here, `partialDelay` apart, then the whole take.
+    var partialLengths: [Double] = []
+    var partialDelay: Duration = .zero
     private(set) var generateCalls = 0
     private(set) var rewriteCalls: [(track: TrackID, range: ClosedRange<Double>?, busyness: Double, noteLength: Double, key: String?)] = []
     private(set) var lastGenerateBusyness: [TrackID: Double] = [:]
@@ -52,11 +56,16 @@ final class FakeGeneratorClient: GeneratorClient {
         let seed = seed ?? UInt32.random(in: 0...UInt32.max)
         let failure = failure, delay = delay
         let detectedKey = detectedKey
+        let partialLengths = partialLengths, partialDelay = partialDelay
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     if delay > .zero { try await Task.sleep(for: delay) }
                     if let failure { throw failure }
+                    for part in partialLengths {
+                        continuation.yield(.partial(Self.song(style: style, length: part, seed: seed, tracks: tracks, busyness: busyness)))
+                        if partialDelay > .zero { try await Task.sleep(for: partialDelay) }
+                    }
                     var result = Self.song(style: style, length: length, seed: seed, tracks: tracks, busyness: busyness)
                     result.detectedKey = music.key ?? detectedKey
                     result.tempo = music.tempo ?? detectedTempo

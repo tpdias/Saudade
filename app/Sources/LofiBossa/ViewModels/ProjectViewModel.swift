@@ -117,9 +117,18 @@ final class ProjectViewModel {
 
     var displayedSnapshot: SongSnapshot? {
         if let id = listeningVersionID { return project.versions.first { $0.id == id }?.snapshot }
+        if let writingTake { return writingTake }
         return project.currentSnapshot
     }
-    var duration: Double { displayedSnapshot?.lengthSeconds ?? project.lengthSeconds }
+    var duration: Double {
+        // A take being written in parts keeps the whole take's width, so the lanes don't jump.
+        if listeningVersionID == nil, let writingTake { return max(writingTake.lengthSeconds, project.lengthSeconds) }
+        return displayedSnapshot?.lengthSeconds ?? project.lengthSeconds
+    }
+    /// How far a long new take is written (it plays up to there), while it is written in parts.
+    var writtenUpTo: Double? { listeningVersionID == nil ? writingTake?.lengthSeconds : nil }
+    /// Writing, with nothing of the new take to hear yet: the lanes show the writing sweep.
+    var isWritingStart: Bool { isGenerating && writtenUpTo == nil }
     var isListeningToPastVersion: Bool { listeningVersionID != nil }
     var listeningVersion: Version? { project.versions.first { $0.id == listeningVersionID } }
 
@@ -132,6 +141,11 @@ final class ProjectViewModel {
     var canRedoVersion: Bool { (currentIndex ?? -1) < project.versions.count - 1 }
     var isGeneratorBusy: Bool { isQueued || { if case .idle = phase { false } else { if case .failed = phase { false } else { true } } }() }
     var isGenerating: Bool { if case .generating = phase { true } else { false } }
+    /// A long new take, as far as it is written: shown and played while the rest is written
+    /// (it becomes a version only once it is whole). nil otherwise.
+    private(set) var writingTake: SongSnapshot?
+    /// Playback reached the end of what's written: it carries on when the next part lands.
+    @ObservationIgnored private var waitingForMore = false
     var rewritingTrack: TrackID? { if case .rewriting(let t, _) = phase { t } else { nil } }
 
     /// What the seed field shows: the pinned value, the last used seed, or "Random".
@@ -201,35 +215,89 @@ final class ProjectViewModel {
                     music: project.music,
                     keeping: locked.isEmpty ? nil : project.currentSnapshot, locked: locked
                 ) {
-                    guard case .finished(var snapshot) = event else { continue }
-                    snapshot = carryOverMixIfSameStyle(onto: snapshot)
-                    // The first take gets the mix the project was made with (a mood's, or a
-                    // picture's and words'), if it is for this style.
-                    if project.currentSnapshot == nil, let starting = project.startingEffects, snapshot.style == project.style {
-                        snapshot.effects = starting
+                    switch event {
+                    case .partial(let snapshot):
+                        showWritingTake(prepared(snapshot, locked: locked))
+                    case .finished(let whole):
+                        let snapshot = prepared(whole, locked: locked)
+                        let resume = waitingForMore
+                        writingTake = nil
+                        waitingForMore = false
+                        let kept = snapshot.trackIDs.filter(locked.contains)
+                        appendVersion(kind: kept.isEmpty ? .newTake(seed: snapshot.seed)
+                                                         : .takeAroundLocked(seed: snapshot.seed, kept: kept),
+                                      changed: Set(snapshot.trackIDs).subtracting(locked), snapshot: snapshot)
+                        if resume { play() }
                     }
-                    // The background isn't part of a style: it carries over to every new take
-                    // (the first one gets what was picked when the project was made).
-                    if let background = project.currentSnapshot?.effects.background ?? project.startingBackground {
-                        snapshot.effects.background = background
-                    }
-                    for i in snapshot.tracks.indices { snapshot.tracks[i].isLocked = locked.contains(snapshot.tracks[i].id) }
-                    let kept = snapshot.trackIDs.filter(locked.contains)
-                    appendVersion(kind: kept.isEmpty ? .newTake(seed: snapshot.seed)
-                                                     : .takeAroundLocked(seed: snapshot.seed, kept: kept),
-                                  changed: Set(snapshot.trackIDs).subtracting(locked), snapshot: snapshot)
                 }
+                // Stop ends the stream without an error: a take still part-written goes away.
+                try Task.checkCancellation()
+                dropWritingTake()
                 phase = .idle
                 startNextRewrite()   // rewrites asked for while this take was written work on the new one
             } catch is CancellationError {
                 queuedRewrites = []
+                dropWritingTake()
                 phase = .idle
             } catch {
                 queuedRewrites = []
+                dropWritingTake()
                 phase = .failed(message: L("That take didn't finish."),
                                 detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
                                 trackScope: nil)
             }
+        }
+    }
+
+    /// A new take as the project keeps it: the mix carried over, the first take's starting mix,
+    /// the background sound, and which tracks were kept locked.
+    private func prepared(_ take: SongSnapshot, locked: Set<TrackID>) -> SongSnapshot {
+        var snapshot = carryOverMixIfSameStyle(onto: take)
+        // The first take gets the mix the project was made with (a mood's, or a picture's and
+        // words'), if it is for this style.
+        if project.currentSnapshot == nil, let starting = project.startingEffects, snapshot.style == project.style {
+            snapshot.effects = starting
+        }
+        // The background isn't part of a style: it carries over to every new take (the first
+        // one gets what was picked when the project was made).
+        if let background = project.currentSnapshot?.effects.background ?? project.startingBackground {
+            snapshot.effects.background = background
+        }
+        // The mix as it is on the part already shown (changed while it was written).
+        if let writingTake { snapshot = carryOverMixIfSameStyle(onto: snapshot, from: writingTake) }
+        for i in snapshot.tracks.indices { snapshot.tracks[i].isLocked = locked.contains(snapshot.tracks[i].id) }
+        return snapshot
+    }
+
+    /// The start of a long take plays from 0:00 as soon as it lands; each longer part swaps in
+    /// under the playhead.
+    private func showWritingTake(_ snapshot: SongSnapshot) {
+        let first = writingTake == nil
+        writingTake = snapshot
+        if listeningVersionID != nil { listeningVersionID = nil }
+        if first {
+            if isPianoRollOpen { closeEditor() }
+            loadIntoAudio(snapshot)
+            seek(to: 0)
+            play()
+        } else {
+            let resume = waitingForMore
+            waitingForMore = false
+            loadIntoAudio(snapshot, resumeIfPlaying: true)
+            if resume { play() }
+        }
+    }
+
+    /// Stop (or a failure) part-way through a long take: back to the take there was.
+    private func dropWritingTake() {
+        guard writingTake != nil else { return }
+        writingTake = nil
+        waitingForMore = false
+        if let current = project.currentSnapshot {
+            loadIntoAudio(current, resumeIfPlaying: true)
+        } else {
+            pause()
+            seek(to: 0)
         }
     }
 
@@ -359,8 +427,8 @@ final class ProjectViewModel {
 
     /// First generate for a new style (or the project's first ever) gets that style's default
     /// instruments and effects; later generates keep whatever the user has set up.
-    private func carryOverMixIfSameStyle(onto fresh: SongSnapshot) -> SongSnapshot {
-        guard let current = project.currentSnapshot, current.style == fresh.style else { return fresh }
+    private func carryOverMixIfSameStyle(onto fresh: SongSnapshot, from source: SongSnapshot? = nil) -> SongSnapshot {
+        guard let current = source ?? project.currentSnapshot, current.style == fresh.style else { return fresh }
         var result = fresh
         result.effects = current.effects
         for i in result.tracks.indices {
@@ -628,6 +696,12 @@ final class ProjectViewModel {
     // MARK: Mix (not versioned)
 
     private func mutateCurrentTrack(_ id: TrackID, _ body: (inout Track) -> Void) {
+        // A take being written shows (and plays) its own copy of the mix: change it too, so the
+        // keys answer now; each part that lands carries the current take's mix over again.
+        if var take = writingTake, let ti = take.tracks.firstIndex(where: { $0.id == id }) {
+            body(&take.tracks[ti]); writingTake = take
+            if currentIndex == nil { pushMixToAudio() }
+        }
         guard let vi = currentIndex else { return }
         guard let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == id }) else { return }
         body(&project.versions[vi].snapshot.tracks[ti])
@@ -651,6 +725,7 @@ final class ProjectViewModel {
     }
 
     func setEffects(_ effects: MixEffects) {
+        writingTake?.effects = effects
         guard let vi = currentIndex else { return }
         let old = project.versions[vi].snapshot.effects
         project.versions[vi].snapshot.effects = effects
@@ -811,6 +886,7 @@ final class ProjectViewModel {
     }
 
     func openEditor(for track: TrackID) {
+        guard writingTake == nil else { return }   // a take still being written isn't edited
         if isPianoRollOpen {
             if editingTrack == track { return }   // already editing it: keep the session and its undo steps
             closeEditor()                         // another track: that session becomes its version first
@@ -1125,6 +1201,12 @@ final class ProjectViewModel {
         if timelineState.isZoomed { timelineState.follow(position, duration: duration) }
         if isLoopEnabled, let range = loopRange, position >= range.upperBound {
             seek(to: range.lowerBound)
+            return
+        }
+        if writingTake != nil, position >= audio.seconds {
+            // The end of what's written so far: wait there for the next part.
+            pause()
+            waitingForMore = true
             return
         }
         if position >= audio.seconds + 1.5 {   // let the last notes ring out

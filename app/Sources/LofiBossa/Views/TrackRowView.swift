@@ -24,6 +24,8 @@ struct TrackRowView: View {
     var rewritingRange: ClosedRange<Double>? = nil   // set when only part of the track is rewritten
     /// The whole song is being written; locked tracks are kept.
     var isGeneratingSong = false
+    /// A long take written in parts: its notes are shown up to here, the rest is still being written.
+    var writtenUpTo: Double? = nil
     /// When the current write began (nil while the generator is starting).
     var writeStartedAt: Date? = nil
     var isGeneratorBusy = false
@@ -58,7 +60,7 @@ struct TrackRowView: View {
     @FocusState private var tagFocused: Bool
     @Environment(\.saudadeStyle) private var style
 
-    private var isWritingLane: Bool { (isRewriting && rewritingRange == nil) || (isGeneratingSong && !track.isLocked) }
+    private var isWritingLane: Bool { (isRewriting && rewritingRange == nil) || (isGeneratingSong && !track.isLocked && writtenUpTo == nil) }
     private var isEmpty: Bool { track.notes.isEmpty && !isWritingLane && !isRewriting }
     private var laneOpacity: Double {
         if isWritingLane { return 0.2 }
@@ -287,6 +289,8 @@ struct TrackRowView: View {
                 WriteHead(startedAt: writeStartedAt, expected: isGeneratingSong ? 40 : 5)
             } else if isRewriting, let range = rewritingRange {
                 rangeWriteOverlay(range)
+            } else if let writtenUpTo, writtenUpTo < duration - 0.5 {
+                rangeWriteOverlay(writtenUpTo...duration)
             }
             if isEmpty { EmptyLane(trackName: track.id.title, action: onRewrite) }
         }

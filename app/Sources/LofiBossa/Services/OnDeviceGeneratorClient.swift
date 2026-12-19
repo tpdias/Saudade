@@ -264,13 +264,32 @@ final class OnDeviceGeneratorClient: GeneratorClient {
                 do {
                     #if canImport(CoreAI)
                     let log: @Sendable (String) -> Void = { line in Task { @MainActor in self.note(line) } }
+                    let parts = locked.isEmpty ? Self.parts(for: length) : [length]
                     let result = try await self.projectJob("Generate") {
                         let engineModel = try await self.model(for: style)
-                        return try await Self.detachedJob(priority: .userInitiated) {
-                            try await MusicEngine.generate(model: engineModel, seconds: length, seed: UInt64(seed), tracks: tracks,
+                        // The first part, then (a long take) the rest 30 s at a time, each
+                        // handed over as it lands so the take plays while it is written.
+                        var result = try await Self.detachedJob(priority: .userInitiated) {
+                            try await MusicEngine.generate(model: engineModel, seconds: parts[0], seed: UInt64(seed), tracks: tracks,
                                                            busyness: busyness, noteLength: noteLength, music: music,
                                                            keeping: kept, locked: locked, log: log)
                         }
+                        // A part can end a little past where it was asked to (on a bar), so each
+                        // next one writes what is left: 30 s, or the rest when 45 s or less.
+                        var i = 0
+                        while parts.count > 1, length - result.seconds >= 1 {
+                            continuation.yield(.partial(Self.snapshot(result, style: style, tracks: tracks, seed: seed)))
+                            i += 1
+                            let left = length - result.seconds, more = left <= 45 ? left : 30
+                            let so = result, partSeed = UInt64(seed) &+ UInt64(i) &* 7919
+                            log(String(format: "writing %.0f s more (to %.0f s)", more, so.seconds + more))
+                            result = try await Self.detachedJob(priority: .userInitiated) {
+                                try await MusicEngine.extend(model: engineModel, song: so.tracks, seconds: so.seconds, by: more,
+                                                             seed: partSeed, tracks: tracks, busyness: busyness,
+                                                             noteLength: noteLength, music: music)
+                            }
+                        }
+                        return result
                     }
                     continuation.yield(.finished(Self.snapshot(result, style: style, tracks: tracks, seed: seed)))
                     continuation.finish()
@@ -283,6 +302,21 @@ final class OnDeviceGeneratorClient: GeneratorClient {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// How a take of `length` seconds is written: a short one at once; a longer one as a 30 s
+    /// start, then 30 s at a time (a last bit under 15 s joins the part before it), so the start
+    /// plays about half a minute after Generate instead of after the whole take.
+    nonisolated static func parts(for length: Double) -> [Double] {
+        let first = 30.0, step = 30.0
+        guard length > 45 else { return [length] }
+        var parts = [first]
+        var left = length - first
+        while left > 0 {
+            if left <= step + 15 { parts.append(left); break }
+            parts.append(step); left -= step
+        }
+        return parts
     }
 
     func extend(_ song: SongSnapshot, by seconds: Double, model: NoteModel, seed: UInt32?,

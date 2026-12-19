@@ -36,9 +36,9 @@ enum GenerationPhase: Equatable {
 }
 
 enum GenerationEvent {
-    /// Not used today: the local server returns a finished song, not a stream. Kept so a
-    /// future streaming server can light up the write-head animation without a protocol change.
-    case partial(track: TrackID, notes: [Note], writtenUpTo: Double)
+    /// The take so far, from its start (a long take is written in parts): played while the
+    /// rest is written. Each one is longer than the last; `.finished` is the whole take.
+    case partial(SongSnapshot)
     case finished(SongSnapshot)
 }
 
