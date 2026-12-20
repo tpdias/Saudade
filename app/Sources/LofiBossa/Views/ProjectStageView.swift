@@ -153,7 +153,6 @@ private struct BandActions: View {
     @Bindable var model: ProjectViewModel
     @Environment(\.bandActionsIconOnly) private var iconOnly
 
-    private var other: MusicStyle { model.project.style == .lofi ? .bossa : .lofi }
     private var waiting: Bool { !model.status.acceptsJobs }
 
     /// Why the model can't take a job yet, or nil.
@@ -184,11 +183,6 @@ private struct BandActions: View {
     }
 
     var body: some View {
-        Button(other.title) { model.setStyle(other) }
-            .buttonStyle(.saudadeBand())
-            .help("Style of the next take")
-            .accessibilityLabel(L("Switch to \(other.title)"))
-            .accessibilityIdentifier("style-switch")
         Button { model.extend() } label: { Label("Extend", systemImage: "arrow.right.to.line") }
             .buttonStyle(.saudadeBand())
             .labelStyle(iconOnly ? AnyLabelStyle(IconOnlyLabelStyle()) : AnyLabelStyle(TitleAndIconLabelStyle()))

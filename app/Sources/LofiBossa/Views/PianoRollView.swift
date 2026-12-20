@@ -211,11 +211,11 @@ struct PianoRollView: View {
             Text(track.title).saudadeFont(.headline).foregroundStyle(Color.ink)
                 .lineLimit(1).fixedSize()   // never one letter a line in a narrow window
 
-            Picker("Tool", selection: $tool) {
-                Image(systemName: "cursorarrow").tag(Tool.select)
-                Image(systemName: "pencil.tip").tag(Tool.draw)
+            SaudadePicker(selection: $tool, options: [Tool.select, Tool.draw]) {
+                Image(systemName: $0 == .select ? "cursorarrow" : "pencil.tip")
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .accessibilityLabel("Tool")
+            .fixedSize()
             .help("Select (V) or draw (P)")
 
             Picker("Snap", selection: $snapChoice) {

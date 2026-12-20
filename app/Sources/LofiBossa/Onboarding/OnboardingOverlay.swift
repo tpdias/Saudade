@@ -177,13 +177,17 @@ private struct OnboardingLayer: View {
 private struct Scrim: View {
     var hole: CGRect?
     var radius: CGFloat = 12
+    /// A lighter dimming, for the steps that let the person read and use the screen (the ?
+    /// buttons and their titles stay easy to see).
+    var light = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let dark = scheme == .dark
         let high = contrast == .increased
-        let opacity = dark ? (high ? 0.7 : 0.55) : (high ? 0.6 : 0.45)
+        let full = dark ? (high ? 0.7 : 0.55) : (high ? 0.6 : 0.45)
+        let opacity = light ? full * 0.5 : full
         let color = dark ? Color.black : Color(red: 12 / 255, green: 10 / 255, blue: 22 / 255)
         GeometryReader { geo in
             let shape = ScrimShape(hole: hole, radius: radius)
@@ -440,7 +444,7 @@ private struct CoachMark: View {
         let arrowX = min(max(hole.midX - x, 24), calloutWidth - 24)
 
         ZStack(alignment: .topLeading) {
-            Scrim(hole: hole)
+            Scrim(hole: hole, light: copy.passesTouches)
                 .allowsHitTesting(!copy.passesTouches)
             PulsingRing(size: hole.size)
                 .offset(x: hole.minX, y: hole.minY)
