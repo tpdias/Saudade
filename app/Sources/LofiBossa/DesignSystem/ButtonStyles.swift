@@ -148,12 +148,20 @@ struct SaudadeBandButtonStyle: ButtonStyle {
                 .foregroundStyle(primary ? style.onBandAction : style.bandInk)
                 .padding(.horizontal, SaudadeSpace.s16)
                 .frame(minHeight: SaudadePlatform.current.isTouch ? SaudadeSize.Phone.hit : SaudadeSize.bandAction)   // a finger's 44 pt on iPad
-                .background(Capsule().fill(primary ? style.bandAction : style.bandInk.opacity(0.14)))
-                .contentShape(Capsule())
+                // A button, not a tag: a rounded rectangle, and the quiet ones get an edge.
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(primary ? style.bandAction : style.bandInk.opacity(0.14)))
+                .overlay {
+                    if !primary {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(style.bandInk.opacity(0.38), lineWidth: 1)
+                    }
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(isEnabled ? 1 : 0.45)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
-                .saudadeFocusRing(isFocused, in: Capsule(), onStage: true)
+                .saudadeFocusRing(isFocused, in: RoundedRectangle(cornerRadius: 10, style: .continuous), onStage: true)
                 .focusEffectDisabled()
         }
     }

@@ -41,6 +41,7 @@ struct NewProjectFlow: View {
     private var status: GeneratorStatus { session.generator.currentStatus }
     private var onboarding: Onboarding { session.onboarding }
     /// The tutorial is walking through this flow.
+    fileprivate static let moodsID = "moods-strip"
     private var guided: Bool { onboarding.locksSettings || onboarding.step == .newSong }
 
     var body: some View {
@@ -69,6 +70,15 @@ struct NewProjectFlow: View {
                         .frame(maxWidth: .infinity)
                     }
                     .scrollBounceBehavior(.basedOnSize)
+                    // The tutorial's mood step points at the strip: bring it into view (a short
+                    // window shows only its top, below the fold).
+                    .task(id: onboarding.step) {
+                        guard onboarding.step == .mood, step == .style else { return }
+                        try? await Task.sleep(for: .milliseconds(400))
+                        withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
+                            proxy.scrollTo(NewProjectFlow.moodsID, anchor: .center)
+                        }
+                    }
                 }
                 footer
             }
@@ -313,6 +323,7 @@ struct NewProjectStyleStep: View {
                     .padding(.horizontal, -SaudadeSpace.contentInset)
                     .onboardingTarget(.moods)
             }
+            .id(NewProjectFlow.moodsID)
 
             if let onRadio {
                 Button(action: onRadio) {
@@ -467,19 +478,8 @@ struct NewProjectSongStep: View {
             }
             .help("Shorter songs are written faster")
             SettingRow("Style") {
-                Picker("Style", selection: $draft.style) {
-                    ForEach(MusicStyle.allCases) { style in
-                        Label {
-                            Text(style.title)
-                        } icon: {
-                            Image(systemName: "circle.fill")
-                                .foregroundStyle(SaudadeStyle(style).accent)
-                        }
-                        .tag(style)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                SaudadePicker(selection: $draft.style, options: Array(MusicStyle.allCases)) { Text($0.title) }
+                    .accessibilityLabel("Style")
                 .accessibilityIdentifier("new-project-style")
             }
             }
@@ -547,13 +547,12 @@ struct NewProjectSongStep: View {
     private var seed: some View {
         SettingsGroup("Seed", locked: locked, help: "The same seed and settings write the same song, so a take can be made again",
                       about: "The same seed and settings write the same song. Keep New Each Time for a fresh take on every Generate, or fix the seed to make a take again.") {
-            Picker("Seed", selection: Binding(
+            SaudadePicker(selection: Binding(
                 get: { draft.seed == nil },
-                set: { draft.seed = $0 ? nil : (draft.seed ?? UInt32.random(in: 1...999_999)) })) {
-                Text("New Each Time").tag(true)
-                Text("Fixed").tag(false)
+                set: { draft.seed = $0 ? nil : (draft.seed ?? UInt32.random(in: 1...999_999)) }), options: [true, false]) {
+                $0 ? Text("New Each Time") : Text("Fixed")
             }
-            .pickerStyle(.segmented).labelsHidden()
+            .accessibilityLabel("Seed")
             .fixedSize()
             .help("New Each Time rolls a seed on every Generate. Each take shows its seed.")
             .accessibilityIdentifier("new-project-seed-mode")

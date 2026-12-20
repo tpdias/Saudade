@@ -133,20 +133,42 @@ struct ConfettiBurst: View {
     var body: some View {
         Group {
             if reduceMotion {
-                Circle()
-                    .fill(RadialGradient(colors: [colors.first?.opacity(0.55) ?? .clear, .clear],
-                                         center: .center, startRadius: 0, endRadius: 70))
-                    .frame(width: 140, height: 140)
-                    .overlay {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(.white, colors.first ?? .accentColor)
+                // No flying: the pieces appear where a burst would have scattered them, hold
+                // still and fade, with a check in the middle. Plain fades are fine for Reduce Motion.
+                ZStack {
+                    TimelineView(.animation) { timeline in
+                        Canvas { context, _ in
+                            let t = timeline.date.timeIntervalSince(start)
+                            let envelope = min(t / 0.25, 1) * max(0, min(1, (Celebration.duration - t) / 0.9))
+                            guard envelope > 0 else { return }
+                            for piece in pieces {
+                                let travel = piece.speed * 0.22
+                                var c = context
+                                c.opacity = envelope
+                                c.translateBy(x: origin.x + cos(piece.angle) * travel,
+                                              y: origin.y + sin(piece.angle) * travel * 0.8 + 40)
+                                c.rotate(by: .radians(piece.spin * 0.2))
+                                let rect = CGRect(x: -piece.size.width / 2, y: -piece.size.height / 2,
+                                                  width: piece.size.width, height: piece.size.height)
+                                c.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(colors[piece.color % colors.count]))
+                            }
+                        }
                     }
-                    .position(origin)
-                    .opacity(glow ? 0 : 1)
-                    .onAppear {
-                        withAnimation(.easeOut(duration: Celebration.duration).delay(0.3)) { glow = true }
-                    }
+                    Circle()
+                        .fill(RadialGradient(colors: [colors.first?.opacity(0.55) ?? .clear, .clear],
+                                             center: .center, startRadius: 0, endRadius: 70))
+                        .frame(width: 140, height: 140)
+                        .overlay {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 30, weight: .semibold))
+                                .foregroundStyle(.white, colors.first ?? .accentColor)
+                        }
+                        .position(origin)
+                        .opacity(glow ? 0 : 1)
+                        .onAppear {
+                            withAnimation(.easeOut(duration: Celebration.duration).delay(0.3)) { glow = true }
+                        }
+                }
             } else {
                 TimelineView(.animation) { timeline in
                     Canvas { context, _ in
@@ -171,17 +193,17 @@ struct ConfettiBurst: View {
                         }
                     }
                 }
-                .onAppear {
-                    start = .now
-                    pieces = (0..<70).map { _ in
-                        Piece(angle: .random(in: -.pi * 0.95 ... -.pi * 0.05),   // upwards, in a fan
-                              speed: .random(in: 380...900),
-                              spin: .random(in: -9...9),
-                              size: CGSize(width: .random(in: 6...10), height: .random(in: 9...15)),
-                              color: .random(in: 0..<max(colors.count, 1)),
-                              delay: .random(in: 0...0.12))
-                    }
-                }
+            }
+        }
+        .onAppear {
+            start = .now
+            pieces = (0..<70).map { _ in
+                Piece(angle: .random(in: -.pi * 0.95 ... -.pi * 0.05),   // upwards, in a fan
+                      speed: .random(in: 380...900),
+                      spin: .random(in: -9...9),
+                      size: CGSize(width: .random(in: 6...10), height: .random(in: 9...15)),
+                      color: .random(in: 0..<max(colors.count, 1)),
+                      delay: .random(in: 0...0.12))
             }
         }
         .allowsHitTesting(false)

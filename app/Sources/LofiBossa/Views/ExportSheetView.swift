@@ -32,22 +32,15 @@ struct ExportSheetView: View {
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Format")
-                Picker("Format", selection: $format) {
-                    ForEach(ProjectViewModel.ExportFormat.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden()
+                SaudadePicker(selection: $format, options: Array(ProjectViewModel.ExportFormat.allCases)) { Text($0.rawValue) }
                 .accessibilityLabel("Format")
                 .help(format.note)
             }
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Range")
-                Picker("Range", selection: $range) {
-                    ForEach(ProjectViewModel.ExportRange.allCases) { r in
-                        Text(LocalizedStringKey(r.rawValue)).tag(r).disabled(!model.canExport(range: r))
-                    }
-                }
-                .pickerStyle(.segmented).labelsHidden()
+                SaudadePicker(selection: $range, options: Array(ProjectViewModel.ExportRange.allCases),
+                              isDisabled: { !model.canExport(range: $0) }) { Text(LocalizedStringKey($0.rawValue)) }
                 .accessibilityLabel("Range")
             }
 

@@ -20,10 +20,11 @@ struct NoteEffectsPicker: View {
         HStack {
             Text("Note effects").font(.lfbBodyMedium)
             Spacer()
-            Picker("Note effects", selection: $mode) {
-                ForEach(NoteEffectsMode.allCases) { Text($0.title).tag($0.rawValue) }
+            SaudadePicker(selection: $mode, options: NoteEffectsMode.allCases.map(\.rawValue)) {
+                Text(NoteEffectsMode(rawValue: $0)?.title ?? $0)
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .accessibilityLabel("Note effects")
+            .fixedSize()
             .accessibilityIdentifier("noteEffects")
         }
     }

@@ -412,12 +412,9 @@ struct LibraryGridView: View {
     }
 
     private var styleFilterPicker: some View {
-        Picker("Style", selection: $styleFilter) {
-            ForEach(LibraryStyleFilter.allCases) { Text($0.title).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        SaudadePicker(selection: $styleFilter, options: Array(LibraryStyleFilter.allCases)) { Text($0.title) }
+            .fixedSize()
+            .accessibilityLabel("Style")
         .accessibilityIdentifier("library-style-filter")
     }
 

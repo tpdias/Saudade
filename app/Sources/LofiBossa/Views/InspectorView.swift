@@ -6,10 +6,9 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Inspector", selection: $model.inspectorTab) {
-                ForEach(InspectorTab.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+            SaudadePicker(selection: $model.inspectorTab, options: InspectorTab.allCases) {
+                Text(LocalizedStringKey($0.rawValue))
             }
-            .pickerStyle(.segmented).labelsHidden()
             .accessibilityLabel("Inspector")
             .padding(SaudadeSpace.s16)
             switch model.inspectorTab {
