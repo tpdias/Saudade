@@ -63,7 +63,7 @@ private struct SoundTab: View {
                                 defaultValue: Project.defaultBusyness,
                                 help: "How many notes the model may play, sparse to everything. Your own edits are never limited.",
                                 accessibilityIdentifier: "busyness")
-                    row("Key and feel") {
+                    row("Key and Feel") {
                         Button { showSongSettings.toggle() } label: {
                             HStack(spacing: 4) {
                                 Text(verbatim: model.musicSummary).saudadeFont(.readout)

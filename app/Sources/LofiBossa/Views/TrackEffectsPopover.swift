@@ -34,7 +34,7 @@ struct TrackEffectsPopover: View {
             VStack(spacing: 0) {
                 follow("Busyness", value: $busyness, song: songBusyness,
                        help: "How many of the model's notes this track keeps on the next rewrite or take")
-                follow("Note length", value: $noteLength, song: songNoteLength,
+                follow("Note Length", value: $noteLength, song: songNoteLength,
                        help: "How long this track's new notes are on the next rewrite or take")
             }
         }
