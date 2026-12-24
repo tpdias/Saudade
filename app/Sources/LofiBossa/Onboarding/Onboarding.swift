@@ -233,7 +233,6 @@ final class Onboarding {
         session.open(project)
         session.syncActiveModel()
         guard let model = session.activeModel, model.project.id == project.id else { return nil }
-        model.onWillPlay = { [weak session] in session?.radioIfCreated?.pause() }
         return model
     }
 
@@ -441,9 +440,14 @@ final class Onboarding {
     }
 
     func finish() {
+        guard step != nil else { return }
         close()
         Self.isDone = true
+        session?.showWhenFree(Toast(Self.replayHint, duration: 5))
     }
+
+    /// Shown once when the tutorial is skipped or finished.
+    static var replayHint: String { L("Replay the tutorial any time in Credits & Settings.") }
 
     /// Takes the tutorial off the screen and its hooks off the song.
     private func close() {

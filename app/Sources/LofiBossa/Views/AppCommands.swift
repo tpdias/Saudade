@@ -126,6 +126,8 @@ struct AppCommands: Commands {
 
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts") { post(.lfbShowShortcuts) }.keyboardShortcut("/", modifiers: .command)
+            Button("Replay the Tutorial") { session.replayTutorial() }
+                .disabled(!session.canReplayTutorial)
         }
     }
 

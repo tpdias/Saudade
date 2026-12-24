@@ -600,6 +600,61 @@ final class OnboardingTests: XCTestCase {
         station.pause()
     }
 
+    // MARK: Seeing it again
+
+    func testSkippingOrFinishingSaysHowToReplay() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        session.onboarding.startIfFirstLaunch(session)
+        XCTAssertNil(session.toast)
+        session.onboarding.skip()
+        XCTAssertEqual(session.toast?.message, Onboarding.replayHint)
+        session.toast = nil
+        XCTAssertNil(session.toast, "once")
+        session.onboarding.replay(session)
+        XCTAssertNil(session.toast)
+        session.onboarding.skip()
+
+        // Never over a message with an Undo: it waits.
+        let other = AppSession(store: store, generator: FakeGeneratorClient())
+        other.onboarding.replay(other)
+        other.toast = Toast("Moved to Recently Deleted", action: .init("Undo", identifier: "toast-undo") {})
+        other.onboarding.skip()
+        XCTAssertEqual(other.toast?.action?.identifier, "toast-undo")
+        other.toast = nil
+        XCTAssertEqual(other.toast?.message, Onboarding.replayHint)
+    }
+
+    func testReplayFromTheMenuWaitsForANewSongSheet() {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        session.newProject()
+        XCTAssertFalse(session.canReplayTutorial)
+        session.replayTutorial()
+        XCTAssertNil(session.onboarding.step)
+        XCTAssertTrue(session.isCreatingProject, "what was being filled in stays")
+        session.isCreatingProject = false
+        session.replayTutorial()
+        XCTAssertEqual(session.onboarding.step, .welcome)
+        session.onboarding.skip()
+    }
+
+    /// Replayed while a song plays: that one stops when the tutorial's starts.
+    func testTheTutorialsSongStopsTheOneInTheMiniPlayer() throws {
+        let kept = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        session.togglePlayInBackground(kept)
+        let playing = try XCTUnwrap(session.backgroundModel)
+        try XCTSkipUnless(playing.isPlaying, "no audio here")
+        session.onboarding.replay(session)
+        session.onboarding.next()
+        session.onboarding.newSongOpened()
+        session.onboarding.generate(name: "Again")
+        session.onboarding.next()
+        XCTAssertEqual(session.onboarding.step, .note)
+        XCTAssertNil(session.backgroundModel)
+        XCTAssertFalse(playing.isPlaying)
+        session.onboarding.skip()
+    }
+
     // MARK: Writing music under the tutorial
 
     /// Every button that writes calls one of these, on every layout.
