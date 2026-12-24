@@ -473,6 +473,9 @@ struct Version: Identifiable, Codable, Hashable {
     var changedTracks: Set<TrackID>   // drives the four small bars in the history list
     var isKept = false                // star: protected from pruning
     var snapshot: SongSnapshot
+    /// The version this one was made from: where Undo goes. Optional so older projects decode;
+    /// nil (and a version no longer there) means the one before it in the list.
+    var madeFrom: Version.ID? = nil
 }
 
 // MARK: - Project

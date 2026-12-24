@@ -182,8 +182,27 @@ final class ProjectViewModel {
     /// version list stays put until the roll closes); otherwise they move the version pointer.
     var canUndo: Bool { isPianoRollOpen ? canUndoNoteEdit : canUndoVersion }
     var canRedo: Bool { isPianoRollOpen ? canRedoNoteEdit : canRedoVersion }
-    var canUndoVersion: Bool { (currentIndex ?? 0) > 0 }
-    var canRedoVersion: Bool { (currentIndex ?? -1) < project.versions.count - 1 }
+    var canUndoVersion: Bool { undoVersionIndex != nil }
+    var canRedoVersion: Bool { redoVersionIndex != nil }
+
+    /// The versions Undo stepped back from, latest last: Redo returns along them.
+    private var undonePath: [Version.ID] = []
+
+    /// Where Undo goes from the version at `index`: the one it was made from, or the one before
+    /// it for songs saved before that was recorded.
+    private func origin(of index: Int) -> Int? {
+        if let id = project.versions[index].madeFrom,
+           let made = project.versions[..<index].firstIndex(where: { $0.id == id }) { return made }
+        return index > 0 ? index - 1 : nil
+    }
+    private var undoVersionIndex: Int? { currentIndex.flatMap(origin) }
+    /// Where Redo goes: back along the path just undone, otherwise (the song was reopened since)
+    /// to the newest version made from this one.
+    private var redoVersionIndex: Int? {
+        guard let current = currentIndex else { return project.versions.isEmpty ? nil : 0 }
+        if let last = undonePath.last, let i = project.versions.firstIndex(where: { $0.id == last }), origin(of: i) == current { return i }
+        return project.versions.indices.last { $0 > current && origin(of: $0) == current }
+    }
     var isGeneratorBusy: Bool { isQueued || { if case .idle = phase { false } else { if case .failed = phase { false } else { true } } }() }
     var hasFailed: Bool { if case .failed = phase { true } else { false } }
     var isGenerating: Bool { if case .generating = phase { true } else { false } }
@@ -374,7 +393,8 @@ final class ProjectViewModel {
                     noteLength: Dictionary(uniqueKeysWithValues: ids.map { ($0, noteLength(for: $0)) }),
                     music: project.music)
                 appendVersion(kind: .extend(to: longer.lengthSeconds), changed: Set(ids),
-                              snapshot: merging(longer, extending: snapshot, of: source))
+                              snapshot: merging(longer, extending: snapshot, of: source),
+                              madeFrom: versionToWriteInto(snapshot, of: source))
                 phase = .idle
                 announceWritten()
             } catch is CancellationError {
@@ -451,12 +471,13 @@ final class ProjectViewModel {
                 if isPianoRollOpen { commitEditingSession() }   // another track's edits stay a version of their own
                 var newSnapshot = merging(notes, of: track, range: range, writtenFor: snapshot, of: source)
                 newSnapshot.detectedKey = detectedKey
+                let made = versionToWriteInto(snapshot, of: source)
                 if let range {
                     appendVersion(kind: .rewriteSection(track, start: range.lowerBound, end: range.upperBound),
-                                  changed: [track], snapshot: newSnapshot)
+                                  changed: [track], snapshot: newSnapshot, madeFrom: made)
                     sectionSelection = SectionSelection(track: track, range: range)   // keep it, to try again
                 } else {
-                    appendVersion(kind: .rewrite(track), changed: [track], snapshot: newSnapshot)
+                    appendVersion(kind: .rewrite(track), changed: [track], snapshot: newSnapshot, madeFrom: made)
                 }
                 rewritingRange = nil
                 phase = .idle
@@ -476,10 +497,15 @@ final class ProjectViewModel {
     /// The song a finished rewrite or extend goes into: the current one, with whatever changed
     /// while it was written. If Undo or Redo has moved to a song the notes weren't written for
     /// (another take, another length), it is the version they were written for, as it is now.
-    private func songToWriteInto(_ written: SongSnapshot, of source: Version.ID) -> SongSnapshot {
+    private func versionToWriteInto(_ written: SongSnapshot, of source: Version.ID) -> Version.ID {
         if let now = project.currentSnapshot, now.seed == written.seed, now.style == written.style,
-           now.lengthSeconds == written.lengthSeconds, now.trackIDs == written.trackIDs { return now }
-        return project.versions.first { $0.id == source }?.snapshot ?? written
+           now.lengthSeconds == written.lengthSeconds, now.trackIDs == written.trackIDs,
+           let current = project.currentVersionID { return current }
+        return source
+    }
+    private func songToWriteInto(_ written: SongSnapshot, of source: Version.ID) -> SongSnapshot {
+        let id = versionToWriteInto(written, of: source)
+        return project.versions.first { $0.id == id }?.snapshot ?? written
     }
 
     /// Puts only the rewritten notes into the song as it is now, so its mix and other tracks stay.
@@ -572,9 +598,12 @@ final class ProjectViewModel {
         return result
     }
 
-    private func appendVersion(kind: VersionKind, changed: Set<TrackID>, snapshot: SongSnapshot) {
+    /// `source` is the version it was made from; nil: the current one.
+    private func appendVersion(kind: VersionKind, changed: Set<TrackID>, snapshot: SongSnapshot, madeFrom source: Version.ID? = nil) {
         let number = (project.versions.map(\.number).max() ?? 0) + 1
-        let version = Version(number: number, createdAt: .now, kind: kind, changedTracks: changed, snapshot: snapshot)
+        let version = Version(number: number, createdAt: .now, kind: kind, changedTracks: changed, snapshot: snapshot,
+                              madeFrom: source ?? project.currentVersionID)
+        undonePath = []
         project.versions.append(version)
         project.currentVersionID = version.id
         // The Length setting is for the next take: only a take or an extend moves it, not an edit.
@@ -598,8 +627,9 @@ final class ProjectViewModel {
     func redo() { isPianoRollOpen ? redoNoteEdit() : redoVersion() }
 
     func undoVersion() {
-        guard !isPianoRollOpen, let i = currentIndex, i > 0 else { return }
-        project.currentVersionID = project.versions[i - 1].id
+        guard !isPianoRollOpen, let undone = project.currentVersionID, let target = undoVersionIndex else { return }
+        undonePath.append(undone)
+        project.currentVersionID = project.versions[target].id
         listeningVersionID = nil
         sectionSelection = nil
         persist()
@@ -607,8 +637,9 @@ final class ProjectViewModel {
     }
 
     func redoVersion() {
-        guard !isPianoRollOpen, let i = currentIndex, i < project.versions.count - 1 else { return }
-        project.currentVersionID = project.versions[i + 1].id
+        guard !isPianoRollOpen, let target = redoVersionIndex else { return }
+        if undonePath.last == project.versions[target].id { undonePath.removeLast() } else { undonePath = [] }
+        project.currentVersionID = project.versions[target].id
         listeningVersionID = nil
         sectionSelection = nil
         persist()
@@ -819,6 +850,7 @@ final class ProjectViewModel {
         restored.coverImage = project.coverImage
         restored.modifiedAt = .now
         let versionChanged = restored.currentVersionID != project.currentVersionID
+        if versionChanged { undonePath = [] }
         let oldStyle = project.style
         project = restored
         if project.style != oldStyle { generator.prepare(style: project.style) }
@@ -1328,7 +1360,7 @@ final class ProjectViewModel {
     /// The version Redo would step forward to, or the note edit it would bring back.
     var redoTitle: String? {
         if isPianoRollOpen { return noteRedoTitle }
-        return canRedoVersion ? currentIndex.map { project.versions[$0 + 1].kind.title } : nil
+        return redoVersionIndex.map { project.versions[$0].kind.title }
     }
 
     func nudgePlayhead(by seconds: Double) { seek(to: min(max(position + seconds, 0), duration)) }
