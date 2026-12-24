@@ -140,6 +140,9 @@ struct RadioPlayerPanel: View {
             guard old != nil, let new, let song = station.currentSong, song.id == new else { return }
             AccessibilityNotification.Announcement(L("Now playing \(song.title)")).post()
         }
+        .onChange(of: station.isNextComing) { _, coming in
+            if coming { AccessibilityNotification.Announcement(L("Next song coming")).post() }
+        }
     }
 
     private func open(_ project: Project) {
@@ -345,12 +348,17 @@ struct RadioTransport: View {
 
     private var nextButton: some View {
         Button { Task { await station.skip() } } label: {
-            Image(systemName: "forward.end")
+            if station.isNextComing {
+                ProgressView().controlSize(.small).tint(Color.stageInk2)
+            } else {
+                Image(systemName: "forward.end")
+            }
         }
         .buttonStyle(RadioStageButtonStyle())
         .disabled(!station.canSkip)
         .keyboardShortcut(.rightArrow, modifiers: .command)
         .accessibilityLabel("Next")
+        .accessibilityValue(station.isNextComing ? L("Next song coming") : "")
         .accessibilityHint("Starts a new song now")
         .help("Next song")
         .accessibilityIdentifier("radio-skip")
@@ -389,6 +397,15 @@ struct RadioTransport: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("radio-status")
+            if let left = station.sleepSecondsLeft {
+                Label(L("Sleep in \(formatTimecode(Double(left)))"), systemImage: "moon.zzz")
+                    .saudadeFont(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.stageInk2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityIdentifier("radio-sleep-left")
+            }
             if let error = problem {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .saudadeFont(.caption)
@@ -408,6 +425,7 @@ struct RadioTransport: View {
     }
 
     private var status: String {
+        if station.isNextComing, station.state != .tuningIn { return L("Next song coming") }
         let ahead = formatTimecode(station.secondsAhead)
         switch station.state {
         case .idle:
@@ -501,6 +519,7 @@ struct RadioSteerBar: View {
             }
             .buttonStyle(RadioStageButtonStyle(showsTitle: true))
             .fixedSize()
+            .disabled(!station.canSkip)
             .accessibilityHint("Starts a new song now")
             .accessibilityIdentifier("radio-dislike-skip")
         } else if !station.taste.isNeutral {
@@ -885,6 +904,21 @@ struct RadioSettingsPanel: View {
                 BackgroundSoundPicker(background: settings.background)
             }
             .help("A bed of sound under the music")
+            section("Sleep Timer") {
+                VStack(spacing: 0) {
+                    ForEach(RadioSleepTimer.allCases) { timer in
+                        if timer != RadioSleepTimer.allCases.first {
+                            Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
+                        }
+                        sleepRow(timer)
+                    }
+                }
+                .disabled(!station.isOn)
+                .opacity(station.isOn ? 1 : 0.45)
+                Text(station.isOn ? L("The music fades out, then the Radio pauses.") : L("Start the Radio to set it."))
+                    .saudadeFont(.caption).foregroundStyle(Color.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             section("Budget") {
                 VStack(spacing: 0) {
                     ForEach(RadioBudget.allCases) { budget in
@@ -912,6 +946,29 @@ struct RadioSettingsPanel: View {
             Text(title).saudadeFont(.headline).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
             content()
         }
+    }
+
+    private func sleepRow(_ timer: RadioSleepTimer) -> some View {
+        let isChosen = station.sleepTimer == timer
+        let left = isChosen ? station.sleepSecondsLeft.map { formatTimecode(Double($0)) } : nil
+        return Button { station.setSleepTimer(timer) } label: {
+            HStack(spacing: SaudadeSpace.s12) {
+                Text(timer.title).saudadeFont(.body).foregroundStyle(Color.ink)
+                Spacer(minLength: SaudadeSpace.s8)
+                if let left { Text(verbatim: left).saudadeFont(.readout).foregroundStyle(Color.ink2) }
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(style.accent)
+                    .opacity(isChosen ? 1 : 0)
+            }
+            .frame(minHeight: SaudadeSize.hitTarget())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(timer.title)
+        .accessibilityValue(left ?? "")
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityIdentifier("radio-sleep-\(timer.rawValue)")
     }
 
     private func budgetRow(_ budget: RadioBudget) -> some View {

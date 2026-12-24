@@ -218,7 +218,7 @@ extension View {
     func sessionToast(_ session: AppSession, overMiniPlayer: Bool = false) -> some View {
         let isSongOpen = if case .project = session.selection { true } else { false }
         let bar = isSongOpen ? SaudadeSize.transportHeight()
-            : overMiniPlayer && session.backgroundModel != nil ? SaudadeSize.Phone.transport : 0
+            : overMiniPlayer && session.miniPlayer != nil ? SaudadeSize.Phone.transport : 0
         return toast(Binding(get: { session.toast }, set: { session.toast = $0 }), clearance: bar)
     }
 }

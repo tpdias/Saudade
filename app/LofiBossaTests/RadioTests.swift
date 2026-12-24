@@ -40,6 +40,13 @@ final class RadioTests: XCTestCase {
         func pause() { isPlaying = false }
         func stop() { isPlaying = false; playedSeconds = 0; scheduledSeconds = 0; segments = []; segmentEnds = [] }
         func setBackground(_ background: BackgroundSound) {}
+        var level: Float = 1
+        private(set) var changeOvers = 0
+        /// The old music's fade isn't kept: only the new one counts from here.
+        func changeOver(fade seconds: Double) {
+            changeOvers += 1
+            playedSeconds = 0; scheduledSeconds = 0; segments = []; segmentEnds = []
+        }
 
         func advance(_ seconds: Double) {
             guard isPlaying else { return }
