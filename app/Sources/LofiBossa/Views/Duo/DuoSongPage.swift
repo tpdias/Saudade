@@ -116,7 +116,8 @@ struct DuoNavBar: View {
     }
 
     private var subtitle: String {
-        let tail = showsActions ? L("Saved") : (model.project.current.map { L("Version \($0.number)") } ?? L("Not generated yet"))
+        let isSaved = if case .failed = session.store.saveState { false } else { true }
+        let tail = showsActions ? (isSaved ? L("Saved") : L("Not saved")) : (model.project.current.map { L("Version \($0.number)") } ?? L("Not generated yet"))
         return "\(model.project.style.title) · \(formatTimecode(model.project.lengthSeconds)) · \(tail)"
     }
 

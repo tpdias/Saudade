@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// - One folder per project under Application Support/LoFiBossa/Projects/<uuid>/project.json
 ///   (a folder leaves room for audio caches and thumbnails later).
 /// - Every mutation calls `touch(_:)`; writes are debounced by 800 ms and written atomically.
-/// - Window title subtitle shows "Saved" or "Saving…" from `saveState`.
+/// - An edit that couldn't be written stays in `unsaved`; `StoreNotices` says so, with Try Again.
 /// - Delete moves a project to Recently Deleted (30 days) before it is really removed.
 @MainActor @Observable
 final class ProjectStore {
@@ -21,7 +21,15 @@ final class ProjectStore {
     private(set) var folders: [Folder] = []
     private(set) var saveState: SaveState = .saved
     private var pending: [Project.ID: Task<Void, Never>] = [:]
-    private var unsaved: [Project.ID: Project] = [:]   // latest value behind each pending debounce
+    private var unsaved: [Project.ID: Project] = [:]   // latest value not on disk yet
+    /// Songs whose last write failed, and whether the folders' did: `.failed` until all are written.
+    private var failedSaves: Set<Project.ID> = []
+    private var foldersFailed = false
+
+    /// How many songs `load()` found but couldn't read (damaged, or saved by a newer version).
+    /// Their files are left exactly as they are. 0 again once the notice is closed.
+    private(set) var unreadableCount = 0
+    func dismissUnreadableNotice() { unreadableCount = 0 }
 
     private let root: URL
 
@@ -65,9 +73,13 @@ final class ProjectStore {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
-        projects = dirs.compactMap { dir in
-            (try? Data(contentsOf: dir.appendingPathComponent("project.json")))
-                .flatMap { try? decoder.decode(Project.self, from: $0) }
+        unreadableCount = 0
+        projects = dirs.compactMap { dir -> Project? in
+            let file = dir.appendingPathComponent("project.json")
+            guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+            if let data = try? Data(contentsOf: file), let project = try? decoder.decode(Project.self, from: data) { return project }
+            unreadableCount += 1
+            return nil
         }.sorted { $0.modifiedAt > $1.modifiedAt }
         folders = ((try? Data(contentsOf: root.appendingPathComponent("folders.json")))
             .flatMap { try? decoder.decode([Folder].self, from: $0) } ?? [])
@@ -148,9 +160,16 @@ final class ProjectStore {
     }
 
     private func saveFolders() {
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
-        try? encoder.encode(folders).write(to: root.appendingPathComponent("folders.json"), options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode(folders).write(to: root.appendingPathComponent("folders.json"), options: .atomic)
+            foldersFailed = false
+            updateSaveState()
+        } catch {
+            foldersFailed = true
+            saveState = .failed(error.localizedDescription)
+        }
     }
 
     @discardableResult
@@ -224,6 +243,8 @@ final class ProjectStore {
         pending[p.id]?.cancel()
         pending[p.id] = nil
         unsaved[p.id] = nil
+        failedSaves.remove(p.id)
+        updateSaveState()
         let dir = root.appendingPathComponent(p.id.uuidString, isDirectory: true)
         try? FileManager.default.removeItem(at: dir)
     }
@@ -324,8 +345,8 @@ final class ProjectStore {
     }
 
     private func touch(_ p: Project) {
-        saveState = .saving
         unsaved[p.id] = p
+        updateSaveState()
         pending[p.id]?.cancel()
         pending[p.id] = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(800))
@@ -340,20 +361,34 @@ final class ProjectStore {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
             try encoder.encode(p).write(to: dir.appendingPathComponent("project.json"), options: .atomic)
-            saveState = .saved
+            unsaved[p.id] = nil
+            pending[p.id] = nil
+            failedSaves.remove(p.id)
+            updateSaveState()
         } catch {
+            pending[p.id] = nil   // `unsaved` keeps the edit, for the next try
+            failedSaves.insert(p.id)
             saveState = .failed(error.localizedDescription)
         }
-        unsaved[p.id] = nil
-        pending[p.id] = nil
     }
 
-    /// Writes every debounced edit immediately, bypassing the 800 ms wait. Called when the
-    /// app is about to quit, so an edit made just before Cmd-Q is never lost.
+    /// Stays `.failed` while anything that failed is still not written.
+    private func updateSaveState() {
+        guard failedSaves.isEmpty, !foldersFailed else { return }
+        saveState = unsaved.isEmpty ? .saved : .saving
+    }
+
+    /// Try Again: writes everything that isn't on disk yet.
+    func retryFailedSaves() {
+        if foldersFailed { saveFolders() }
+        flushPendingSaves()
+    }
+
+    /// Writes every debounced edit immediately, bypassing the 800 ms wait, and tries again those
+    /// that failed. Called when the app is about to quit, so an edit made just before Cmd-Q is
+    /// never lost.
     func flushPendingSaves() {
-        for (id, task) in pending {
-            task.cancel()
-            if let p = unsaved[id] { writeNow(p) }
-        }
+        pending.values.forEach { $0.cancel() }
+        for p in Array(unsaved.values) { writeNow(p) }
     }
 }

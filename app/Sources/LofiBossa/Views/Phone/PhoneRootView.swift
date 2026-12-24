@@ -11,23 +11,25 @@ struct PhoneRootView: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        NavigationStack {
-            PhoneLibraryView()
-                .navigationDestination(for: PhoneFolderRoute.self) { route in
-                    PhoneLibraryView(folderID: route.id)
-                }
-                .navigationDestination(isPresented: projectIsOpen) {
-                    if let model = session.activeModel {
-                        PhoneProjectView(model: model)
-                    .environment(\.noteReveal, model.notesRevealed)
-                            .id(model.project.id)
-                    } else {
-                        ProgressView()
+        StoreNoticesStack(store: session.store) {
+            NavigationStack {
+                PhoneLibraryView()
+                    .navigationDestination(for: PhoneFolderRoute.self) { route in
+                        PhoneLibraryView(folderID: route.id)
                     }
-                }
-                .navigationDestination(isPresented: radioIsOpen) {
-                    RadioView(station: session.radio)
-                }
+                    .navigationDestination(isPresented: projectIsOpen) {
+                        if let model = session.activeModel {
+                            PhoneProjectView(model: model)
+                        .environment(\.noteReveal, model.notesRevealed)
+                                .id(model.project.id)
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .navigationDestination(isPresented: radioIsOpen) {
+                        RadioView(station: session.radio)
+                    }
+            }
         }
         .tint(Color.lofiAccent)
         .sessionToast(session, overMiniPlayer: true)

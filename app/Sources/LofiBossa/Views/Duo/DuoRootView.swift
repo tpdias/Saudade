@@ -20,7 +20,7 @@ struct DuoRootView: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        Group {
+        StoreNoticesStack(store: session.store) {
             switch session.selection {
             case .project(let id):
                 if let model = session.activeModel, model.project.id == id {
