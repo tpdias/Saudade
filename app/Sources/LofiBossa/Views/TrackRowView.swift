@@ -365,7 +365,7 @@ struct TrackRowView: View {
 // MARK: - Keys
 
 /// Mute, solo and lock keys on the stage: toggles with state, not colours. Off is a 1 pt
-/// `stage-line-strong` outline; on fills (mute `stage-ink-2`, solo the glow, lock `stage-ink`).
+/// `stage-line-strong` outline; on fills (mute `stage-ink-2`, solo `stageGlow`, lock `stage-ink`).
 struct StageKeyToggleStyle: ToggleStyle {
     enum Kind { case mute, solo, lock }
     var kind: Kind
@@ -419,14 +419,14 @@ struct StageKeyToggleStyle: ToggleStyle {
         private var fill: Color {
             switch kind {
             case .mute: .sgInk2
-            case .solo: style.glow
+            case .solo: style.stageGlow
             case .lock: .sgInk
             }
         }
 
         private var onInk: Color {
             switch kind {
-            case .solo: style.onGlow
+            case .solo: style.onStageGlow
             case .mute, .lock: style.ground
             }
         }
@@ -443,10 +443,12 @@ struct TrackGlyph: View {
     var size: CGFloat = 26
     var onStage = false
 
+    private var color: Color { onStage ? id.sgNoteColor : id.inkColor }
+
     var body: some View {
         HStack(spacing: max(size * 0.14, 2)) {
-            TrackShapeCue(track: id, onStage: onStage, size: max(size * 0.46, 8))
-            Glyph(id.glyph, line: onStage ? id.sgNoteColor : id.inkColor)
+            TrackShapeCue(track: id, size: max(size * 0.46, 8), tint: color)
+            Glyph(id.glyph, line: color)
                 .font(.system(size: id.glyph.isSystem ? size * 0.55 : size * 0.78))
         }
         .frame(height: size)
@@ -481,7 +483,7 @@ struct EmptyLane: View {
             Button("Write \(trackName)", action: action)
                 .buttonStyle(.plain)
                 .saudadeFont(.label)
-                .foregroundStyle(style.glow)
+                .foregroundStyle(style.stageGlow)
         }
         .padding(.horizontal, 12).frame(height: 28)
     }

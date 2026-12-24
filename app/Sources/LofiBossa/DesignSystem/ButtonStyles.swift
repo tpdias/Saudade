@@ -161,7 +161,7 @@ struct SaudadeBandButtonStyle: ButtonStyle {
                 .opacity(isEnabled ? 1 : 0.45)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
-                .saudadeFocusRing(isFocused, in: RoundedRectangle(cornerRadius: 10, style: .continuous), onStage: true)
+                .saudadeFocusRing(isFocused, in: RoundedRectangle(cornerRadius: 10, style: .continuous), color: style.bandFocus)
                 .focusEffectDisabled()
         }
     }

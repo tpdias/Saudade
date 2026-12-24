@@ -1,7 +1,8 @@
 import SwiftUI
 
 // Keyboard focus for custom views (lanes, tiles, cards, knobs): a 3 pt solid ring 2 pt outside
-// the control, `focus` in chrome and `focus-stage` on the stage and the dark bands. Where a system
+// the control, `focus` in chrome and `focus-stage` on a dark stage or band (on a light one, `focus`
+// again: `Color.sgFocus`, `SaudadeStyle.bandFocus`). Where a system
 // control draws its own ring on the Mac, keep the system ring instead.
 //
 //     @FocusState private var focused: Bool
@@ -19,7 +20,12 @@ extension View {
     /// focusable ancestor's when the control itself can't take focus, as when keyboard
     /// navigation is off), so every control in it would light up at once.
     func saudadeFocusRing<S: InsettableShape>(_ isFocused: Bool, in shape: S, onStage: Bool = false) -> some View {
-        modifier(SaudadeFocusRing(isFocused: isFocused, shape: shape, onStage: onStage))
+        modifier(SaudadeFocusRing(isFocused: isFocused, shape: shape, color: onStage ? .sgFocus : .focus))
+    }
+
+    /// The ring in another colour (`SaudadeStyle.bandFocus` on a band).
+    func saudadeFocusRing<S: InsettableShape>(_ isFocused: Bool, in shape: S, color: Color) -> some View {
+        modifier(SaudadeFocusRing(isFocused: isFocused, shape: shape, color: color))
     }
 
     /// Marks this view's contents as inside a focusable container (put it right before
@@ -37,7 +43,7 @@ extension View {
 private struct SaudadeFocusRing<S: InsettableShape>: ViewModifier {
     let isFocused: Bool
     let shape: S
-    let onStage: Bool
+    let color: Color
     @Environment(\.saudadeFocusContainerHasFocus) private var containerHasFocus
 
     func body(content: Content) -> some View {
@@ -45,7 +51,7 @@ private struct SaudadeFocusRing<S: InsettableShape>: ViewModifier {
             if isFocused && !containerHasFocus {
                 shape
                     .inset(by: -(SaudadeStroke.focusOffset + SaudadeStroke.focus / 2))
-                    .stroke(onStage ? Color.focusStage : .focus, lineWidth: SaudadeStroke.focus)
+                    .stroke(color, lineWidth: SaudadeStroke.focus)
                     .allowsHitTesting(false)
             }
         }
