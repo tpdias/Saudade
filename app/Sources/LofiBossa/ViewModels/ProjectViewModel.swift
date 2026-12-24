@@ -459,7 +459,11 @@ final class ProjectViewModel {
         let version = Version(number: number, createdAt: .now, kind: kind, changedTracks: changed, snapshot: snapshot)
         project.versions.append(version)
         project.currentVersionID = version.id
-        project.lengthSeconds = snapshot.lengthSeconds
+        // The Length setting is for the next take: only a take or an extend moves it, not an edit.
+        switch kind {
+        case .newTake, .takeAroundLocked, .extend: project.lengthSeconds = snapshot.lengthSeconds
+        default: break
+        }
         if listeningVersionID != nil { listeningVersionID = nil }
         if case .sectionEdit = kind {} else { sectionSelection = nil }   // a new take, rewrite or restore invalidates it
         persist()

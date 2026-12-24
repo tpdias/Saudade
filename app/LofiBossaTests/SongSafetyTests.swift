@@ -100,4 +100,35 @@ final class SongSafetyTests: XCTestCase {
         XCTAssertEqual(versions[1].snapshot.track(.piano).notes, before)
         XCTAssertEqual(notes(.piano), edited)
     }
+
+    // MARK: 4. The length of the next take
+
+    func testOnlyNewTakesAndExtendsChangeTheNextLength() async {
+        model.setLength(60)
+        model.setMuted(true, for: .piano)
+        model.openEditor(for: .piano)
+        model.updateEditingNotes(movedUp(notes(.piano)), for: .piano)
+        model.closeEditor()
+        XCTAssertEqual(model.project.lengthSeconds, 60, "a note edit")
+        model.selectSection(track: .bass, from: 4, to: 8)
+        model.deleteSection()
+        XCTAssertEqual(model.project.lengthSeconds, 60, "a section edit")
+        model.rewrite(.bass)
+        await waitUntilIdle()
+        XCTAssertEqual(model.project.lengthSeconds, 60, "a rewrite")
+        model.addTrack(.vibes)
+        await waitUntilIdle()
+        model.removeTrack(.vibes)
+        XCTAssertEqual(model.project.lengthSeconds, 60, "adding and removing a track")
+        model.listen(to: versions[0])
+        model.restoreListeningVersion()
+        XCTAssertEqual(model.project.lengthSeconds, 60, "a restore")
+        model.extend()
+        await waitUntilIdle()
+        XCTAssertEqual(model.project.lengthSeconds, 50, "extending sets it")
+        model.setLength(30)
+        await generate(seed: 3)
+        XCTAssertEqual(model.project.lengthSeconds, 30)
+        XCTAssertEqual(model.project.currentSnapshot?.lengthSeconds, 30, "the length picked is the one written")
+    }
 }
