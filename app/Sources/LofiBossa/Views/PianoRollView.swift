@@ -114,7 +114,6 @@ struct PianoRollView: View {
         min(max(Self.highPitch - Int(y / Self.rowHeight), Self.lowPitch), Self.highPitch)
     }
     private var snap: NoteSnap { NoteSnap(step: snapStep, origin: snapsToBeat ? grid?.offset ?? 0 : 0) }
-    private func snapTime(_ t: Double) -> Double { snap.nearest(t) }
     private var effectiveSnap: Double { snapStep == 0 ? 0.05 : snapStep }
 
     // MARK: Body
@@ -396,7 +395,7 @@ struct PianoRollView: View {
                 .contentShape(Rectangle())
                 .gesture(canvasDrag)
                 .simultaneousGesture(pressSelect)
-                .onTapGesture(count: 2) { addNote(at: onSurface($0)) }
+                .onTapGesture(count: 2) { doubleClick(at: onSurface($0)) }
                 .onTapGesture(count: 1) { tapCanvas(at: onSurface($0)) }
             #else
             touchSurface
@@ -532,14 +531,17 @@ struct PianoRollView: View {
         }
     }
 
+    /// Double-clicking empty space adds a note with either tool; on a note it only selects it.
+    private func doubleClick(at point: CGPoint) {
+        if hitTest(point) != nil { tapCanvas(at: point) } else { addNote(at: point) }
+    }
+
     private func addNote(at point: CGPoint) {
         focused = true
-        let start = snapTime(xToTime(point.x))
-        let pitch = yToPitch(point.y)
-        let note = Note(pitch: pitch, start: min(start, max(duration - 0.05, 0)), duration: max(snapStep, 0.25), velocity: 90)
+        let note = NoteEditing.newNote(at: xToTime(point.x), pitch: yToPitch(point.y), snap: snap, songLength: duration)
         model.updateEditingNotes(notes + [note], for: track)
         model.selectedNoteIDs = [note.id]
-        audition(pitch)
+        audition(note.pitch)
     }
 
     /// Pressing on a note selects it right away, so a note that is held down (before any drag, or
@@ -990,14 +992,12 @@ extension PianoRollView {
             if let hit = touchHitTest(start) {
                 beginNoteDrag(on: hit.note, resize: hit.nearRightEdge)
             } else {
-                // Draw: a new note at the snapped start, as long as the stroke (one undo step).
+                // Draw: a new note in the cell under the tip, as long as the stroke (one undo step).
                 model.beginNoteGesture()
-                let begin = snapTime(xToTime(start.x))
-                let pitch = yToPitch(start.y)
-                let note = Note(pitch: pitch, start: min(begin, max(duration - 0.05, 0)), duration: max(effectiveSnap, 0.05), velocity: 90)
+                let note = NoteEditing.newNote(at: xToTime(start.x), pitch: yToPitch(start.y), snap: snap,
+                                               songLength: duration, freeLength: NoteEditing.shortestDrawn)
                 model.updateEditingNotes(notes + [note], for: track)
                 model.selectedNoteIDs = [note.id]
-                audition(pitch)
                 beginNoteDrag(on: note, resize: true)
             }
             if let mode = dragMode { applyDrag(mode, translation: CGSize(width: moved.x, height: moved.y)) }

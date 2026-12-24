@@ -123,6 +123,16 @@ extension NoteEditing {
     /// The shortest note drawing or stretching makes.
     static let shortestDrawn = 0.05
 
+    /// A new note filling the snap cell at `time`; with snap off it starts right there and is
+    /// `freeLength` long.
+    static func newNote(at time: Double, pitch: Int, snap: NoteSnap, songLength: Double,
+                        freeLength: Double = 0.25) -> Note {
+        let cell = snap.cell(at: min(max(time, 0), max(songLength - shortestDrawn, 0)))
+        let length = snap.step > 0 ? cell.upperBound - cell.lowerBound : freeLength
+        let room = songLength - cell.lowerBound
+        return Note(pitch: pitch, start: cell.lowerBound, duration: max(min(length, room), shortestDrawn), velocity: 90)
+    }
+
     /// Moves the notes in `originals` together. The shared distance is limited where the first of
     /// them reaches an edge (0:00, the song's end, the lowest or highest key), so a chord keeps
     /// its intervals and a phrase its rhythm.

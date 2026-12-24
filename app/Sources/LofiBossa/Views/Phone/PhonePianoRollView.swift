@@ -253,8 +253,6 @@ struct PhonePianoRollView: View {
         min(max(Int((topPitch - Double(y / rowH)).rounded(.up)), Self.lowPitch), Self.highPitch)
     }
 
-    private func snapped(_ t: Double) -> Double { NoteSnap(step: snap).nearest(t) }
-
     private var tickStep: Double { [0.5, 1, 2, 4, 5, 10, 15, 30].first { CGFloat($0) * pps >= 56 } ?? 30 }
 
     private var ruler: some View {
@@ -569,8 +567,7 @@ struct PhonePianoRollView: View {
     // MARK: Edits
 
     private func addNote(at point: CGPoint) {
-        let start = min(snapped(time(point.x)), max(duration - 0.05, 0))
-        let note = Note(pitch: pitch(point.y), start: start, duration: max(snap, 0.25), velocity: 90)
+        let note = NoteEditing.newNote(at: time(point.x), pitch: pitch(point.y), snap: NoteSnap(step: snap), songLength: duration)
         model.updateEditingNotes(NoteEditing.sorted(notes + [note]), for: track)
         model.selectedNoteIDs = [note.id]
         audition(note.pitch)

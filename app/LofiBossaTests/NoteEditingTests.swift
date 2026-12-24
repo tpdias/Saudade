@@ -218,6 +218,34 @@ final class RollEditingTests: XCTestCase {
         assertEqual(result.map(\.start), [9.8])
         XCTAssertEqual(result[0].pitch, 61)
     }
+
+    // MARK: drawing
+
+    func testANewNoteFillsTheClickedCell() {
+        let late = NoteEditing.newNote(at: 1.25, pitch: 60, snap: beats, songLength: 20)   // nearer to 1.3
+        assertEqual([late.start, late.duration], [0.8, 0.5])
+        let short = NoteEditing.newNote(at: 1.3, pitch: 60, snap: NoteSnap(step: 0.125), songLength: 20)
+        assertEqual([short.start, short.duration], [1.25, 0.125], "as short as the snap")
+        let onLine = NoteEditing.newNote(at: 0.3 + 0.5 * 7, pitch: 60, snap: beats, songLength: 20)
+        assertEqual([onLine.start], [3.8])
+    }
+
+    func testANewNoteBeforeTheFirstBeatEndsOnIt() {
+        let n = NoteEditing.newNote(at: 0.1, pitch: 60, snap: beats, songLength: 20)
+        assertEqual([n.start, n.duration], [0, 0.3])
+    }
+
+    func testANewNoteStaysInTheSong() {
+        let snapped = NoteEditing.newNote(at: 10, pitch: 60, snap: NoteSnap(step: 4), songLength: 10)
+        assertEqual([snapped.start, snapped.duration], [8, 2])
+        let free = NoteEditing.newNote(at: 10, pitch: 60, snap: NoteSnap(step: 0), songLength: 10)
+        assertEqual([free.start, free.duration], [9.95, 0.05])
+    }
+
+    func testANewNoteWithSnapOffStartsWhereClicked() {
+        let n = NoteEditing.newNote(at: 1.23, pitch: 60, snap: NoteSnap(step: 0), songLength: 20)
+        assertEqual([n.start, n.duration], [1.23, 0.25])
+    }
 }
 
 final class NoteAccessibilityTests: XCTestCase {
