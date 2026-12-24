@@ -1,5 +1,21 @@
 import Foundation
 
+/// How much of the time a job may keep the model busy, 0.05...1 (1: no rest at all). The station
+/// changes it while the job runs, when the music written ahead gets short.
+final class RadioPace: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _share: Double
+
+    init(share: Double) { _share = Self.clamped(share) }
+
+    private static func clamped(_ share: Double) -> Double { min(max(share, 0.05), 1) }
+
+    var share: Double {
+        get { lock.withLock { _share } }
+        set { lock.withLock { _share = Self.clamped(newValue) } }
+    }
+}
+
 /// A `LogitsModel` that keeps the model busy for at most `share` of the time: after each `feed`
 /// it rests for `elapsed × (1/share − 1)`, so busy / (busy + rest) ≤ share. The sampler and the
 /// model are unchanged; only the pace between calls is.
@@ -8,23 +24,18 @@ import Foundation
 /// a test or the station can read them from elsewhere.
 final class PacedModel: LogitsModel, @unchecked Sendable {
     private let base: LogitsModel
+    private let pace: RadioPace
     private let lock = NSLock()
-    private var _share: Double
     private var _busy: Duration = .zero
     private var _rested: Duration = .zero
 
-    init(_ base: LogitsModel, share: Double) {
+    /// The share can change between feeds, through `pace`.
+    init(_ base: LogitsModel, pace: RadioPace) {
         self.base = base
-        _share = Self.clamped(share)
+        self.pace = pace
     }
 
-    private static func clamped(_ share: Double) -> Double { min(max(share, 0.05), 1) }
-
-    /// 0.05...1; 1 means no rest at all. Can change between feeds.
-    var share: Double {
-        get { lock.withLock { _share } }
-        set { lock.withLock { _share = Self.clamped(newValue) } }
-    }
+    convenience init(_ base: LogitsModel, share: Double) { self.init(base, pace: RadioPace(share: share)) }
 
     /// Time spent inside the wrapped model, and resting after it.
     var busyTime: Duration { lock.withLock { _busy } }
@@ -43,7 +54,7 @@ final class PacedModel: LogitsModel, @unchecked Sendable {
         let began = clock.now
         let logits = try await base.feed(tokens, at: start)
         let elapsed = clock.now - began
-        let share = self.share
+        let share = pace.share
         lock.withLock { _busy += elapsed }
         if share < 1 {
             let rest = elapsed * (1 / share - 1)

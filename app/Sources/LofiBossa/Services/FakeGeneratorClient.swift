@@ -36,7 +36,9 @@ final class FakeGeneratorClient: GeneratorClient {
 
     struct Failure: LocalizedError { var errorDescription: String? { "The fake generator was told to fail." } }
 
-    func restart() async throws {}
+    /// What a restart brings the status to (nil: it changes nothing).
+    var statusAfterRestart: GeneratorStatus?
+    func restart() async throws { if let statusAfterRestart { currentStatus = statusAfterRestart } }
 
     private(set) var preparedStyles: [MusicStyle] = []
     func prepare(style: MusicStyle) { preparedStyles.append(style) }

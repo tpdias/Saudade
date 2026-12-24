@@ -18,8 +18,7 @@ final class AudioSessionController {
         self.onPause = onPause
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playback, mode: .default)
-            try session.setActive(true)
+            try reactivate()
         } catch {
             print("audio session: \(error.localizedDescription)")
         }
@@ -37,6 +36,21 @@ final class AudioSessionController {
             guard raw.flatMap(AVAudioSession.RouteChangeReason.init) == .oldDeviceUnavailable else { return }
             MainActor.assumeIsolated { self?.onPause?() }
         })
+        // The system's audio service restarted: the category is gone with it.
+        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session,
+                                            queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                try? self?.reactivate()
+                self?.onPause?()
+            }
+        })
+    }
+
+    /// Takes the session (again): an interruption leaves it inactive. Fails while a call has it.
+    func reactivate() throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .default)
+        try session.setActive(true)
     }
 }
 #endif

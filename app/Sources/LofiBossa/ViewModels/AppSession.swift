@@ -29,17 +29,22 @@ final class AppSession {
         let namer: (any RadioSongNaming)? = CommandLine.arguments.contains("--fake-generator") ? nil : OnDeviceSongNamer()
         let station = RadioStation(generator: generator, settings: .saved(), tasteDefaults: keepsTaste ? .standard : nil,
                                    namer: namer, demo: { DemoSongs.song(for: $0) })
-        radioStorage = station
-        nowPlaying = RadioNowPlaying(station: station) { [weak self] in self?.playRadio() }
+        adopt(station)
         return station
     }
     /// The Radio if it exists, without making it.
     var radioIfCreated: RadioStation? { radioStorage }
     @ObservationIgnored private var radioStorage: RadioStation?
-    /// The lock screen / Control Center / media keys while the Radio is on.
-    @ObservationIgnored private var nowPlaying: RadioNowPlaying?
+    /// The lock screen, Control Center, media keys and headphone buttons.
+    @ObservationIgnored private(set) var nowPlaying: NowPlaying!
 
     func openRadio() { selection = .radio }
+
+    /// Start Radio (first launch): opens its page and plays.
+    func startRadio() {
+        openRadio()
+        playRadio()
+    }
 
     /// Starts (or resumes) the Radio. The open project stops first: one thing plays at a time.
     func playRadio() {
@@ -56,22 +61,59 @@ final class AppSession {
         }
     }
 
+    private func adopt(_ station: RadioStation) {
+        radioStorage = station
+        station.onSongGrew = { [weak self] in self?.radioSongGrew($0) ?? false }
+        nowPlaying.follow()
+    }
+
+    // MARK: Radio songs kept as projects
+
     /// Keeps a Radio song as a project and returns it: `song` (one from Recently played), or
-    /// the song playing now with its notes so far. It takes the mood it was written in.
+    /// the song playing now. It takes the mood it was written in. One still being written gets the
+    /// rest as it comes. A song saved before is the same project again, back from Recently Deleted
+    /// if it was there; only one removed for good is saved anew.
     @discardableResult
     func saveRadioSong(_ song: RadioSong? = nil) -> Project? {
-        guard let station = radioIfCreated, let song = song ?? station.songToSave else { return nil }
-        let project = store.save(song, mood: song.mood ?? station.settings.mood, background: station.settings.background)
+        guard let station = radioIfCreated, let song = song.map(station.latest) ?? station.songToSave else { return nil }
+        if let id = savedRadioSongs[song.id], stored(id) != nil {
+            restore(id)
+            return stored(id)
+        }
+        let background = station.settings.background
+        let project = store.save(song, mood: song.mood ?? station.settings.mood, background: background)
         savedRadioSongs[song.id] = project.id
+        growingRadioSongs = growingRadioSongs.filter { station.isWriting($0.key) }
+        if station.keepWriting(song.id) { growingRadioSongs[song.id] = GrowingRadioSong(project: project, background: background) }
         return project
     }
 
-    /// The Radio songs saved this session (song id → project), so Recently played shows Saved.
+    /// The Radio songs saved this session (song id → project).
     private(set) var savedRadioSongs: [Int: Project.ID] = [:]
+    @ObservationIgnored private var growingRadioSongs: [Int: GrowingRadioSong] = [:]
 
-    init(store: ProjectStore, generator: (any GeneratorClient)? = nil) {
+    /// The project a Radio song was saved as, if it is in the library: its button says Open.
+    func savedProject(ofRadioSong id: Int) -> Project? {
+        savedRadioSongs[id].flatMap(stored).flatMap { $0.deletedAt == nil ? $0 : nil }
+    }
+
+    /// More of a saved song was written. It goes into the song's live copy if it has one (which
+    /// saves it), else into the library's. Changed, being changed or deleted: it gets no more.
+    private func radioSongGrew(_ song: RadioSong) -> Bool {
+        guard var growing = growingRadioSongs.removeValue(forKey: song.id), let kept = stored(growing.project.id) else { return false }
+        let live = liveModel(for: kept.id)
+        guard live?.isChangingNotes != true, let longer = growing.grown(live?.project ?? kept, to: song) else { return false }
+        if let live { live.adoptLongerSong(longer) } else { store.update(longer) }
+        growingRadioSongs[song.id] = growing
+        return true
+    }
+
+    /// Tests pass their own `radio`, with a fake clock.
+    init(store: ProjectStore, generator: (any GeneratorClient)? = nil, radio: RadioStation? = nil) {
         self.store = store
         self.generator = generator ?? Self.defaultGenerator()
+        nowPlaying = NowPlaying(session: self)
+        if let radio { adopt(radio) }
     }
 
     /// `--fake-generator` swaps the model for an instant fake on every platform, so UI tests and
@@ -243,6 +285,7 @@ final class AppSession {
     /// written or waiting in line is cancelled.
     func delete(_ id: Project.ID) {
         guard stored(id) != nil else { return }
+        growingRadioSongs = growingRadioSongs.filter { $0.value.project.id != id }   // Undo brings it back as it is now
         if let model = liveModel(for: id) {
             // Before the song goes to the trash: an open piano roll's edits are saved with it.
             model.discard()

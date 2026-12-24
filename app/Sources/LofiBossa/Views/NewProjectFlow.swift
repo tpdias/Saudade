@@ -114,7 +114,7 @@ struct NewProjectFlow: View {
     private var radioAction: (() -> Void)? {
         guard welcome else { return nil }
         let session = session
-        return { session.openRadio() }
+        return { session.startRadio() }
     }
 
     private func stepTransition(edge: Edge) -> AnyTransition {

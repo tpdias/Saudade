@@ -297,6 +297,48 @@ extension RadioTaste {
 
 // MARK: - Saving a song
 
+extension RadioSong {
+    /// Its length as a project's setting (the length slider's range).
+    var projectLength: Double { min(max(writtenSeconds.rounded(), 15), 180) }
+
+    /// Its notes as a project keeps them: with the background sound, its tempo and its key.
+    func projectSnapshot(background: BackgroundSound) -> SongSnapshot {
+        var result = snapshot
+        result.effects.background = background
+        if result.tempo == nil { result.tempo = tempo }
+        if result.detectedKey == nil { result.detectedKey = key }
+        return result
+    }
+}
+
+/// A project saved from a song the Radio is still writing: it gets the rest as it is written, as
+/// long as nobody has changed it.
+struct GrowingRadioSong {
+    /// The project as it was last written here.
+    private(set) var project: Project
+    let background: BackgroundSound
+
+    /// `now` (the same project as it is today) with everything written of `song`, or nil if
+    /// anything but its folder or picture was changed since: then it is the person's, and stays.
+    mutating func grown(_ now: Project, to song: RadioSong) -> Project? {
+        guard now.deletedAt == nil, now.versions.count == 1, Self.music(now) == Self.music(project) else { return nil }
+        var longer = now
+        longer.versions[0].snapshot = song.projectSnapshot(background: background)
+        longer.lengthSeconds = song.projectLength
+        project = longer
+        return longer
+    }
+
+    private static func music(_ project: Project) -> Project {
+        var p = project
+        p.modifiedAt = .distantPast
+        p.folderID = nil
+        p.sleeveImage = nil
+        p.coverImage = nil
+        return p
+    }
+}
+
 extension ProjectStore {
     /// Keeps a Radio song (playing now, or one from Recently played) as a project: its notes so
     /// far as the first version, with its mood's feel (`mood`, else the mood it was written in),
@@ -309,13 +351,10 @@ extension ProjectStore {
         draft.style = song.style
         draft.key = song.key
         draft.tempo = song.tempo
-        draft.length = min(max(song.writtenSeconds.rounded(), 15), 180)   // the length slider's range
+        draft.length = song.projectLength
         draft.background = background
         var project = create(from: draft)
-        var snapshot = song.snapshot
-        snapshot.effects.background = background
-        if snapshot.tempo == nil { snapshot.tempo = song.tempo }
-        if snapshot.detectedKey == nil { snapshot.detectedKey = song.key }
+        let snapshot = song.projectSnapshot(background: background)
         let version = Version(number: 1, createdAt: Date(), kind: .fromRadio(song.title),
                               changedTracks: Set(snapshot.trackIDs), snapshot: snapshot)
         project.versions = [version]

@@ -15,6 +15,9 @@ protocol RadioOutput: AnyObject {
     /// Stops and forgets everything queued; the clock goes back to 0.
     func stop()
     func setBackground(_ background: BackgroundSound)
+    /// Called when the sound stopped by itself and won't carry on until `play`: the error, or nil
+    /// when there is nothing to say about it.
+    var onStop: ((Error?) -> Void)? { get set }
     /// Fades what is playing down to silence (before a skip cuts it); stays silent until `play`.
     func fadeOut() async
 }
@@ -26,28 +29,61 @@ extension RadioOutput {
 /// Plays the station: an `AVAudioPlayerNode` with the rendered segments queued back to back
 /// (each already carries the song's mix and master effects), and the background sound mixed in
 /// live on top, so changing it is heard at once.
+///
+/// When the sound goes elsewhere (headphones, another output, a new sample rate) the engine stops
+/// by itself and the player drops what it had queued. The segments not heard yet are kept here,
+/// so they are queued again, from where the music was, and it carries on.
 @MainActor
 final class RadioPlayer: RadioOutput {
     let sampleRate = AudioEngine.renderRate
-    private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
-    private let background = BackgroundNoise()
+    /// (Not private for the tests, which stop it the way the system does.)
+    private(set) var engine = AVAudioEngine()
+    private var player = AVAudioPlayerNode()
+    private var background = BackgroundNoise()
     private let format: AVAudioFormat
+    private var ambience = Ambience.none
     private var backgroundLevel: Float = 0
     private var isPlaying = false
     private var lastPlayed: Double = 0
-    private var framesInMemory = 0
-    var secondsInMemory: Double { Double(framesInMemory) / sampleRate }
-    /// Bumped by `stop`, so completions of buffers dropped by it don't count.
-    private var generation = 0
+
+    /// What is queued and not played to its end yet, oldest first, and where on the clock it starts.
+    private var queued: [(start: Double, buffer: AVAudioPCMBuffer)] = []
+    private var queueEnd: Double = 0
+    /// Where on the clock the player node's own time began (it starts at 0 again after a restart).
+    private var clockStart: Double = 0
+    private var hasStarted = false
+    /// The engine stopped by itself: the player node has to be given the queue again.
+    private var needsRequeue = false
+    private var recovery: Task<Void, Never>?
+    private var configurationObserver: NSObjectProtocol?
+    var onStop: ((Error?) -> Void)?
 
     init() {
         format = AVAudioFormat(standardFormatWithSampleRate: AudioEngine.renderRate, channels: 2)!
+        AudioGraphLock.run { buildGraph() }
+        #if os(iOS)
+        // The system's audio service restarted: every audio object is dead and has to be made again.
+        // Playing again is up to the person (the system's own rule).
+        NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuild() }
+        }
+        #endif
+    }
+
+    private func buildGraph() {
         engine.attach(player)
         engine.attach(background.node)
         engine.connect(player, to: engine.mainMixerNode, format: format)
         engine.connect(background.node, to: engine.mainMixerNode, format: format)
+        // Posted on a thread of the engine's own, where it must not be touched.
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            Task { @MainActor in self?.recover() }
+        }
     }
+
+    // MARK: Queue
 
     func schedule(_ segment: RadioSegment) {
         let frames = segment.frameCount
@@ -57,27 +93,61 @@ final class RadioPlayer: RadioOutput {
             segment.channels[c].withUnsafeBufferPointer { data[c].update(from: $0.baseAddress!, count: frames) }
         }
         buffer.frameLength = AVAudioFrameCount(frames)
-        framesInMemory += frames
-        let generation = generation
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.generation == generation else { return }
-                self.framesInMemory = max(0, self.framesInMemory - frames)
-            }
-        }
+        queued.append((queueEnd, buffer))
+        queueEnd += seconds(of: buffer)
+        if !needsRequeue { player.scheduleBuffer(buffer) }
     }
 
+    private func seconds(of buffer: AVAudioPCMBuffer) -> Double { Double(buffer.frameLength) / sampleRate }
+
     var playedSeconds: Double {
-        if isPlaying, let now = player.lastRenderTime, let time = player.playerTime(forNodeTime: now) {
-            lastPlayed = max(lastPlayed, Double(time.sampleTime) / time.sampleRate)
+        if isPlaying, !needsRequeue, let now = player.lastRenderTime, let time = player.playerTime(forNodeTime: now) {
+            lastPlayed = max(lastPlayed, clockStart + Double(time.sampleTime) / time.sampleRate)
         }
+        queued.removeAll { $0.start + seconds(of: $0.buffer) <= lastPlayed }
         return lastPlayed
     }
 
+    var secondsInMemory: Double {
+        _ = playedSeconds
+        return queued.reduce(0) { $0 + seconds(of: $1.buffer) }
+    }
+
+    /// Gives the player node everything not heard yet, from the moment the clock is at.
+    private func requeue() {
+        _ = playedSeconds
+        player.stop()
+        clockStart = lastPlayed
+        if let first = queued.first, first.start < lastPlayed {
+            queued.removeFirst()
+            if let rest = tail(of: first.buffer, from: lastPlayed - first.start) { queued.insert((lastPlayed, rest), at: 0) }
+        }
+        for item in queued { player.scheduleBuffer(item.buffer) }
+        needsRequeue = false
+    }
+
+    private func tail(of buffer: AVAudioPCMBuffer, from start: Double) -> AVAudioPCMBuffer? {
+        let skipped = Int(start * sampleRate), frames = Int(buffer.frameLength) - skipped
+        guard frames > 0, let rest = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)),
+              let from = buffer.floatChannelData, let to = rest.floatChannelData else { return nil }
+        for c in 0..<2 { to[c].update(from: from[c] + skipped, count: frames) }
+        rest.frameLength = AVAudioFrameCount(frames)
+        return rest
+    }
+
+    // MARK: Transport
+
     func play() throws {
-        try AudioGraphLock.run { if !engine.isRunning { try engine.start() } }
-        player.volume = 1
-        player.play()
+        #if os(iOS)
+        try AudioSessionController.shared.reactivate()   // a call or another app may have ended it
+        #endif
+        try AudioGraphLock.run {
+            if needsRequeue || (hasStarted && !engine.isRunning) { requeue() }
+            hasStarted = true
+            if !engine.isRunning { try engine.start() }
+            player.volume = 1
+            player.play()
+        }
         isPlaying = true
         background.level = backgroundLevel
     }
@@ -90,12 +160,18 @@ final class RadioPlayer: RadioOutput {
     }
 
     func stop() {
-        generation += 1
-        player.stop()
-        AudioGraphLock.run { engine.stop() }
+        recovery?.cancel()
+        AudioGraphLock.run {
+            player.stop()
+            engine.stop()
+        }
         isPlaying = false
         lastPlayed = 0
-        framesInMemory = 0
+        queued = []
+        queueEnd = 0
+        clockStart = 0
+        hasStarted = false
+        needsRequeue = false
         background.level = 0
     }
 
@@ -108,8 +184,49 @@ final class RadioPlayer: RadioOutput {
     }
 
     func setBackground(_ sound: BackgroundSound) {
-        background.ambience = sound.ambience
+        ambience = sound.ambience
+        background.ambience = ambience
         backgroundLevel = sound.isOn ? Float(sound.level) : 0
         if isPlaying { background.level = backgroundLevel }
     }
+
+    // MARK: When the engine stops by itself
+
+    /// The output changed. A short wait first: a change often comes as several in a row, and when
+    /// headphones come out on iPhone or iPad the Radio is about to be paused, not to go on aloud.
+    private func recover() {
+        guard hasStarted else { return }
+        needsRequeue = true
+        recovery?.cancel()
+        recovery = Task {
+            var failure: Error?
+            for wait in [150, 500, 1000] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                // (Paused meanwhile: Play queues it all again.)
+                guard !Task.isCancelled, isPlaying, needsRequeue || !engine.isRunning else { return }
+                do { return try play() } catch { failure = error }
+            }
+            isPlaying = false
+            background.level = 0
+            onStop?(failure)
+        }
+    }
+
+    #if os(iOS)
+    private func rebuild() {
+        recovery?.cancel()
+        _ = playedSeconds
+        isPlaying = false
+        needsRequeue = true
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        AudioGraphLock.run {
+            engine = AVAudioEngine()
+            player = AVAudioPlayerNode()
+            background = BackgroundNoise()
+            buildGraph()
+        }
+        background.ambience = ambience
+        onStop?(nil)
+    }
+    #endif
 }
