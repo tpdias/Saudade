@@ -36,7 +36,7 @@ struct Celebration: Identifiable, Equatable {
     }
 
     /// How long the confetti (or the glow) lasts.
-    static let duration: Double = 1.4
+    static let duration: Double = 2
 }
 
 // MARK: - The chime
@@ -117,17 +117,30 @@ enum CelebrationChime {
 
 /// A brief burst of confetti in the style's colours from `origin`, falling under gravity and
 /// fading out within `Celebration.duration`. Drawn with `Canvas`, no hit testing. With Reduce
-/// Motion: a soft glow around the origin instead.
+/// Motion: the pieces fade in and out in place, around a soft glow.
 struct ConfettiBurst: View {
     let origin: CGPoint
     let colors: [Color]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    // Made with the view, not in `onAppear`: the timeline's drawing closure could keep the empty
+    // list from before it, and the whole burst was then drawn with no pieces.
     @State private var start = Date()
-    @State private var pieces: [Piece] = []
+    @State private var pieces = Piece.burst()
     @State private var glow = false
 
     struct Piece {
         var angle: Double, speed: Double, spin: Double, size: CGSize, color: Int, delay: Double
+
+        static func burst(count: Int = 90) -> [Piece] {
+            (0..<count).map { i in
+                Piece(angle: .random(in: -.pi * 0.95 ... -.pi * 0.05),   // upwards, in a fan
+                      speed: .random(in: 500...1300),
+                      spin: .random(in: -9...9),
+                      size: CGSize(width: .random(in: 6...10), height: .random(in: 9...15)),
+                      color: i,   // taken modulo the colours, so every colour shows
+                      delay: .random(in: 0...0.12))
+            }
+        }
     }
 
     var body: some View {
@@ -142,7 +155,7 @@ struct ConfettiBurst: View {
                             let envelope = min(t / 0.25, 1) * max(0, min(1, (Celebration.duration - t) / 0.9))
                             guard envelope > 0 else { return }
                             for piece in pieces {
-                                let travel = piece.speed * 0.22
+                                let travel = piece.speed * 0.16
                                 var c = context
                                 c.opacity = envelope
                                 c.translateBy(x: origin.x + cos(piece.angle) * travel,
@@ -176,12 +189,14 @@ struct ConfettiBurst: View {
                         for piece in pieces {
                             let age = t - piece.delay
                             guard age > 0 else { continue }
-                            let fade = max(0, 1 - age / (Celebration.duration - piece.delay))
+                            // Solid for the first half, then fading out.
+                            let fade = min(1, max(0, 2 * (1 - age / (Celebration.duration - piece.delay))))
                             guard fade > 0 else { continue }
-                            // Thrown outwards, slowed by air, pulled down by gravity.
+                            // Thrown outwards, slowed by air, then drifting down like paper: slowly
+                            // enough to stay in the window from Talk, near its bottom edge.
                             let travel = piece.speed * (1 - exp(-age * 3)) / 3
                             let x = origin.x + cos(piece.angle) * travel
-                            let y = origin.y + sin(piece.angle) * travel + 260 * age * age
+                            let y = origin.y + sin(piece.angle) * travel + 130 * age * age
                             var c = context
                             c.opacity = fade
                             c.translateBy(x: x, y: y)
@@ -193,17 +208,6 @@ struct ConfettiBurst: View {
                         }
                     }
                 }
-            }
-        }
-        .onAppear {
-            start = .now
-            pieces = (0..<70).map { _ in
-                Piece(angle: .random(in: -.pi * 0.95 ... -.pi * 0.05),   // upwards, in a fan
-                      speed: .random(in: 380...900),
-                      spin: .random(in: -9...9),
-                      size: CGSize(width: .random(in: 6...10), height: .random(in: 9...15)),
-                      color: .random(in: 0..<max(colors.count, 1)),
-                      delay: .random(in: 0...0.12))
             }
         }
         .allowsHitTesting(false)
