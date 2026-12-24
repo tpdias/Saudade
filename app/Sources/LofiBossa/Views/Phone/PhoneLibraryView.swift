@@ -315,7 +315,13 @@ struct PhoneContinueCard: View {
                 HStack(alignment: .center, spacing: SaudadeSpace.s16) {
                     sleeve
                     VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
-                        Text("Pick up where you left off")
+                        Group {
+                            if let writing = session.writingState(of: project.id) {
+                                WritingLabel(state: writing, color: style.bandInk)
+                            } else {
+                                Text("Pick up where you left off")
+                            }
+                        }
                             .saudadeFont(.meta)
                             .foregroundStyle(style.bandInk2)
                             .lineLimit(2)

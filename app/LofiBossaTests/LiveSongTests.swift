@@ -298,6 +298,60 @@ final class LiveSongTests: XCTestCase {
         XCTAssertEqual(session.activeModel?.hasFailed, true)
     }
 
+    // MARK: "Writing…" in the library
+
+    func testCardsSayWhichSongIsWrittenAndWhichWaits() async throws {
+        let first = try await openSong("First"), next = try await openSong("Next")
+        generator.delay = .milliseconds(200)
+        for model in [first, next] { session.open(model.project); session.activeModel?.generate() }
+        session.selection = .allProjects
+        let firstID = first.project.id, nextID = next.project.id
+        XCTAssertEqual(session.writingState(of: firstID), .writing)
+        XCTAssertEqual(session.writingState(of: nextID), .inLine(1))
+        await waitFor("the next one starts") { self.session.writingState(of: nextID) == .writing }
+        XCTAssertNil(session.writingState(of: firstID), "done")
+        await waitFor("both done") { self.session.writingState(of: nextID) == nil }
+        XCTAssertEqual(try stored(next).versions.count, 2)
+    }
+
+    /// Writing with another take of its own in line is writing, not waiting.
+    func testASongWithAnotherTakeInLineIsStillBeingWritten() async throws {
+        let model = try await openSong("Two")
+        generator.delay = .milliseconds(100)
+        model.generate(); model.generate()
+        XCTAssertEqual(model.queuedTakes, 1)
+        XCTAssertEqual(session.writingState(of: model.project.id), .writing)
+        await waitUntilIdle(model)
+        XCTAssertNil(session.writingState(of: model.project.id))
+        model.rewrite(.bass)
+        XCTAssertEqual(session.writingState(of: model.project.id), .writing)
+        await waitUntilIdle(model)
+    }
+
+    func testAFailedStoppedOrDeletedSongNoLongerSaysItIsWritten() async throws {
+        let first = try await openSong("First"), next = try await openSong("Next")
+        generator.delay = .milliseconds(100)
+        session.open(first.project)
+        let writing = try XCTUnwrap(session.activeModel)
+        generator.failure = FakeGeneratorClient.Failure()
+        writing.generate()
+        session.selection = .allProjects
+        await waitUntilIdle(writing)
+        XCTAssertNil(session.writingState(of: first.project.id), "failed")
+
+        generator.failure = nil
+        session.open(first.project)
+        session.activeModel?.generate()
+        session.open(next.project)
+        let waiting = try XCTUnwrap(session.activeModel)
+        waiting.generate()
+        XCTAssertEqual(session.writingState(of: next.project.id), .inLine(1))
+        waiting.cancelGenerate()
+        XCTAssertNil(session.writingState(of: next.project.id), "left the line")
+        session.delete(first.project.id)
+        XCTAssertNil(session.writingState(of: first.project.id), "deleted")
+    }
+
     // MARK: calls and headphones
 
     func testPauseAllPausesTheMiniPlayerToo() async throws {

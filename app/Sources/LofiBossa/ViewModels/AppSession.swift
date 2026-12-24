@@ -208,6 +208,9 @@ final class AppSession {
         return writingModels[id]
     }
 
+    /// "Writing…" or "#2 in line" for a song's card or row, wherever the song is; nil otherwise.
+    func writingState(of id: Project.ID) -> ProjectViewModel.WritingState? { liveModel(for: id)?.writingState }
+
     /// Plays a song from the library without opening it: it becomes the background song, so the
     /// mini player controls it. Pressing it again while it plays pauses it.
     func togglePlayInBackground(_ project: Project) {

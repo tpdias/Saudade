@@ -88,7 +88,14 @@ struct DuoLibraryView: View {
                     .shadow(color: .black.opacity(0.06), radius: 1.5, y: 1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(project.name).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Color.lfbText)
-                    Text(project.subtitle).font(.system(size: 12)).foregroundStyle(Color.lfbTextTertiary)
+                    Group {
+                        if let writing = session.writingState(of: project.id) {
+                            WritingLabel(state: writing, color: .lfbAccent)
+                        } else {
+                            Text(project.subtitle)
+                        }
+                    }
+                    .font(.system(size: 12)).foregroundStyle(Color.lfbTextTertiary)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)

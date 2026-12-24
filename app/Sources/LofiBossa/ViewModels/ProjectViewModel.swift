@@ -59,6 +59,32 @@ final class ProjectViewModel {
     var queuePosition: Int? { queue?.position(of: project.id) }
     /// Generate can line up another take while this song is writing or already waiting.
     var canQueueTake: Bool { queue != nil && canGenerate && (isGenerating || isQueued) }
+    /// What the library says about the song while the model has work for it; nil when it has none
+    /// (done, failed, stopped).
+    enum WritingState: Equatable {
+        case writing
+        /// Waiting for other songs; 1 = next up.
+        case inLine(Int?)
+
+        /// On a card or row.
+        var label: String {
+            switch self {
+            case .writing: L("Writing…")
+            case .inLine(let n): n.map { L("#\($0) in line") } ?? L("In line")
+            }
+        }
+        /// For VoiceOver.
+        var spoken: String {
+            switch self {
+            case .writing: L("Being written")
+            case .inLine(let n): n.map { L("Waiting in line, number \($0)") } ?? L("Waiting in line")
+            }
+        }
+    }
+    var writingState: WritingState? {
+        if isGenerating || rewritingTrack != nil { return .writing }
+        return isQueued ? .inLine(queuePosition) : nil
+    }
     private var rewriteAttempts: [TrackID: Int] = [:]
 
     // Transport
