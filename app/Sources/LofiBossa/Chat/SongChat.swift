@@ -98,6 +98,8 @@ final class SongChat {
         var isUndone = false
         /// This message took back an earlier turn's changes.
         var tookBack = false
+        /// Not Now was pressed on its question.
+        var declined = false
 
         var canUndo: Bool { restorePoint != nil && !isUndone && !outcome.made.isEmpty }
     }
@@ -265,6 +267,7 @@ final class SongChat {
     func notNow(_ id: Turn.ID) {
         guard let i = turns.firstIndex(where: { $0.id == id }) else { return }
         turns[i].outcome.confirmation = nil
+        turns[i].declined = true
     }
 
     /// Writes a new take, for settings that are heard only in one.

@@ -475,6 +475,22 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(fake.generateCalls, 0)
     }
 
+    /// Not Now is an answer, not a failure.
+    func testNotNowIsNotAFailure() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .removeTrack, track: .keys)]))
+        let before = onboarding.celebrationCount
+        await song.chat.send("hmm")
+        await waitUntil({ onboarding.talkResult == .waiting })
+        song.chat.notNow(try XCTUnwrap(song.chat.turns.last?.id))
+        await waitUntil({ onboarding.talkResult == .declined })
+        XCTAssertEqual(onboarding.celebrationCount, before)
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .done, "Next is on")
+        onboarding.skip()
+    }
+
     /// The done card promises Generate New Take only once the model can write: a cold first
     /// launch is still loading it when the tutorial ends.
     func testTheDoneCardFollowsTheModel() {

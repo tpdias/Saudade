@@ -113,6 +113,10 @@ private struct StepCopy {
                 return StepCopy(title: "Almost there",
                                 body: "Answer the question, or try **Softer drums**.",
                                 target: .talk)
+            case .declined?:
+                return StepCopy(title: "Nothing changed",
+                                body: "Try **Softer drums**, or press **Next**.",
+                                target: .talk)
             case .nothing?:
                 return StepCopy(title: "That one didn't work",
                                 body: "Try **Softer drums**, or press **Next**.",

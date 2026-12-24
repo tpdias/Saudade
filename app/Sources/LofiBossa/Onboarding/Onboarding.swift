@@ -474,6 +474,8 @@ enum TalkResult: Equatable {
     case changed(Heard)
     /// It asked a question, or a big change waits for a tap.
     case waiting
+    /// The person answered a confirmation with Not Now: nothing changed, as they wanted.
+    case declined
     /// Nothing changed, or the reply failed.
     case nothing
 
@@ -488,6 +490,7 @@ enum TalkResult: Equatable {
             else if made.contains(where: { $0.kind == .setting }) { self = .changed(.nextTake) }
             else if !made.isEmpty { self = .changed(.whenWritten) }
             else if turn.outcome.confirmation != nil || turn.question != nil { self = .waiting }
+            else if turn.declined { self = .declined }
             else { self = .nothing }
         }
     }
