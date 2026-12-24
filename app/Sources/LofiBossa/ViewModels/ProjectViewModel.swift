@@ -32,7 +32,22 @@ final class ProjectViewModel {
     private let store: ProjectStore
 
     // Generation
-    private(set) var phase: GenerationPhase = .idle
+    private(set) var phase: GenerationPhase = .idle {
+        didSet {
+            guard phase == .idle, let held = heldFailure else { return }
+            heldFailure = nil
+            phase = held
+        }
+    }
+    /// Playback or an export failed while something was being written: it shows once that is done.
+    @ObservationIgnored private var heldFailure: GenerationPhase?
+    /// What failed last, for Try Again.
+    private enum FailedAction {
+        case take, extend(by: Double), rewrite(TrackID, ClosedRange<Double>?), play, export
+    }
+    @ObservationIgnored private var failedAction = FailedAction.take
+    /// The rewrites that were waiting behind it: Try Again lines them up again.
+    @ObservationIgnored private var failedQueue: [PendingRewrite] = []
     var status: GeneratorStatus { generator.currentStatus }
     private var generateTask: Task<Void, Never>?
     /// One write at a time across songs (set by `AppSession`; nil = no waiting).
@@ -76,6 +91,8 @@ final class ProjectViewModel {
     /// Asks a compact layout (the iPhone) to present Talk, without putting the keyboard up: the
     /// tutorial's Talk step, whose starter chip should stay in view.
     var opensTalk = false
+    /// Asks the song's page to open the export sheet: Try Again after an export failed. The page takes it with `onExportRequest`.
+    var opensExport = false
     /// While the tutorial "writes" this (ready-made) song: how much of it the stage shows, 0...1.
     var notesRevealed: Double?
 
@@ -269,11 +286,8 @@ final class ProjectViewModel {
                 dropWritingTake()
                 phase = .idle
             } catch {
-                queuedRewrites = []
                 dropWritingTake()
-                phase = .failed(message: L("That take didn't finish."),
-                                detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
-                                trackScope: nil)
+                fail(.take, L("That take didn't finish."), error)
             }
         }
     }
@@ -364,9 +378,7 @@ final class ProjectViewModel {
             } catch is CancellationError {
                 phase = .idle
             } catch {
-                phase = .failed(message: L("The song couldn't be extended."),
-                                detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
-                                trackScope: nil)
+                fail(.extend(by: seconds), L("The song couldn't be extended."), error)
             }
         }
     }
@@ -454,10 +466,7 @@ final class ProjectViewModel {
                 phase = .idle
             } catch {
                 rewritingRange = nil
-                queuedRewrites = []
-                phase = .failed(message: L("The \(track.inlineTitle) didn't finish rewriting."),
-                                detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
-                                trackScope: track)
+                fail(.rewrite(track, range), L("The \(track.inlineTitle) didn't finish rewriting."), error)
             }
         }
     }
@@ -508,6 +517,38 @@ final class ProjectViewModel {
 
     func cancelRewrite() { cancelGenerate() }
     func dismissError() { if case .failed = phase { phase = .idle } }
+
+    private func fail(_ action: FailedAction, _ message: String, _ error: Error) {
+        let track: TrackID? = if case .rewrite(let id, _) = action { id } else { nil }
+        let failure = GenerationPhase.failed(message: message,
+                                             detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
+                                             trackScope: track)
+        failedAction = action
+        switch action {
+        case .play, .export:
+            failedQueue = []
+            if isGenerating || rewritingTrack != nil { heldFailure = failure; return }
+        case .take, .extend, .rewrite:
+            failedQueue = queuedRewrites
+            queuedRewrites = []
+        }
+        phase = failure
+    }
+
+    /// Try Again: does what failed once more. An export asks for the export sheet.
+    func retry() {
+        guard hasFailed else { return }
+        let waiting = failedQueue
+        dismissError()
+        switch failedAction {
+        case .take: generate()
+        case .extend(let seconds): extend(by: seconds)
+        case .rewrite(let track, let range): rewrite(track, range: range)
+        case .play: play()
+        case .export: opensExport = true
+        }
+        if isGeneratorBusy { queuedRewrites = waiting }
+    }
 
     /// First generate for a new style (or the project's first ever) gets that style's default
     /// instruments and effects; later generates keep whatever the user has set up.
@@ -1257,7 +1298,7 @@ final class ProjectViewModel {
                 MainActor.assumeIsolated { self?.tick() }
             }
         } catch {
-            phase = .failed(message: L("Couldn't start audio."), detail: error.localizedDescription, trackScope: nil)
+            fail(.play, L("Couldn't start audio."), error)
         }
     }
 
@@ -1449,7 +1490,7 @@ final class ProjectViewModel {
             let seconds = (bounds.map { $0.upperBound - $0.lowerBound }) ?? snapshot.lengthSeconds
             exportResult = (url, seconds, size ?? 0)
         } catch {
-            phase = .failed(message: L("Export failed."), detail: error.localizedDescription, trackScope: nil)
+            fail(.export, L("Export failed."), error)
         }
         isExporting = false
         exportProgress = 1

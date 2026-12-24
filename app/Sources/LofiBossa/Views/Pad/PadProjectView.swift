@@ -59,6 +59,7 @@ struct PadProjectView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
             if snapshot != nil { showExport = true }
         }
+        .onExportRequest(model) { showExport = true }
         .onReceive(NotificationCenter.default.publisher(for: .lfbToggleInspector)) { _ in toggleInspector() }
         .onReceive(NotificationCenter.default.publisher(for: .lfbShowInspector)) { _ in
             if !inspectorShown { toggleInspector() }

@@ -1,5 +1,17 @@
 import SwiftUI
 
+extension View {
+    /// Opens the export sheet when the song asks for it (`opensExport`), also when it asked
+    /// before this page was up.
+    func onExportRequest(_ model: ProjectViewModel, perform open: @escaping () -> Void) -> some View {
+        onChange(of: model.opensExport, initial: true) { _, asked in
+            guard asked else { return }
+            model.opensExport = false
+            open()
+        }
+    }
+}
+
 /// Fade in, fade out and "seamless loop" for the audio exports, shared by the Mac, iPad and
 /// iPhone export sheets. It edits `model.exportOptions`; nothing shows for MIDI.
 struct ExportOptionsSection: View {

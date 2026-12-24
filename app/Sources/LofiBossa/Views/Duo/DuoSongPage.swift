@@ -214,11 +214,11 @@ struct DuoStatusBanner: View {
                     }
                     Button("Cancel", action: model.cancelGenerate).buttonStyle(DuoPillButtonStyle())
                 }
-            case .failed(_, let detail, let scope) where scope == nil:
+            case .failed(let message, let detail, let scope) where scope == nil:
                 DuoBanner {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.lfbFailure)
-                    text("That take didn't finish.", "Your song is unchanged.")
-                    Button("Try again") { model.dismissError(); model.generate() }.buttonStyle(DuoPillButtonStyle(primary: true))
+                    text(Text(verbatim: message), "Your song is unchanged.")
+                    Button("Try again", action: model.retry).buttonStyle(DuoPillButtonStyle(primary: true))
                     if detail != nil {
                         Button("Details") { showDetails = true }.buttonStyle(DuoPillButtonStyle())
                     }
@@ -233,7 +233,10 @@ struct DuoStatusBanner: View {
     }
 
     private func text(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        (Text(title).fontWeight(.semibold) + Text(" ") + Text(detail).foregroundColor(.lfbTextSecondary))
+        text(Text(title), detail)
+    }
+    private func text(_ title: Text, _ detail: LocalizedStringKey) -> some View {
+        (title.fontWeight(.semibold) + Text(" ") + Text(detail).foregroundColor(.lfbTextSecondary))
             .font(.system(size: 14))
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)

@@ -13,6 +13,7 @@ import SwiftUI
 /// shows in the lanes.
 struct DuoTabletopView: View {
     @Bindable var model: ProjectViewModel
+    @State private var showExport = false
 
     private var ids: [TrackID] { model.displayedSnapshot?.trackIDs ?? TrackID.core }
 
@@ -22,6 +23,8 @@ struct DuoTabletopView: View {
         } second: {
             touch
         }
+        .sheet(isPresented: $showExport) { ExportSheetView(model: model) }
+        .onExportRequest(model) { showExport = true }
     }
 
     // MARK: Watch

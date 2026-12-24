@@ -167,6 +167,7 @@ struct PhoneProjectView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
             if model.project.hasGenerated { sheet = .export }
         }
+        .onExportRequest(model) { sheet = .export }
         .saudadeStyle(model.project.style)
     }
 
@@ -458,7 +459,7 @@ struct PhoneStatusLine: View {
                     .accessibilityIdentifier("generating-banner")
                 case .failed(let message, let detail, let scope) where scope == nil:
                     StatusBanner(.failure, Text(message),
-                                 action: .init("Try Again") { model.dismissError(); model.generate() },
+                                 action: .init("Try Again", perform: model.retry),
                                  secondaryAction: detail != nil ? .init("Details", perform: onDetails) : nil)
                 default:
                     listening

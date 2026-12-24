@@ -113,6 +113,7 @@ struct DuoTwoPageProjectView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
             if model.displayedSnapshot != nil { showExport = true }
         }
+        .onExportRequest(model) { showExport = true }
     }
 }
 #endif
