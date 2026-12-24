@@ -457,22 +457,6 @@ struct TrackGlyph: View {
     }
 }
 
-struct RewritePill: View {
-    let text: LocalizedStringKey
-    let action: () -> Void
-    @Environment(\.saudadeStyle) private var style
-    var body: some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(text).saudadeFont(.label).foregroundStyle(Color.ink)
-            Button("Stop", action: action).buttonStyle(.saudadePlain).controlSize(.small)
-        }
-        .padding(.leading, 10).padding(.trailing, 4).frame(height: 30)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous))
-        .saudadeShadow(.raised, cornerRadius: SaudadeRadius.tile)
-    }
-}
-
 /// A lane with no notes: a quiet line and a one-click "Write <track>".
 struct EmptyLane: View {
     let trackName: String

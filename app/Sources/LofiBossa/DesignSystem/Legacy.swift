@@ -86,21 +86,6 @@ enum LFBSize {
     static var isTouch: Bool { SaudadePlatform.current.isTouch }
 }
 
-enum LFBTouchSize {
-    static let controlHeight = SaudadeSize.Touch.control
-    static let controlHeightSmall: CGFloat = 32
-    static let keyMS = CGSize(width: 36, height: 32)
-    static let trackHeaderWidth = SaudadeSize.Touch.trackTag
-    static let trackRowMinHeight = SaudadeSize.Touch.laneMin
-    static let transportHeight = SaudadeSize.Touch.transport
-    static let playButton = SaudadeSize.Touch.play
-    static let inspectorWidth = SaudadeSize.Touch.inspector
-    static let sidebarWidth = SaudadeSize.Touch.sidebar
-    static let sliderThumb: CGFloat = 24
-    static let effectCardHeight: CGFloat = 76
-    static let topInset: CGFloat = 24
-}
-
 /// iPhone and iPhone Duo (tokens.json `sizePhone`).
 enum LFBPhoneSize {
     static let navBar: CGFloat = 44
@@ -179,14 +164,6 @@ extension Font {
         }
     }
     #endif
-}
-
-// MARK: - Motion
-
-enum LFBMotion {
-    static let sweepSeconds: Double = 1.8
-    static let writeHeadPulseSeconds: Double = 1.2
-    static let spinnerSeconds: Double = 0.8
 }
 
 #if os(iOS)

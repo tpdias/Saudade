@@ -239,68 +239,6 @@ private struct BreathingGlow: View {
 
 // MARK: - Deprecated styles (screen PRs move to the Saudade styles above)
 
-/// Deprecated: `.saudadePrimary`. `capsule` is ignored (capsules are for band actions only).
-struct LFBPrimaryButtonStyle: ButtonStyle {
-    var capsule = false
-    var isBusy = false
-    func makeBody(configuration: Configuration) -> some View {
-        SaudadeButtonStyle(kind: .primary, isBusy: isBusy).makeBody(configuration: configuration)
-    }
-}
-
-/// Deprecated toggle chip: outlined when off, accent wash and accent label when on. `capsule` is
-/// ignored (chips are never capsules).
-struct LFBChipStyle: ButtonStyle {
-    var isOn = false
-    var capsule = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        ChipBody(configuration: configuration, isOn: isOn)
-    }
-
-    private struct ChipBody: View {
-        let configuration: ButtonStyleConfiguration
-        let isOn: Bool
-        @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.isFocused) private var isFocused
-        @Environment(\.saudadeStyle) private var style
-
-        var body: some View {
-            let m = SaudadeButtonMetrics.for(.current, controlSize: .small)
-            let shape = RoundedRectangle(cornerRadius: m.radius, style: .continuous)
-            configuration.label
-                .font(.system(size: m.fontSize, weight: .medium))
-                .lineLimit(1)
-                .foregroundStyle(isOn ? style.accent : Color.ink)
-                .padding(.horizontal, m.padding)
-                .frame(minHeight: m.height)
-                .background(shape.fill(isOn ? style.wash : (configuration.isPressed ? Color.surfaceSunk : .clear)))
-                .overlay(shape.strokeBorder(isOn ? style.accent : Color.controlStroke, lineWidth: SaudadeStroke.control))
-                .contentShape(shape)
-                .opacity(isEnabled ? 1 : 0.45)
-                .saudadeFocusRing(isFocused, in: shape)
-                .focusEffectDisabled()
-        }
-    }
-}
-
-/// Deprecated icon button: a bare glyph in `ink-2`, `surface-sunk` under the press. `solid` adds
-/// a surface fill and control outline.
-struct LFBIconButtonStyle: ButtonStyle {
-    var solid = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: SaudadeRadius.control, style: .continuous)
-        configuration.label
-            .foregroundStyle(configuration.isPressed ? Color.ink : .ink2)
-            .background(shape.fill(solid ? Color.surface : (configuration.isPressed ? .surfaceSunk : .clear)))
-            .overlay { if solid { shape.strokeBorder(Color.controlStroke, lineWidth: SaudadeStroke.control) } }
-            .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.4)
-    }
-}
-
 /// Deprecated control look used by older custom controls: the fill in its shape, flat (Saudade
 /// raises almost nothing), with press feedback. `mid`/`high` elevation gets `shadow-raised`;
 /// Increase Contrast swaps it for a border.
