@@ -204,4 +204,98 @@ final class LiveSongTests: XCTestCase {
         XCTAssertFalse(model.isGeneratorBusy)
         XCTAssertEqual(generator.generateCalls, calls)
     }
+
+    // MARK: a take left writing
+
+    private func waitFor(_ what: String, line: UInt = #line, _ done: () -> Bool) async {
+        for _ in 0..<400 where !done() { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(done(), what, line: line)
+    }
+
+    private func writeInParts() {
+        generator.partialLengths = [8, 14]
+        generator.partialDelay = .milliseconds(150)
+        generator.delay = .milliseconds(50)
+    }
+
+    func testATakeLeftWritingFinishesSilentlyAndSaysSo() async throws {
+        let model = try await openSong("Away"), other = try await openSong("Other")
+        writeInParts()
+        session.open(model.project)
+        let away = try XCTUnwrap(session.activeModel)
+        away.generate()
+        session.open(other.project)
+        let front = try XCTUnwrap(session.activeModel)
+        front.play()
+        await waitFor("the first part") { away.writtenUpTo == 8 }
+        XCTAssertFalse(away.isPlaying, "started playing with no controls")
+        XCTAssertTrue(front.isPlaying, "stopped the song in front")
+        XCTAssertNil(session.toast, "not ready yet")
+        await waitUntilIdle(away)
+        XCTAssertFalse(away.isPlaying)
+        XCTAssertTrue(front.isPlaying)
+        let toast = try XCTUnwrap(session.toast)
+        XCTAssertTrue(toast.message.contains("Away"))
+        try XCTUnwrap(toast.action).perform()   // Open
+        XCTAssertEqual(session.activeModel?.project.id, away.project.id)
+        XCTAssertEqual(session.activeModel?.project.versions.count, 2)
+        front.pause()
+    }
+
+    func testATakeInFrontPlaysAndSaysNothing() async throws {
+        let model = try await openSong("Front")
+        writeInParts()
+        model.generate()
+        await waitFor("the first part") { model.writtenUpTo == 8 }
+        XCTAssertTrue(model.isPlaying)
+        await waitUntilIdle(model)
+        XCTAssertNil(session.toast)
+    }
+
+    /// Playing in the mini player while its next take is written: the music carries on.
+    func testANewTakeDoesntInterruptTheMiniPlayer() async throws {
+        let model = try await openSong("Playing")
+        writeInParts()
+        model.play()
+        model.generate()
+        session.selection = .allProjects
+        XCTAssertTrue(session.backgroundModel === model)
+        model.seek(to: 12)
+        try await Task.sleep(for: .milliseconds(130))
+        XCTAssertNil(model.writtenUpTo)
+        XCTAssertTrue(model.isPlaying)
+        XCTAssertGreaterThanOrEqual(model.position, 11.9)
+        await waitUntilIdle(model)
+        XCTAssertEqual(try stored(model).versions.count, 2)
+        XCTAssertNotNil(session.toast)
+        session.stopBackground()
+    }
+
+    func testReadyWaitsForTheUndoShowing() async throws {
+        let model = try await openSong("Away"), other = try await openSong("Other")
+        generator.delay = .milliseconds(100)
+        session.open(model.project)
+        let away = try XCTUnwrap(session.activeModel)
+        away.generate()
+        session.selection = .allProjects
+        session.delete(other.project.id)
+        await waitUntilIdle(away)
+        XCTAssertEqual(session.toast?.action?.identifier, "toast-undo")
+        session.toast = nil
+        XCTAssertEqual(session.toast?.action?.identifier, "toast-open")
+        session.toast = nil
+        XCTAssertNil(session.toast)
+    }
+
+    func testAFailureWhileAwayIsThereOnComingBack() async throws {
+        let model = try await openSong("Away")
+        generator.delay = .milliseconds(50)
+        generator.failure = FakeGeneratorClient.Failure()
+        model.generate()
+        session.selection = .allProjects
+        await waitUntilIdle(model)
+        XCTAssertNil(session.toast)
+        session.open(model.project)
+        XCTAssertEqual(session.activeModel?.hasFailed, true)
+    }
 }

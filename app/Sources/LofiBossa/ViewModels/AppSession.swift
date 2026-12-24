@@ -245,7 +245,23 @@ final class AppSession {
     // MARK: Notices
 
     /// The message at the bottom of the window, on every layout.
-    var toast: Toast?
+    var toast: Toast? {
+        didSet { if toast == nil, !waitingToasts.isEmpty { toast = waitingToasts.removeFirst() } }
+    }
+    /// Messages nobody asked for wait for the one showing, so they never take its Undo away.
+    @ObservationIgnored private var waitingToasts: [Toast] = []
+
+    /// A song left while it was being written is done: it says so instead of starting to play.
+    private func wasWritten(_ model: ProjectViewModel) {
+        guard activeModel !== model else { return }
+        let id = model.project.id
+        writingModels[id] = nil   // it is all saved: opening it starts from the library's copy
+        let ready = Toast(L("“\(model.project.name)” is ready"), action: .init("Open", identifier: "toast-open") { [weak self] in
+            guard let self, store.active.contains(where: { $0.id == id }) else { return }
+            selection = .project(id)
+        }, duration: 8)
+        if toast == nil { toast = ready } else { waitingToasts.append(ready) }
+    }
 
     /// The app is quitting or leaving the foreground: everything goes to disk now, with the open
     /// piano roll's edits as a version of their own. The roll stays open, for when the app returns.
@@ -277,6 +293,13 @@ final class AppSession {
             self?.radioIfCreated?.pause()
             if let self, self.backgroundModel !== model { self.stopBackground() }
         }
+        model.place = { [weak self, weak model] in
+            guard let self, let model else { return .away }
+            return activeModel === model ? .front : backgroundModel === model ? .miniPlayer : .away
+        }
+        model.onWritten = { [weak self, weak model] in
+            if let model { self?.wasWritten(model) }
+        }
         return model
     }
 
@@ -295,7 +318,8 @@ final class AppSession {
         }
         if activeModel?.project.id != id {
             park(activeModel)
-            writingModels = writingModels.filter { $0.value.isGeneratorBusy }
+            // (One whose write failed stays, so coming back shows what happened and Try Again.)
+            writingModels = writingModels.filter { $0.value.isGeneratorBusy || $0.value.hasFailed }
             if let model = writingModels.removeValue(forKey: id) {
                 activeModel = model   // still writing: the same progress, not a new view model
             } else if let model = backgroundModel, model.project.id == id {

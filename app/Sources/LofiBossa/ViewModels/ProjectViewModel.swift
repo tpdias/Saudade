@@ -90,6 +90,14 @@ final class ProjectViewModel {
     /// Called just before the song starts playing, so the Radio can step aside (one audio owner
     /// at a time; set by `AppSession`).
     @ObservationIgnored var onWillPlay: (() -> Void)?
+    /// Where the song is: its page is open, it is in the mini player, or neither (left while it
+    /// was being written). Playback only starts by itself where there are controls for it.
+    enum Place { case front, miniPlayer, away }
+    /// Set by `AppSession`.
+    @ObservationIgnored var place: () -> Place = { .front }
+    /// Called when everything asked for is written (a take, an extend or rewrites, with nothing
+    /// of this song left in line), so the session can say so when the song isn't in front.
+    @ObservationIgnored var onWritten: (() -> Void)?
     /// Called when a change to a track's notes in the piano roll is finished (a click, or the
     /// end of a drag): the tutorial's note step moves on.
     @ObservationIgnored var onNoteEdit: (() -> Void)?
@@ -158,6 +166,7 @@ final class ProjectViewModel {
     var canUndoVersion: Bool { (currentIndex ?? 0) > 0 }
     var canRedoVersion: Bool { (currentIndex ?? -1) < project.versions.count - 1 }
     var isGeneratorBusy: Bool { isQueued || { if case .idle = phase { false } else { if case .failed = phase { false } else { true } } }() }
+    var hasFailed: Bool { if case .failed = phase { true } else { false } }
     var isGenerating: Bool { if case .generating = phase { true } else { false } }
     /// A long new take, as far as it is written: shown and played while the rest is written
     /// (it becomes a version only once it is whole). nil otherwise.
@@ -246,7 +255,7 @@ final class ProjectViewModel {
                         appendVersion(kind: kept.isEmpty ? .newTake(seed: snapshot.seed)
                                                          : .takeAroundLocked(seed: snapshot.seed, kept: kept),
                                       changed: Set(snapshot.trackIDs).subtracting(locked), snapshot: snapshot)
-                        if resume { play() }
+                        if resume, place() != .away { play() }
                     }
                 }
                 // Stop ends the stream without an error: a take still part-written goes away.
@@ -254,6 +263,7 @@ final class ProjectViewModel {
                 dropWritingTake()
                 phase = .idle
                 startNextRewrite()   // rewrites asked for while this take was written work on the new one
+                announceWritten()
             } catch is CancellationError {
                 queuedRewrites = []
                 dropWritingTake()
@@ -288,22 +298,26 @@ final class ProjectViewModel {
         return snapshot
     }
 
-    /// The start of a long take plays from 0:00 as soon as it lands; each longer part swaps in
-    /// under the playhead.
+    private func announceWritten() { if !isGeneratorBusy { onWritten?() } }
+
+    /// The start of a long take plays from 0:00 as soon as it lands, if the song is in front;
+    /// each longer part swaps in under the playhead.
     private func showWritingTake(_ snapshot: SongSnapshot) {
-        let first = writingTake == nil
+        let first = writingTake == nil, place = place()
+        // Playing in the mini player: the take it plays carries on until the new one is whole.
+        if first, isPlaying, place != .front { return }
         writingTake = snapshot
         if listeningVersionID != nil { listeningVersionID = nil }
         if first {
             if isPianoRollOpen { closeEditor() }
             loadIntoAudio(snapshot)
             seek(to: 0)
-            play()
+            if place == .front { play() }
         } else {
             let resume = waitingForMore
             waitingForMore = false
             loadIntoAudio(snapshot, resumeIfPlaying: true)
-            if resume { play() }
+            if resume, place != .away { play() }
         }
     }
 
@@ -346,6 +360,7 @@ final class ProjectViewModel {
                 appendVersion(kind: .extend(to: longer.lengthSeconds), changed: Set(ids),
                               snapshot: merging(longer, extending: snapshot, of: source))
                 phase = .idle
+                announceWritten()
             } catch is CancellationError {
                 phase = .idle
             } catch {
@@ -432,6 +447,7 @@ final class ProjectViewModel {
                 rewritingRange = nil
                 phase = .idle
                 startNextRewrite()
+                announceWritten()
             } catch is CancellationError {
                 rewritingRange = nil
                 queuedRewrites = []
