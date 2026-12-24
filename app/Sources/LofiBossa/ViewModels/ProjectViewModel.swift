@@ -106,9 +106,11 @@ final class ProjectViewModel {
     /// Called by the owner (RootView) before dropping its reference, since a class that is
     /// both `@MainActor` and `@Observable` can't touch its own main-actor state from a plain
     /// `deinit` (deinit runs nonisolated). Stops the playback timer so it does not keep firing
-    /// after the view model that scheduled it is gone.
+    /// after the view model that scheduled it is gone. An open piano roll closes, so its edits
+    /// and the take from before them are both kept.
     func teardown() {
         pause()
+        if isPianoRollOpen { closeEditor() }
         queue?.leave(project.id)
         generateTask?.cancel()
     }
@@ -131,6 +133,22 @@ final class ProjectViewModel {
     var isWritingStart: Bool { isGenerating && writtenUpTo == nil }
     var isListeningToPastVersion: Bool { listeningVersionID != nil }
     var listeningVersion: Version? { project.versions.first { $0.id == listeningVersionID } }
+
+    /// Why a track's notes can't be edited right now, in words to show beside what is off; nil
+    /// when they can. Edits always go into the current version, never the one being listened to.
+    func noteEditBlocker(for track: TrackID) -> String? {
+        if let olderVersionBlocker { return olderVersionBlocker }
+        switch phase {
+        case .generating: return L("Wait for the take being written.")
+        case .rewriting(track, _): return L("Wait for the change being written.")
+        default: return nil
+        }
+    }
+    /// Why the mix (and each track's own settings) can't be changed right now, or nil.
+    var mixBlocker: String? { olderVersionBlocker }
+    private var olderVersionBlocker: String? {
+        isListeningToPastVersion ? L("This is an older version. Restore it to edit its notes or change its mix.") : nil
+    }
 
     private var currentIndex: Int? { project.versions.firstIndex { $0.id == project.currentVersionID } }
     /// While a piano roll is open, Undo / Redo step through that session's note edits (the
@@ -201,6 +219,7 @@ final class ProjectViewModel {
     }
 
     private func startGenerate(entry: GenerationQueue.Entry?) {
+        if isPianoRollOpen { closeEditor() }
         let locked = lockedTracks
         let seed = project.pinnedSeed ?? UInt32.random(in: 0...UInt32.max)
         phase = .generating(startedAt: .now, seed: seed)
@@ -311,7 +330,9 @@ final class ProjectViewModel {
 
     /// Continues the current song for `seconds` more, every track at once; a new version.
     func extend(by seconds: Double = ProjectViewModel.extendStep) {
-        guard canExtend, let snapshot = project.currentSnapshot else { return }
+        guard canExtend else { return }
+        if isPianoRollOpen { closeEditor() }
+        guard let snapshot = project.currentSnapshot, let source = project.currentVersionID else { return }
         let seed = UInt32.random(in: 0...UInt32.max)
         phase = .generating(startedAt: .now, seed: seed)
         generateTask = Task {
@@ -322,7 +343,8 @@ final class ProjectViewModel {
                     busyness: Dictionary(uniqueKeysWithValues: ids.map { ($0, busyness(for: $0)) }),
                     noteLength: Dictionary(uniqueKeysWithValues: ids.map { ($0, noteLength(for: $0)) }),
                     music: project.music)
-                appendVersion(kind: .extend(to: longer.lengthSeconds), changed: Set(ids), snapshot: longer)
+                appendVersion(kind: .extend(to: longer.lengthSeconds), changed: Set(ids),
+                              snapshot: merging(longer, extending: snapshot, of: source))
                 phase = .idle
             } catch is CancellationError {
                 phase = .idle
@@ -381,7 +403,10 @@ final class ProjectViewModel {
             }
             return
         }
-        guard let snapshot = project.currentSnapshot else { return }
+        // An open roll's edits become a version first. The roll itself closes only if it is this
+        // track's: another one can still be edited while this one is written.
+        if isPianoRollOpen { if editingTrack == track { closeEditor() } else { commitEditingSession() } }
+        guard let snapshot = project.currentSnapshot, let source = project.currentVersionID else { return }
         rewritingRange = range
         phase = .rewriting(track, startedAt: .now)
         let attempt = (rewriteAttempts[track] ?? 0) + 1
@@ -393,11 +418,9 @@ final class ProjectViewModel {
                     track: track, model: activeModel, in: snapshot, seed: seed, range: range,
                     busyness: busyness(for: track), noteLength: noteLength(for: track),
                     music: project.music)
-                var newSnapshot = snapshot
+                if isPianoRollOpen { commitEditingSession() }   // another track's edits stay a version of their own
+                var newSnapshot = merging(notes, of: track, range: range, writtenFor: snapshot, of: source)
                 newSnapshot.detectedKey = detectedKey
-                if let i = newSnapshot.tracks.firstIndex(where: { $0.id == track }) {
-                    newSnapshot.tracks[i].notes = notes
-                }
                 if let range {
                     appendVersion(kind: .rewriteSection(track, start: range.lowerBound, end: range.upperBound),
                                   changed: [track], snapshot: newSnapshot)
@@ -420,6 +443,50 @@ final class ProjectViewModel {
                                 trackScope: track)
             }
         }
+    }
+
+    /// The song a finished rewrite or extend goes into: the current one, with whatever changed
+    /// while it was written. If Undo or Redo has moved to a song the notes weren't written for
+    /// (another take, another length), it is the version they were written for, as it is now.
+    private func songToWriteInto(_ written: SongSnapshot, of source: Version.ID) -> SongSnapshot {
+        if let now = project.currentSnapshot, now.seed == written.seed, now.style == written.style,
+           now.lengthSeconds == written.lengthSeconds, now.trackIDs == written.trackIDs { return now }
+        return project.versions.first { $0.id == source }?.snapshot ?? written
+    }
+
+    /// Puts only the rewritten notes into the song as it is now, so its mix and other tracks stay.
+    private func merging(_ notes: [Note], of track: TrackID, range: ClosedRange<Double>?,
+                         writtenFor song: SongSnapshot, of source: Version.ID) -> SongSnapshot {
+        var result = songToWriteInto(song, of: source)
+        guard let i = result.tracks.firstIndex(where: { $0.id == track }) else { return result }
+        let now = result.tracks[i].notes
+        if let range, now != song.track(track).notes {
+            // The rest of the track changed too: only the section comes from the rewrite.
+            result.tracks[i].notes = (NoteEditing.removing(now, range: range) + NoteEditing.notes(notes, in: range))
+                .sorted { $0.start < $1.start }
+        } else {
+            result.tracks[i].notes = notes
+        }
+        return result
+    }
+
+    /// The longer song with the mix, locks and notes of the song as it is now.
+    private func merging(_ longer: SongSnapshot, extending song: SongSnapshot, of source: Version.ID) -> SongSnapshot {
+        var result = songToWriteInto(song, of: source)
+        for i in result.tracks.indices {
+            let id = result.tracks[i].id, written = longer.track(id).notes
+            if result.tracks[i].notes == song.track(id).notes {
+                result.tracks[i].notes = written
+            } else {
+                result.tracks[i].notes += written.filter { $0.start >= song.lengthSeconds }
+            }
+        }
+        result.lengthSeconds = longer.lengthSeconds
+        result.seed = longer.seed
+        result.detectedKey = longer.detectedKey
+        result.tempo = longer.tempo
+        result.beatOffset = longer.beatOffset
+        return result
     }
 
     func cancelRewrite() { cancelGenerate() }
@@ -450,8 +517,14 @@ final class ProjectViewModel {
         let version = Version(number: number, createdAt: .now, kind: kind, changedTracks: changed, snapshot: snapshot)
         project.versions.append(version)
         project.currentVersionID = version.id
-        project.lengthSeconds = snapshot.lengthSeconds
+        // The Length setting is for the next take: only a take or an extend moves it, not an edit.
+        switch kind {
+        case .newTake, .takeAroundLocked, .extend: project.lengthSeconds = snapshot.lengthSeconds
+        default: break
+        }
         if listeningVersionID != nil { listeningVersionID = nil }
+        // A roll still open carries on in the new version: closing it compares with these notes.
+        if isPianoRollOpen { editingSnapshotBeforeSession = snapshot }
         if case .sectionEdit = kind {} else { sectionSelection = nil }   // a new take, rewrite or restore invalidates it
         persist()
         loadIntoAudio(snapshot, resumeIfPlaying: true)
@@ -482,8 +555,12 @@ final class ProjectViewModel {
         if let s = project.currentSnapshot { loadIntoAudio(s, resumeIfPlaying: isPlaying) }
     }
 
-    /// Plays a past version from the current playhead position, without restoring it.
+    /// Plays a past version from the current playhead position, without restoring it. An open
+    /// piano roll closes first: its edits belong to the current version, not the one it would show.
     func listen(to version: Version) {
+        // The current version isn't an older one: it plays as it is, and stays editable.
+        if version.id == project.currentVersionID, writingTake == nil { backToCurrentVersion(); return }
+        if isPianoRollOpen { closeEditor() }
         listeningVersionID = version.id
         loadIntoAudio(version.snapshot, resumeIfPlaying: isPlaying)
     }
@@ -659,6 +736,7 @@ final class ProjectViewModel {
     /// that was current. Takes written meanwhile stay in Versions (as after Undo), and so do
     /// pictures and the folder, which a chat doesn't change.
     func restore(chatPoint saved: Project) {
+        if isPianoRollOpen, saved.currentVersionID != project.currentVersionID { closeEditor() }
         var restored = saved
         restored.versions = project.versions
         if let id = saved.currentVersionID, let old = saved.versions.first(where: { $0.id == id }),
@@ -696,6 +774,7 @@ final class ProjectViewModel {
     // MARK: Mix (not versioned)
 
     private func mutateCurrentTrack(_ id: TrackID, _ body: (inout Track) -> Void) {
+        guard mixBlocker == nil else { return }
         // A take being written shows (and plays) its own copy of the mix: change it too, so the
         // keys answer now; each part that lands carries the current take's mix over again.
         if var take = writingTake, let ti = take.tracks.firstIndex(where: { $0.id == id }) {
@@ -725,6 +804,7 @@ final class ProjectViewModel {
     }
 
     func setEffects(_ effects: MixEffects) {
+        guard mixBlocker == nil else { return }
         writingTake?.effects = effects
         guard let vi = currentIndex else { return }
         let old = project.versions[vi].snapshot.effects
@@ -887,6 +967,7 @@ final class ProjectViewModel {
 
     func openEditor(for track: TrackID) {
         guard writingTake == nil else { return }   // a take still being written isn't edited
+        guard noteEditBlocker(for: track) == nil else { return }
         if isPianoRollOpen {
             if editingTrack == track { return }   // already editing it: keep the session and its undo steps
             closeEditor()                         // another track: that session becomes its version first
@@ -900,10 +981,14 @@ final class ProjectViewModel {
     }
 
     func closeEditor() {
-        defer {
-            isPianoRollOpen = false; editingTrack = nil; selectedNoteIDs = []; editingSnapshotBeforeSession = nil
-            resetNoteUndo()
-        }
+        commitEditingSession()
+        isPianoRollOpen = false; editingTrack = nil; selectedNoteIDs = []; editingSnapshotBeforeSession = nil
+        resetNoteUndo()
+    }
+
+    /// Makes the open roll's edits so far a version (nothing without any). The roll stays open,
+    /// with its undo steps.
+    func commitEditingSession() {
         guard let track = editingTrack, let before = editingSnapshotBeforeSession,
               let after = project.currentSnapshot, before.track(track).notes != after.track(track).notes else { return }
         // The notes were edited in place on the current version's snapshot as the user worked;
@@ -919,7 +1004,7 @@ final class ProjectViewModel {
     /// (that happens once, in `closeEditor()`). Each call is one step on the session's undo
     /// stack, unless it falls inside `beginNoteGesture()` … `endNoteGesture()`.
     func updateEditingNotes(_ notes: [Note], for track: TrackID) {
-        guard let vi = currentIndex else { return }
+        guard noteEditBlocker(for: track) == nil, let vi = currentIndex else { return }
         guard let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == track }) else { return }
         let before = project.versions[vi].snapshot.tracks[ti].notes
         guard before != notes else { return }

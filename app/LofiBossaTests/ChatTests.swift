@@ -134,6 +134,20 @@ final class ChatTests: XCTestCase {
         XCTAssertTrue(out.applied.allSatisfy { $0.after?.isEmpty == false })
     }
 
+    func testMixChangesAreSkippedWhileAnOlderVersionPlays() async {
+        await generate()
+        let older = model.project.versions[0]
+        await generate()
+        let current = model.project.currentSnapshot
+        model.listen(to: older)
+        let out = ChatApplier.apply([ChatChange(action: .volume, track: .bass, direction: .less, amount: .lot),
+                                     ChatChange(action: .vinyl, direction: .more),
+                                     ChatChange(action: .background, direction: .set, value: "rain")], to: model)
+        XCTAssertEqual(out.applied.map(\.kind), [.skipped, .skipped, .skipped])
+        XCTAssertEqual(out.applied.map(\.after), Array(repeating: model.mixBlocker, count: 3))
+        XCTAssertEqual(model.project.currentSnapshot, current)
+    }
+
     func testKeysAndModes() {
         XCTAssertEqual(ChatApplier.key(for: ChatChange(action: .key, direction: .set, value: "A minor"), from: nil), "A minor")
         XCTAssertEqual(ChatApplier.key(for: ChatChange(action: .key, direction: .set, value: "Bb"), from: "C minor"), "A# minor")

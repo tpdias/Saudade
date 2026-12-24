@@ -182,10 +182,18 @@ final class AppSession {
         if !model.isGeneratorBusy { model.teardown() }   // a take still being written finishes and saves
     }
 
+    /// The app is quitting or leaving the foreground: everything goes to disk now, with the open
+    /// piano roll's edits as a version of their own. The roll stays open, for when the app returns.
+    func saveEverything() {
+        activeModel?.commitEditingSession()
+        store.flushPendingSaves()
+    }
+
     /// A model leaving the screen: one that is playing carries on in the background, the rest
-    /// are torn down.
+    /// are torn down. Its piano roll closes, so its edits become a version.
     private func park(_ model: ProjectViewModel?) {
         guard let model else { return }
+        if model.isPianoRollOpen { model.closeEditor() }
         if model.isPlaying {
             if backgroundModel !== model { stopBackground() }
             backgroundModel = model

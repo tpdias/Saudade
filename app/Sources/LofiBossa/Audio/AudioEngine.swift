@@ -164,12 +164,18 @@ final class AudioEngine {
     /// Loads a track's instrument, unless it already has it. Reloading the sound bank on a
     /// sampler whose engine is running (which every version switch used to do) left the new
     /// sequencer's notes silent and playback dead until the app was restarted.
+    ///
+    /// Loads run one at a time in the whole app (`AudioGraphLock`): two samplers loading a bank at
+    /// the same moment, even in separate engines (the Radio's renderer and an open song), make
+    /// CoreAudio abort the app from inside `loadSoundBankInstrument`.
     func setInstrument(_ program: UInt8, for id: TrackID) {
         guard loadedPrograms[id] != program, let soundBank else { return }
         loadedPrograms[id] = program
         let bank = id == .drums ? kAUSampler_DefaultPercussionBankMSB : kAUSampler_DefaultMelodicBankMSB
-        try? samplers[id]?.loadSoundBankInstrument(
-            at: soundBank, program: program, bankMSB: UInt8(bank), bankLSB: 0)
+        AudioGraphLock.run {
+            try? samplers[id]?.loadSoundBankInstrument(
+                at: soundBank, program: program, bankMSB: UInt8(bank), bankLSB: 0)
+        }
     }
 
     /// Stopping the engine resets every sampler to its built-in default tone (a loud, plain

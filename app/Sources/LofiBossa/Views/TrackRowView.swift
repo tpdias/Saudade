@@ -32,6 +32,9 @@ struct TrackRowView: View {
     /// This track's place in the rewrite line (1 = next), nil = not waiting.
     var rewriteSlot: Int? = nil
     var compact = false                       // true while the piano roll is open
+    /// Why the mix, or this track's notes, can't be changed right now (nil = they can).
+    var mixBlocker: String? = nil
+    var editBlocker: String? = nil
     var songBusyness: Double = Project.defaultBusyness
     var songNoteLength: Double = Project.defaultNoteLength
     var onSeek: (Double) -> Void = { _ in }
@@ -140,16 +143,17 @@ struct TrackRowView: View {
         HStack(spacing: 4) {
             Toggle(isOn: $track.isLocked) { Text("Lock") }
                 .toggleStyle(StageKeyToggleStyle(kind: .lock, size: metrics.key))
-                .help(track.isLocked ? L("Locked: the next Generate keeps this track (L)")
-                                     : L("Lock to keep this track on the next Generate (L)"))
+                .help(mixBlocker ?? (track.isLocked ? L("Locked: the next Generate keeps this track (L)")
+                                                    : L("Lock to keep this track on the next Generate (L)")))
                 .accessibilityHint("A locked track stays as it is on the next Generate")
             Toggle(isOn: $track.isMuted) { Text("Mute") }
                 .toggleStyle(StageKeyToggleStyle(kind: .mute, size: metrics.key))
-                .help("Mute (M)")
+                .help(mixBlocker ?? L("Mute (M)"))
             Toggle(isOn: $track.isSoloed) { Text("Solo") }
                 .toggleStyle(StageKeyToggleStyle(kind: .solo, size: metrics.key))
-                .help("Solo (S)")
+                .help(mixBlocker ?? L("Solo (S)"))
         }
+        .disabled(mixBlocker != nil)
     }
 
     private var instrumentMenu: some View {
@@ -174,6 +178,8 @@ struct TrackRowView: View {
         // pushing the whole tag column past the edge of the screen.
         .fixedSize(horizontal: !metrics.isTouch, vertical: true)
         .frame(minHeight: metrics.isTouch ? metrics.iconButton : nil)
+        .disabled(mixBlocker != nil)
+        .help(mixBlocker ?? "")
         .accessibilityLabel("Instrument")
         .accessibilityValue(localizedName(track.instrument))
     }
@@ -182,12 +188,14 @@ struct TrackRowView: View {
         HStack(spacing: 2) {
             Button { showEffects.toggle() } label: { Image(systemName: "slider.horizontal.3") }
                 .buttonStyle(StageIconButtonStyle(size: metrics.iconButton, isOn: !track.effects.isNeutral))
-                .help("Effects for this track")
+                .disabled(mixBlocker != nil)
+                .help(mixBlocker ?? L("Effects for this track"))
                 .accessibilityLabel("\(track.id.title) effects")
                 .popover(isPresented: $showEffects, arrowEdge: metrics.isTouch ? .trailing : .bottom) {
                     TrackEffectsPopover(track: track.id, effects: $track.effects, busyness: $track.busyness,
                                         noteLength: $track.noteLength, songBusyness: songBusyness,
                                         songNoteLength: songNoteLength, onReset: onResetEffects)
+                        .disabled(mixBlocker != nil)
                         .chromeAppearance()
                 }
             if isRewriting || rewriteSlot != nil {
@@ -223,6 +231,8 @@ struct TrackRowView: View {
                     Slider(value: $track.volume, in: 0...1)
                         .controlSize(.mini)
                         .tint(track.id.sgNoteColor)
+                        .disabled(mixBlocker != nil)
+                        .help(mixBlocker ?? "")
                         .accessibilityLabel("\(track.id.title) volume")
                         .accessibilityValue("\(Int(track.volume * 100)) percent")
                 } else {
@@ -238,22 +248,27 @@ struct TrackRowView: View {
     }
 
     @ViewBuilder private var tagMenu: some View {
+        if let reason = mixBlocker ?? editBlocker { Text(verbatim: reason) }
         Button { onSelect() } label: { Label("Edit Notes", systemImage: "pianokeys") }
+            .disabled(editBlocker != nil)
         Button { onRewrite() } label: { Label("Rewrite \(track.id.title)", systemImage: "arrow.triangle.2.circlepath") }
             .disabled(isGeneratorBusy)
         if isRewriting {
             Button { onCancelRewrite() } label: { Label("Stop Rewriting", systemImage: "stop") }
         }
         Divider()
-        Toggle("Lock", isOn: $track.isLocked)
-        Toggle("Mute", isOn: $track.isMuted)
-        Toggle("Solo", isOn: $track.isSoloed)
-        Divider()
-        Picker("Instrument", selection: $track.instrument) {
-            ForEach(track.id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
+        Group {
+            Toggle("Lock", isOn: $track.isLocked)
+            Toggle("Mute", isOn: $track.isMuted)
+            Toggle("Solo", isOn: $track.isSoloed)
+            Divider()
+            Picker("Instrument", selection: $track.instrument) {
+                ForEach(track.id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
+            }
+            Button { showEffects = true } label: { Label("Effects…", systemImage: "slider.horizontal.3") }
+            Button("Reset Effects", action: onResetEffects).disabled(track.effects.isNeutral)
         }
-        Button { showEffects = true } label: { Label("Effects…", systemImage: "slider.horizontal.3") }
-        Button("Reset Effects", action: onResetEffects).disabled(track.effects.isNeutral)
+        .disabled(mixBlocker != nil)
         if let onRemove {
             Divider()
             Button(role: .destructive, action: onRemove) { Label("Remove Track", systemImage: "minus.circle") }
@@ -267,6 +282,7 @@ struct TrackRowView: View {
         default: break
         }
         switch press.characters.lowercased() {
+        case "m", "s", "l" where mixBlocker != nil: return .ignored
         case "m": track.isMuted.toggle(); StageHaptics.impactLight(); return .handled
         case "s": track.isSoloed.toggle(); StageHaptics.impactLight(); return .handled
         case "l": track.isLocked.toggle(); StageHaptics.impactLight(); return .handled
@@ -299,6 +315,7 @@ struct TrackRowView: View {
         .clipped()   // zoomed in, notes past the edges stay inside the lane
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onSelect)   // double-click opens the piano roll
+        .help(editBlocker ?? "")
         .modifier(SectionSelectable(
             track: track.id, duration: duration, selection: sectionSelection,
             isEnabled: sectionsEnabled && !compact, canPaste: canPasteSection,
@@ -364,6 +381,7 @@ struct StageKeyToggleStyle: ToggleStyle {
         let size: CGSize
         @Environment(\.saudadeStyle) private var style
         @Environment(\.isFocused) private var isFocused
+        @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
@@ -383,6 +401,7 @@ struct StageKeyToggleStyle: ToggleStyle {
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
+            .opacity(isEnabled ? 1 : 0.4)
             .saudadeFocusRing(isFocused, in: shape, onStage: true)
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }

@@ -67,6 +67,7 @@ private struct SoundTab: View {
                     row("Seed") { SeedField(model: model).frame(maxWidth: 140) }
                     row("Model") { ModelPopup(model: model) }
                 }
+                OlderVersionNote(model: model)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         SectionHead("Mix")
@@ -90,7 +91,9 @@ private struct SoundTab: View {
                     EffectCard(title: "Tape", caption: "Tape tone and soft saturation on the whole mix",
                                symbol: "recordingtape", amount: binding(\.tape), defaultValue: defaults.tape)
                 }
+                .disabled(model.mixBlocker != nil)
                 BackgroundSoundSection(model: model)
+                    .disabled(model.mixBlocker != nil)
             }
             .padding(.horizontal, SaudadeSpace.s16)
             .padding(.bottom, SaudadeSpace.s16)

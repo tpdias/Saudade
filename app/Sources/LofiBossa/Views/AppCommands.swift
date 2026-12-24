@@ -90,13 +90,17 @@ struct AppCommands: Commands {
             Divider()
             Button("Mute Track") { model?.toggleMuteOfSelectedTrack() }
                 .keyboardShortcut("m", modifiers: [.command, .option])
+                .disabled(model?.mixBlocker != nil)
             Button("Solo Track") { model?.toggleSoloOfSelectedTrack() }
                 .keyboardShortcut("s", modifiers: [.command, .option])
+                .disabled(model?.mixBlocker != nil)
             Button("Lock Track") { model?.toggleLockOfSelectedTrack() }
                 .keyboardShortcut("l", modifiers: [.command, .option])
+                .disabled(model?.mixBlocker != nil)
             Divider()
             Button("Open Piano Roll") { model?.openEditorForSelectedTrack() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
+                .disabled(model.flatMap { m in m.selectedTrack.flatMap { m.noteEditBlocker(for: $0) } } != nil)
             Button("Rewrite Track with the Model") { model?.rewriteSelectedTrack() }
                 .keyboardShortcut("r", modifiers: .command)
         }

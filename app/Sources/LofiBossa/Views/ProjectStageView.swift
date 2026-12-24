@@ -136,7 +136,7 @@ struct ProjectScreen: View {
 
     @ViewBuilder private var banner: some View {
         if model.isListeningToPastVersion, let v = model.listeningVersion {
-            ListeningBanner(version: v, onBack: model.backToCurrentVersion, onRestore: model.restoreListeningVersion)
+            ListeningBanner(version: v, reason: model.mixBlocker, onBack: model.backToCurrentVersion, onRestore: model.restoreListeningVersion)
         }
         switch model.status {
         case .offline(let reason):
@@ -233,6 +233,8 @@ private struct BandActions: View {
 
 private struct ListeningBanner: View {
     let version: Version
+    /// What can't be done meanwhile, and how to.
+    let reason: String?
     let onBack: () -> Void
     let onRestore: () -> Void
     @Environment(\.saudadeStyle) private var style
@@ -240,8 +242,16 @@ private struct ListeningBanner: View {
     var body: some View {
         HStack(spacing: SaudadeSpace.s12) {
             Image(systemName: "waveform").foregroundStyle(style.accent)
-            Text("Listening to version \(version.number)").saudadeFont(.headline).foregroundStyle(Color.ink)
-            Text(version.kind.title).saudadeFont(.label).foregroundStyle(Color.ink2).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: SaudadeSpace.s12) {
+                    Text("Listening to version \(version.number)").saudadeFont(.headline).foregroundStyle(Color.ink)
+                    Text(version.kind.title).saudadeFont(.label).foregroundStyle(Color.ink2).lineLimit(1)
+                }
+                if let reason {
+                    Text(verbatim: reason).saudadeFont(.caption).foregroundStyle(Color.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Spacer()
             Button("Back to Current", action: onBack).buttonStyle(.saudadeSecondary)
             Button("Restore This Version", action: onRestore).buttonStyle(.saudadePrimary)
@@ -443,6 +453,8 @@ private struct StageView: View {
             isGeneratorBusy: model.isGeneratorBusy && !model.canQueueRewrite,
             rewriteSlot: model.rewriteSlot(of: id),
             compact: compact,
+            mixBlocker: model.mixBlocker,
+            editBlocker: model.noteEditBlocker(for: id),
             songBusyness: model.project.songBusyness,
             songNoteLength: model.project.songNoteLength,
             onSeek: { model.clearSectionSelection(); model.seek(to: $0) },   // a click anywhere else deselects

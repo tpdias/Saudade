@@ -142,6 +142,7 @@ struct DuoNavBar: View {
             } label: { Label("Generation Options", systemImage: "slider.horizontal.3") }
             Divider()
             Button(role: .destructive) {
+                if model.isPianoRollOpen { model.closeEditor() }   // before the copy: its version goes to the trash too
                 let project = model.project
                 session.selection = .allProjects
                 session.store.moveToTrash(project)
@@ -270,7 +271,7 @@ struct DuoListeningBanner: View {
         DuoBanner {
             Image(systemName: "headphones").foregroundStyle(Color.lfbAccentText)
             (Text("Listening to version \(version.number)").fontWeight(.semibold) + Text(" ")
-             + Text("Same spot in the song.").foregroundColor(.lfbTextSecondary))
+             + (model.mixBlocker.map { Text(verbatim: $0) } ?? Text("Same spot in the song.")).foregroundColor(.lfbTextSecondary))
                 .font(.system(size: 14)).frame(maxWidth: .infinity, alignment: .leading)
             Button("Back to current", action: model.backToCurrentVersion).buttonStyle(DuoPillButtonStyle())
             Button("Restore", action: model.restoreListeningVersion).buttonStyle(DuoPillButtonStyle(primary: true))

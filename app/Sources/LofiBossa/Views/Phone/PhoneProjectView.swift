@@ -475,7 +475,12 @@ struct PhoneStatusLine: View {
             line {
                 Image(systemName: "headphones").foregroundStyle(.ink2)
             } text: {
-                Text("Listening to version \(version.number)")
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Listening to version \(version.number)")
+                    if let reason = model.mixBlocker {
+                        Text(verbatim: reason).saudadeFont(.caption).foregroundStyle(.ink2)
+                    }
+                }
             } actions: {
                 Button("Back", action: model.backToCurrentVersion)
                     .accessibilityLabel("Back to Current")
