@@ -15,19 +15,22 @@ struct AdaptiveRootView: View {
 
     var body: some View {
         LayoutModeReader { mode in
-            switch mode {
-            #if os(macOS)
-            default:
-                RootView()
-            #else
-            case .regular:
-                PadRootView()
-            case .compact:
-                PhoneRootView()
-            case .twoPage, .tabletop:
-                DuoRootView(mode: mode)
-            #endif
+            Group {
+                switch mode {
+                #if os(macOS)
+                default:
+                    RootView()
+                #else
+                case .regular:
+                    PadRootView()
+                case .compact:
+                    PhoneRootView()
+                case .twoPage, .tabletop:
+                    DuoRootView(mode: mode)
+                #endif
+                }
             }
+            .onChange(of: mode, initial: true) { _, now in session.onboarding.layout = now }
         }
         .environment(\.saudadeStyle, SaudadeStyle(session.activeModel?.project.style))
         .environment(\.noteClock, NoteClock { [weak session] in
@@ -50,8 +53,12 @@ struct AdaptiveRootView: View {
         .announcesProgress(of: session.activeModel)
         .hapticBeat(of: session.activeModel)
         // App-wide commands that the menus (Mac) and hardware-keyboard shortcuts (iPad) post.
-        .onReceive(NotificationCenter.default.publisher(for: .lfbNewProject)) { _ in session.newProject() }
-        .onReceive(NotificationCenter.default.publisher(for: .lfbGenerate)) { _ in session.activeModel?.generate() }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbNewProject)) { _ in
+            if session.onboarding.allowsNewProject { session.newProject() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbGenerate)) { _ in session.write(.newTake) }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbExtend)) { _ in session.write(.extend) }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbRewriteTrack)) { _ in session.write(.rewriteTrack) }
         .onReceive(NotificationCenter.default.publisher(for: .lfbCopySeed)) { _ in session.activeModel?.copySeedToPasteboard() }
         .onReceive(NotificationCenter.default.publisher(for: .lfbToggleLoop)) { _ in session.activeModel?.toggleLoop() }
     }

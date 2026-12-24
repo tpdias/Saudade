@@ -401,6 +401,7 @@ struct PhonePianoRollView: View {
 
     /// Selected-note handle first (it pokes out past the note), then the notes, topmost first.
     private func hit(_ p: CGPoint) -> (note: Note, onHandle: Bool)? {
+        if let n = tutorialGrab(at: p) { return (n, false) }
         for n in selected.reversed() {
             let r = noteRect(n)
             // The handle is the part from just inside the right edge outwards, so a short note's
@@ -483,6 +484,7 @@ struct PhonePianoRollView: View {
     }
 
     private func beginDrag(at point: CGPoint) {
+        if let n = tutorialGrab(at: point) { model.selectedNoteIDs = [n.id] }
         if longPressArmed, hit(point) == nil { dragKind = .marquee; return }
         if let h = hit(point), model.selectedNoteIDs.contains(h.note.id) {
             model.beginNoteGesture()   // the whole move / resize is one undo step
@@ -630,10 +632,15 @@ struct PhonePianoRollView: View {
         model.tutorialNoteID.flatMap { id in notes.first { $0.id == id } }
     }
 
+    /// The tutorial's note, when `p` is in its highlight: a drag from there only moves it.
+    private func tutorialGrab(at p: CGPoint) -> Note? {
+        tutorialNote.flatMap { TutorialHighlight.contains(p, noteRect: noteRect($0)) ? $0 : nil }
+    }
+
     /// What the tutorial's note step points at (the root's tutorial layer draws the callout).
     @ViewBuilder private var tutorialTarget: some View {
         if let n = tutorialNote {
-            let r = noteRect(n).insetBy(dx: -4, dy: -3)
+            let r = noteRect(n).insetBy(dx: -TutorialHighlight.noteMargin.width, dy: -TutorialHighlight.noteMargin.height)
             if r.maxX > 0, r.maxY > 0, r.minX < gridSize.width, r.minY < gridSize.height {
                 Color.clear
                     .frame(width: r.width, height: r.height)

@@ -43,6 +43,8 @@ struct TrackRowView: View {
     /// Makes this the selected track (the one the Track menu acts on).
     var onFocusTrack: () -> Void = {}
     var onRewrite: () -> Void = {}
+    /// Optional: the render tests draw rows without a session.
+    @Environment(AppSession.self) private var session: AppSession?
     var onCancelRewrite: () -> Void = {}
     var onResetEffects: () -> Void = {}
     var onRemove: (() -> Void)? = nil
@@ -287,7 +289,7 @@ struct TrackRowView: View {
         case "m": track.isMuted.toggle(); StageHaptics.impactLight(); return .handled
         case "s": track.isSoloed.toggle(); StageHaptics.impactLight(); return .handled
         case "l": track.isLocked.toggle(); StageHaptics.impactLight(); return .handled
-        case "r" where !isGeneratorBusy: onRewrite(); return .handled
+        case "r" where !isGeneratorBusy && session?.onboarding.allowsWriting != false: onRewrite(); return .handled
         default: return .ignored
         }
     }

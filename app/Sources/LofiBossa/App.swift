@@ -136,6 +136,8 @@ struct LoFiBossaApp: App {
 extension Notification.Name {
     static let lfbNewProject = Notification.Name("lfbNewProject")
     static let lfbGenerate = Notification.Name("lfbGenerate")
+    static let lfbExtend = Notification.Name("lfbExtend")
+    static let lfbRewriteTrack = Notification.Name("lfbRewriteTrack")
     static let lfbCopySeed = Notification.Name("lfbCopySeed")
     static let lfbToggleLoop = Notification.Name("lfbToggleLoop")
     static let lfbExport = Notification.Name("lfbExport")

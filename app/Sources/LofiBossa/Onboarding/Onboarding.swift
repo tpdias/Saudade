@@ -1,9 +1,6 @@
 import Foundation
 import Observation
 import Accessibility
-#if os(iOS)
-import UIKit
-#endif
 
 /// The first-launch tutorial, about two minutes on the real screens:
 ///
@@ -56,10 +53,19 @@ final class Onboarding {
     private(set) var talkSent = false
     /// The note step's note was moved: its Next turns on (the step waits for the drag).
     private(set) var noteMoved = false
-    /// The Talk step's reply is in (or failed): its Next turns on.
-    private(set) var talkHeard = false
-    /// The "well done" showing now (confetti, chime): after the note is moved and after the
-    /// first Talk change is heard. Never after a step that's only a button press.
+    /// What the Talk step's newest message came to; nil until its reply is in.
+    private(set) var talkResult: TalkResult?
+    /// The Talk step's reply is in (whatever it was): its Next is on.
+    var talkHeard: Bool { talkResult != nil }
+    /// The layout showing (set by `AdaptiveRootView`): Talk is a sheet on a compact one, and the
+    /// Duo's tabletop pose has no notes or Talk to point at.
+    var layout: LayoutMode = .regular
+    /// The compact layout's Talk sheet is up (set by `PhoneProjectView`); it draws the Talk step.
+    private(set) var talkSheetOpen = false
+    /// Talk was just asked to open: nothing says it is closed until it has had time to.
+    private(set) var talkOpening = false
+    /// The "well done" showing now (confetti, chime): after the note is moved and after each
+    /// Talk change. Never after a step that's only a button press.
     private(set) var celebration: Celebration?
     /// How many celebrations this run of the tutorial has had (for tests).
     @ObservationIgnored private(set) var celebrationCount = 0
@@ -87,6 +93,11 @@ final class Onboarding {
 
     @ObservationIgnored private weak var session: AppSession?
     @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    /// The Talk turn last celebrated, so each is celebrated once.
+    @ObservationIgnored private var celebratedTurn: SongChat.Turn.ID?
+    /// The note step's note as it was: the step is done when its pitch has changed.
+    @ObservationIgnored private var originalNote: Note?
 
     init() {
         var draft = ProjectDraft()
@@ -120,9 +131,12 @@ final class Onboarding {
     }
 
     /// Credits & Settings (and Help) ▸ Replay the Tutorial: the same tour, with a new copy of
-    /// the song.
+    /// the song. One that is somehow still running starts again.
     func replay(_ session: AppSession) {
-        guard step == nil else { return }
+        if step != nil {
+            session.isCreatingProject = false
+            close()
+        }
         self.session = session
         reset()
         name = Self.mood.name
@@ -141,7 +155,7 @@ final class Onboarding {
         case .generate: generate(name: name)            // the callout's own Generate
         case .writing: openSong()
         case .note: if noteMoved { toTalk() }      // Next waits for the drag
-        case .talk: if talkHeard { timer?.cancel(); go(.done) }
+        case .talk: if talkHeard { toDone() }
         case .done: finish()
         }
     }
@@ -209,6 +223,7 @@ final class Onboarding {
         let notes = snapshot.track(Self.noteTrack).notes
         let target = Self.targetNote(in: notes)
         targetNote = target?.id
+        originalNote = target
         // No note to drag (never for the bundled song): Next works at once, so nobody is stuck.
         noteMoved = target == nil
         if let target {
@@ -234,20 +249,20 @@ final class Onboarding {
         }
     }
 
-    /// On an iPhone, Talk opens as a sheet, which draws the Talk step itself.
-    static var talksInASheet: Bool {
-        #if os(iOS)
-        UIDeviceIdiom.isPhone
-        #else
-        false
-        #endif
-    }
-
-    /// A note was changed in the roll: celebrate, and turn on Next. The loop keeps playing the
-    /// change; the user moves on when they've heard it.
+    /// A note was changed in the roll. Once it is the highlighted one, at another pitch:
+    /// celebrate, and turn on Next. The loop keeps playing the change; the user moves on when
+    /// they've heard it.
     private func noteEdited() {
-        guard step == .note else { return }
-        song?.onNoteEdit = nil
+        guard step == .note, !noteMoved, let song, let originalNote,
+              let notes = song.project.currentSnapshot?.track(Self.noteTrack).notes else { return }
+        guard let now = notes.first(where: { $0.id == originalNote.id }) else {
+            // Deleted: back it comes, or the step could never be done.
+            song.updateEditingNotes(NoteEditing.sorted(notes + [originalNote]), for: Self.noteTrack)
+            song.selectedNoteIDs = [originalNote.id]
+            return
+        }
+        guard now.pitch != originalNote.pitch else { return }
+        song.onNoteEdit = nil
         noteMoved = true
         celebrate(.note)
     }
@@ -259,35 +274,123 @@ final class Onboarding {
             song.tutorialNoteID = nil
             if song.isPianoRollOpen { song.closeEditor() }   // the edit becomes a version
             song.clearLoop()
-            song.inspectorTab = .talk
-            // Talk in view on every layout: the inspector (shown even in iPad portrait, as ⌘T
-            // does) or, on an iPhone, the Talk sheet.
-            song.opensTalk = true
-            NotificationCenter.default.post(name: .lfbShowInspector, object: nil)
+            song.chat.suggestsRewrites = false
             song.chat.onTurnAdded = { [weak self] in
                 guard let self, self.step == .talk else { return }
                 self.talkSent = true
+                self.talkResult = nil
             }
         }
         talkSent = false
-        talkHeard = false
+        talkResult = nil
+        celebratedTurn = nil
         go(.talk)
-        // A message sent from Talk (a chip or typed): once its reply is in, celebrate and turn
-        // on Next. A reply that failed turns Next on too, so nobody gets stuck.
+        openTalk()
+        // A message sent from Talk (a chip or typed): once its reply is in, Next turns on,
+        // whatever the reply was, so nobody gets stuck. One that changed the song is celebrated,
+        // also after others that didn't, and when the change was made by answering a question.
         timer = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(300))
                 guard let self, self.step == .talk, let chat = self.song?.chat else { return }
                 guard let turn = chat.turns.last else { continue }
                 self.talkSent = true   // already set by `onTurnAdded`; this covers a turn added before
-                if turn.state != .thinking {
-                    self.talkHeard = true
-                    if turn.state == .answered { self.celebrate(.talk) }
-                    return
+                let result = TalkResult(turn)
+                if self.talkResult != result { self.talkResult = result }
+                if case .changed(let heard)? = result, self.celebratedTurn != turn.id, !turn.outcome.realChanges.isEmpty {
+                    self.celebratedTurn = turn.id
+                    self.celebrate(heard == .now ? .talk : .talkLater)
                 }
             }
         }
     }
+
+    /// Brings Talk into view on every layout: the inspector (shown even in iPad portrait, as ⌘T
+    /// does), the Duo's panel or, on a compact layout, the Talk sheet. Also **Open Talk**, after
+    /// it was closed.
+    func openTalk() {
+        guard step == .talk, let song else { return }
+        if song.isPianoRollOpen { song.closeEditor() }
+        song.inspectorTab = .talk
+        song.opensTalk = true
+        NotificationCenter.default.post(name: .lfbShowInspector, object: nil)
+        talkOpening = true
+        opening?.cancel()
+        opening = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            self?.talkOpening = false
+        }
+    }
+
+    /// The compact layout's Talk sheet came up or went away.
+    func talkSheetChanged(isOpen: Bool) {
+        guard talkSheetOpen != isOpen else { return }
+        talkSheetOpen = isOpen
+        opening?.cancel()
+        talkOpening = false
+    }
+
+    /// The done card: the Talk step's hooks go.
+    private func toDone() {
+        timer?.cancel()
+        song?.chat.onTurnAdded = nil
+        song?.chat.suggestsRewrites = true
+        go(.done)
+    }
+
+    // MARK: When there is nothing to point at
+
+    /// A card for the note and Talk steps while what they point at isn't on screen.
+    enum StandIn: Equatable {
+        /// Talk was closed: ask to open it again.
+        case openTalk
+        /// The Duo is half folded, watch on top: neither the notes nor Talk is shown.
+        case openFlat
+    }
+
+    /// What the root draws instead of the step's own words, when `targetOnScreen` is false. nil:
+    /// the step as usual.
+    func standIn(targetOnScreen: Bool) -> StandIn? {
+        guard !targetOnScreen else { return nil }
+        switch step {
+        case .note:
+            return layout == .tabletop && !noteMoved ? .openFlat : nil
+        case .talk:
+            if case .changed? = talkResult { return nil }   // done: the usual words, and Next
+            if layout == .tabletop { return .openFlat }
+            if talkIsElsewhere { return nil }
+            // Beside the song, a reply being read needs no card: Talk is most likely in view.
+            if layout != .compact, talkSent, talkResult == nil { return nil }
+            return .openTalk
+        default:
+            return nil
+        }
+    }
+
+    /// The Talk step is drawn in the Talk sheet, or Talk is on its way: the root draws nothing.
+    var talkIsElsewhere: Bool { step == .talk && (talkSheetOpen || talkOpening) }
+
+    // MARK: Skip on its own
+
+    /// A Talk message is being read: no callout, so Talk itself shows a Skip above its text
+    /// field, in a row of its own that covers nothing.
+    var talkIsReading: Bool { step == .talk && talkSent && talkResult == nil }
+
+    /// Whether a layer that draws no card or callout for the Talk step shows a floating Skip, so
+    /// there is one at every moment. `talkOnScreen`: Talk is in that layer's view tree. The root
+    /// leaves it to the Talk sheet while that is up.
+    func floatsSkip(talkOnScreen: Bool, inSheet: Bool) -> Bool {
+        guard step == .talk, inSheet || !talkSheetOpen else { return false }
+        return !(talkIsReading && talkOnScreen)
+    }
+
+    // MARK: Keyboard shortcuts
+
+    /// ⌘N: during the tutorial only on the New Song step, where it does what the step asks.
+    var allowsNewProject: Bool { step == nil || step == .newSong }
+    /// ⌘↩, ⇧⌘↩ and ⌘R (and R on a track): not during the tutorial.
+    var allowsWriting: Bool { step == nil }
 
     /// Confetti from what was changed, a chime in the song's key, a success haptic, and a line
     /// for VoiceOver. It clears itself once the confetti has fallen.
@@ -313,10 +416,17 @@ final class Onboarding {
     }
 
     func finish() {
+        close()
+        Self.isDone = true
+    }
+
+    /// Takes the tutorial off the screen and its hooks off the song.
+    private func close() {
         if let song {
             song.onNoteEdit = nil
             song.tutorialNoteID = nil
             song.chat.onTurnAdded = nil
+            song.chat.suggestsRewrites = true
             song.opensTalk = false
             song.notesRevealed = nil
             if song.isPianoRollOpen { song.closeEditor() }
@@ -324,18 +434,23 @@ final class Onboarding {
         }
         reset()
         step = nil
-        Self.isDone = true
     }
 
     private func reset() {
         timer?.cancel()
         timer = nil
+        opening?.cancel()
+        opening = nil
         song = nil
         targetNote = nil
+        originalNote = nil
         writingProgress = 0
         talkSent = false
         noteMoved = false
-        talkHeard = false
+        talkResult = nil
+        talkSheetOpen = false
+        talkOpening = false
+        celebratedTurn = nil
     }
 
     private func go(_ next: Step) {
@@ -359,13 +474,50 @@ final class Onboarding {
             guard target > .writing else { return }
             self.openSong()
             if target >= .talk { self.toTalk() }
-            if target == .done { self.go(.done) }
+            if target == .done { self.toDone() }
         }
     }
 }
 
-#if os(iOS)
-private enum UIDeviceIdiom {
-    @MainActor static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+/// What a Talk message came to, for the tutorial's Talk step.
+enum TalkResult: Equatable {
+    /// When a change is heard: a mix change at once, a song setting in the next take, new notes
+    /// once they are written.
+    enum Heard: Equatable { case now, nextTake, whenWritten }
+
+    case changed(Heard)
+    /// It asked a question, or a big change waits for a tap.
+    case waiting
+    /// The person answered a confirmation with Not Now: nothing changed, as they wanted.
+    case declined
+    /// Nothing changed, or the reply failed.
+    case nothing
+
+    /// nil while the reply is being read.
+    init?(_ turn: SongChat.Turn) {
+        switch turn.state {
+        case .thinking: return nil
+        case .failed: self = .nothing
+        case .answered:
+            let made = turn.outcome.realChanges
+            if made.contains(where: { $0.kind == .mix }) || (made.isEmpty && turn.tookBack) { self = .changed(.now) }
+            else if made.contains(where: { $0.kind == .setting }) { self = .changed(.nextTake) }
+            else if !made.isEmpty { self = .changed(.whenWritten) }
+            else if turn.outcome.confirmation != nil || turn.question != nil { self = .waiting }
+            else if turn.declined { self = .declined }
+            else { self = .nothing }
+        }
+    }
 }
-#endif
+
+/// The note step's highlight: how far it reaches around the note, and what counts as inside it.
+/// While it shows, a drag that starts in it moves that note (never resizes it or scrolls).
+enum TutorialHighlight {
+    /// The target around the note, and the ring's distance from the target.
+    static let noteMargin = CGSize(width: 4, height: 3)
+    static let ringPad: CGFloat = 6
+
+    static func contains(_ point: CGPoint, noteRect: CGRect) -> Bool {
+        noteRect.insetBy(dx: -noteMargin.width - ringPad, dy: -noteMargin.height - ringPad).contains(point)
+    }
+}
