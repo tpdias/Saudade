@@ -39,7 +39,7 @@ struct AddTracksPicker: View {
                     onDone()
                 }
                 .buttonStyle(.saudadePrimary)
-                .disabled(chosen.isEmpty || !model.canChangeTracks)
+                .disabled(chosen.isEmpty || !model.canChangeTracks || model.writingBlocker != nil)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("add-tracks-confirm")
             }

@@ -361,6 +361,7 @@ struct PhoneContinueCard: View {
         }
         .buttonStyle(.saudadeBand(primary: project.currentSnapshot == nil))
         .accessibilityLabel("Generate New Take")
+        .disabled(!session.onboarding.allowsWriting)
         Button { session.open(project) } label: {
             Text("Open").fixedSize().frame(minHeight: SaudadeSize.Phone.hit)
         }

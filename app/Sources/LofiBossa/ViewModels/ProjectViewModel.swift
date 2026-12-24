@@ -260,9 +260,26 @@ final class ProjectViewModel {
         return !snapshot.tracks.allSatisfy(\.isLocked)
     }
 
+    /// Whether the tutorial is showing. Set by `AppSession`.
+    @ObservationIgnored var isTutorialOn: () -> Bool = { false }
+    @ObservationIgnored private var isAskedInTalk = false
+
+    /// Why the buttons that write music are off under the tutorial, in words to show beside
+    /// them; nil when they work. What is already being written, or waiting in line, carries on.
+    var writingBlocker: String? {
+        isTutorialOn() && !isAskedInTalk ? L("This works after the tutorial.") : nil
+    }
+
+    /// Runs what the person asked for in Talk: the tutorial's Talk step invites it, so it may write.
+    func askedInTalk(_ change: () -> Void) {
+        isAskedInTalk = true
+        defer { isAskedInTalk = false }
+        change()
+    }
+
     /// Writes a new take: right away, or when the song being written now is done.
     func generate() {
-        guard !isDiscarded, canGenerate, !isGeneratorBusy || canQueueTake else { return }
+        guard !isDiscarded, writingBlocker == nil, canGenerate, !isGeneratorBusy || canQueueTake else { return }
         guard let queue else { startGenerate(entry: nil); return }
         queue.request(project.id) { [weak self] entry in self?.startGenerate(entry: entry) }
     }
@@ -381,7 +398,7 @@ final class ProjectViewModel {
 
     /// Continues the current song for `seconds` more, every track at once; a new version.
     func extend(by seconds: Double = ProjectViewModel.extendStep) {
-        guard !isDiscarded, canExtend else { return }
+        guard !isDiscarded, writingBlocker == nil, canExtend else { return }
         if isPianoRollOpen { closeEditor() }
         guard let snapshot = project.currentSnapshot, let source = project.currentVersionID else { return }
         let seed = UInt32.random(in: 0...UInt32.max)
@@ -443,10 +460,15 @@ final class ProjectViewModel {
     private func startNextRewrite() {
         guard !queuedRewrites.isEmpty else { return }
         let next = queuedRewrites.removeFirst()
-        rewrite(next.track, range: next.range)
+        startRewrite(next.track, range: next.range)
     }
 
     func rewrite(_ track: TrackID, range: ClosedRange<Double>? = nil) {
+        guard writingBlocker == nil else { return }
+        startRewrite(track, range: range)
+    }
+
+    private func startRewrite(_ track: TrackID, range: ClosedRange<Double>?) {
         guard !isDiscarded else { return }
         if isGeneratorBusy {
             let pending = PendingRewrite(track: track, range: range)
@@ -568,6 +590,10 @@ final class ProjectViewModel {
     /// Try Again: does what failed once more. An export asks for the export sheet.
     func retry() {
         guard hasFailed else { return }
+        switch failedAction {
+        case .take, .extend, .rewrite: guard writingBlocker == nil else { return }   // it stays, to try again later
+        case .play, .export: break
+        }
         let waiting = failedQueue
         dismissError()
         switch failedAction {
@@ -792,7 +818,7 @@ final class ProjectViewModel {
     /// Adds several optional tracks as one version, then has the model write them one after
     /// another, each to fit the song and the ones written before it.
     func addTracks(_ ids: [TrackID]) {
-        guard canChangeTracks, var snapshot = project.currentSnapshot else { return }
+        guard writingBlocker == nil, canChangeTracks, var snapshot = project.currentSnapshot else { return }
         let new = TrackID.optional.filter { ids.contains($0) && !snapshot.hasTrack($0) }
         guard let first = new.first else { return }
         for id in new {

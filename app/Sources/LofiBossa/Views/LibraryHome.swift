@@ -135,6 +135,7 @@ struct LibraryContinueBand: View {
             }
             .buttonStyle(.saudadeBand(primary: project.currentSnapshot == nil))
             .accessibilityLabel("Generate New Take")
+            .disabled(!session.onboarding.allowsWriting)
             .help("Generate New Take")
             Button("Open Project") { session.open(project) }
                 .buttonStyle(.saudadeBand())

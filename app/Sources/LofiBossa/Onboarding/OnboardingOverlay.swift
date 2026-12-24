@@ -66,19 +66,19 @@ private struct StepCopy {
         switch step {
         case .welcome:
             return StepCopy(title: "Make a song",
-                            body: "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Here's how it works.",
+                            body: "Saudade writes **piano, guitar, bass and drums**, right on this device.",
                             action: "Start")
         case .newSong:
             return StepCopy(title: "New song",
-                            body: "Every song starts here: from a **mood**, a **photo** or a **few words**.",
+                            body: "Start from a **mood**, a **picture** or a **few words**.",
                             action: "New Song", target: .newSong)
         case .mood:
             return StepCopy(title: "Pick a mood",
-                            body: "Each mood sets the **tempo, key and sound**. Let's start with **Rainy study**.",
+                            body: "It sets the **tempo, key and sound**. Start with **Rainy study**.",
                             action: "Rainy Study", target: .moods, passesTouches: true)
         case .generate:
             return StepCopy(title: "Generate",
-                            body: "These are the song's settings. Tap **?** next to any of them to learn more.",
+                            body: "These are the song's settings. Tap a **?** to learn more.",
                             action: "Generate", target: .generate, passesTouches: true)
         case .writing:
             return StepCopy(title: "Your first song",
@@ -87,19 +87,19 @@ private struct StepCopy {
         case .note:
             if onboarding.noteMoved {
                 return StepCopy(title: "Nice!",
-                                body: "Hear it in the loop. Press **Next** when you're ready.",
+                                body: "Hear it in the loop, then press **Next**.",
                                 target: .note)
             }
             return StepCopy(title: "Change a note",
-                            body: "Drag this note **up or down**. The loop plays it back so you hear the change.",
+                            body: "Drag this note **up or down** and hear it in the loop.",
                             target: .note,
-                            spokenBody: "Find the highlighted piano note, then swipe up or down on it to move it. The loop plays it back so you hear the change.",
+                            spokenBody: "Find the highlighted piano note, then swipe up or down on it. You hear it in the loop.",
                             actionEnabled: false, actionHint: "Move the note first")
         case .talk:
             switch onboarding.talkResult {
             case .changed(.now)?:
                 return StepCopy(title: "Your song changed",
-                                body: "Ask for more any time, in your own words. Press **Next** to finish.",
+                                body: "Ask for more any time. Press **Next** to finish.",
                                 target: .talk)
             case .changed(.nextTake)?:
                 return StepCopy(title: "Your change is in",
@@ -126,24 +126,16 @@ private struct StepCopy {
             }
             if onboarding.talkSent { return nil }   // the reply is coming: nothing in its way
             return StepCopy(title: "Ask for a change",
-                            body: "Say it in your own words, or tap **Softer drums**. You hear it at once.",
+                            body: "Use your own words, or tap **Softer drums**.",
                             target: .talk,
                             actionEnabled: false, actionHint: "Ask for a change first")
         case .done:
-            switch onboarding.modelReadiness {
-            case .ready:
-                return StepCopy(title: "Your turn",
-                                body: "Your first song is ready. **Generate New Take** writes a new one on this device. Drag notes, turn the knobs in **Sound**, or ask in **Talk**.",
-                                action: "Done")
-            case .loading:
-                return StepCopy(title: "Your turn",
-                                body: "Your first song is ready. Drag notes, turn the knobs in **Sound**, or ask in **Talk**. **Generate New Take** works once the music model is ready.",
-                                action: "Done")
-            case .unavailable:
-                return StepCopy(title: "Your turn",
-                                body: "Your first song is ready. Drag notes, turn the knobs in **Sound**, or ask in **Talk**.",
-                                action: "Done")
-            }
+            // Its song was made earlier and changed here; only new ones are written on the device.
+            return onboarding.modelReadiness == .unavailable
+                ? StepCopy(title: "It's yours", body: "The song you changed is saved in your **Library**.", action: "Done")
+                : StepCopy(title: "It's yours",
+                           body: "The song you changed is saved in your **Library**. New ones are written **on this device**.",
+                           action: "Done")
         }
     }
 
@@ -154,11 +146,11 @@ private struct StepCopy {
         case .openTalk:
             // Next stays on once a reply has been heard.
             StepCopy(title: "Ask for a change",
-                     body: "Open **Talk** and say it in your own words, or tap **Softer drums**.",
+                     body: "Open **Talk**, then use your own words or tap **Softer drums**.",
                      action: onboarding.talkHeard ? "Next" : nil, opensTalk: true)
         case .openFlat:
             StepCopy(title: "Open your phone flat",
-                     body: "This step needs the whole screen. **Flatten the phone** to go on.",
+                     body: "This step needs the whole screen.",
                      action: nil)
         }
     }
@@ -288,27 +280,84 @@ private struct ScrimShape: Shape {
 
 // MARK: - Card
 
-/// On the done card: whether Generate New Take can write yet, kept current while the card shows.
-private struct ModelReadinessLine: View {
-    let readiness: Onboarding.ModelReadiness
-
+/// On the done card while the music model loads: New Take joins the buttons once it is ready.
+private struct ModelLoadingLine: View {
     var body: some View {
         HStack(spacing: SaudadeSpace.s8) {
-            switch readiness {
-            case .loading:
-                ProgressView().controlSize(.small).tint(.white)
-                Text("Getting the music model ready…")
-            case .ready:
-                Image(systemName: "checkmark.circle.fill")
-                Text("Ready to write new takes")
-            case .unavailable:
-                EmptyView()
-            }
+            ProgressView().controlSize(.small).tint(.white)
+            Text("Getting the music model ready…")
         }
         .saudadeFont(.label)
         .foregroundStyle(.white.opacity(0.85))
         .accessibilityElement(children: .combine)
-        .animation(.default, value: readiness)
+    }
+}
+
+/// The done card's buttons: what to do next, then Done.
+private struct NextUpButtons: View {
+    let onboarding: Onboarding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: SaudadeSpace.s8) { choices }
+                VStack(alignment: .leading, spacing: SaudadeSpace.s8) { choices }
+            }
+            Button("Done") { onboarding.next() }
+                .buttonStyle(OnboardingSkipStyle())
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("onboarding-next")
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder private var choices: some View {
+        let offered = onboarding.nextUp
+        ForEach(offered, id: \.self) { choice in
+            Button(title(choice)) { onboarding.finish(with: choice) }
+                .buttonStyle(OnboardingNextStyle(quiet: choice != offered.first))
+                .keyboardShortcut(choice == offered.first ? .defaultAction : nil)
+                .accessibilityHint(hint(choice))
+                .accessibilityIdentifier("onboarding-next-\(choice)")
+        }
+    }
+
+    private func title(_ choice: Onboarding.NextUp) -> LocalizedStringKey {
+        switch choice {
+        case .newSong: "New Song"
+        case .newTake: "New Take"
+        case .radio: "Radio"
+        }
+    }
+
+    private func hint(_ choice: Onboarding.NextUp) -> LocalizedStringKey {
+        switch choice {
+        case .newSong: "Starts another song"
+        case .newTake: "Writes a new take of this song. This one stays in Versions."
+        case .radio: "Plays music without end"
+        }
+    }
+}
+
+/// Stops and starts the note step's loop, without leaving the step.
+private struct LoopPlaybackButton: View {
+    let onboarding: Onboarding
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 14
+
+    var body: some View {
+        let isPlaying = onboarding.song?.isPlaying == true
+        Button { onboarding.toggleLoopPlayback() } label: {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: size, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: size * 2.2, height: size * 2.2)
+                .background(Circle().fill(.white.opacity(0.18)))
+                .modifier(TouchTarget())
+        }
+        .buttonStyle(.plain)
+        .help(isPlaying ? L("Pause the loop") : L("Play the loop"))
+        .accessibilityLabel(isPlaying ? L("Pause the loop") : L("Play the loop"))
+        .accessibilityIdentifier("onboarding-loop")
     }
 }
 
@@ -340,14 +389,20 @@ private struct OnboardingCard: View {
                     words
                     ScrollView { words }.scrollBounceBehavior(.basedOnSize)
                 }
-                OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
-                    .padding(.top, SaudadeSpace.s20)
+                Group {
+                    if step == .done {
+                        NextUpButtons(onboarding: onboarding)
+                    } else {
+                        OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
+                    }
+                }
+                .padding(.top, SaudadeSpace.s20)
                 if step == .writing {
                     WritingBar(progress: onboarding.writingProgress)
                         .padding(.top, SaudadeSpace.s12)
                 }
-                if step == .done {
-                    ModelReadinessLine(readiness: onboarding.modelReadiness)
+                if step == .done, onboarding.modelReadiness == .loading {
+                    ModelLoadingLine()
                         .padding(.top, SaudadeSpace.s12)
                 }
             }
@@ -413,6 +468,7 @@ private struct OnboardingButtons: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: SaudadeSpace.s12) {
+                if step == .note { LoopPlaybackButton(onboarding: onboarding) }
                 if !isCard { Spacer(minLength: 0) }
                 skip
                 if isCard { Spacer(minLength: 0) }
@@ -421,18 +477,17 @@ private struct OnboardingButtons: View {
             VStack(alignment: .trailing, spacing: SaudadeSpace.s4) {
                 actions
                 skip
+                if step == .note { LoopPlaybackButton(onboarding: onboarding) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
     @ViewBuilder private var skip: some View {
-        if !isCard || step != .done {
-            Button("Skip") { onboarding.skip() }
-                .buttonStyle(OnboardingSkipStyle())
-                .keyboardShortcut(step.escSkips ? .cancelAction : nil)
-                .accessibilityIdentifier("onboarding-skip")
-        }
+        Button("Skip") { onboarding.skip() }
+            .buttonStyle(OnboardingSkipStyle())
+            .keyboardShortcut(step.escSkips ? .cancelAction : nil)
+            .accessibilityIdentifier("onboarding-skip")
     }
 
     @ViewBuilder private var actions: some View {
@@ -511,11 +566,14 @@ extension Color {
 }
 
 private struct OnboardingNextStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { NextBody(configuration: configuration) }
+    /// Beside a brighter one: the last card's other choices.
+    var quiet = false
+    func makeBody(configuration: Configuration) -> some View { NextBody(configuration: configuration, quiet: quiet) }
 
     /// Dim while the step isn't done; when it turns on it pops and glows, so the eye finds it.
     private struct NextBody: View {
         let configuration: ButtonStyleConfiguration
+        let quiet: Bool
         @Environment(\.saudadeStyle) private var style
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -527,10 +585,10 @@ private struct OnboardingNextStyle: ButtonStyle {
                 .font(.system(size: size, weight: .bold, design: .rounded))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .foregroundStyle(style.onGlow.opacity(isEnabled ? 1 : 0.6))
+                .foregroundStyle(quiet ? .white : style.onGlow.opacity(isEnabled ? 1 : 0.6))
                 .padding(.horizontal, 18).padding(.vertical, 8)
-                .background(Capsule().fill(isEnabled ? style.glow : .white.opacity(0.18)))
-                .shadow(color: style.glow.opacity(isEnabled ? 0.6 : 0), radius: configuration.isPressed ? 4 : 10)
+                .background(Capsule().fill(isEnabled && !quiet ? style.glow : .white.opacity(0.18)))
+                .shadow(color: style.glow.opacity(isEnabled && !quiet ? 0.6 : 0), radius: configuration.isPressed ? 4 : 10)
                 .scaleEffect(configuration.isPressed ? 0.95 : (pop ? 1.12 : 1))
                 .modifier(TouchTarget())
                 .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)

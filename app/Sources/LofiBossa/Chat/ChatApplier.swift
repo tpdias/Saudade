@@ -54,8 +54,14 @@ enum ChatApplier {
         var waiting: [ChatChange] = []
         for change in changes {
             if change.action == .undo { outcome.wantsUndo = true; continue }
+            // Without the music model nothing can be written: say so, before asking anything.
+            if case .offline = model.status, let label = writingLabel(change.action) {
+                outcome.applied.append(AppliedChange(action: change.action, kind: .skipped, track: change.track,
+                                                     label: label, after: L("The music model isn't available")))
+                continue
+            }
             if change.action.asksFirst, !confirmed { waiting.append(change); continue }
-            apply(change, to: model, into: &outcome)
+            model.askedInTalk { apply(change, to: model, into: &outcome) }
         }
         if !waiting.isEmpty { outcome.confirmation = confirmation(for: waiting, model: model) }
         return outcome
@@ -261,6 +267,17 @@ enum ChatApplier {
     }
 
     // MARK: Helpers
+
+    /// What a change that has the model write new notes is called on the card; nil for any other.
+    private static func writingLabel(_ action: ChatAction) -> String? {
+        switch action {
+        case .rewrite: L("Rewrite")
+        case .extend: L("Extend")
+        case .addTrack: L("Add track")
+        case .newTake, .style: L("New take")
+        default: nil
+        }
+    }
 
     /// What a change to the mix or to one track's own settings is called on the card; nil for any other change.
     private static func mixLabel(_ c: ChatChange, in project: Project) -> String? {

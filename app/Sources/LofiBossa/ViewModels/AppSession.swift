@@ -180,6 +180,10 @@ final class AppSession {
     /// The first-launch tutorial (and the song it writes in the background).
     let onboarding = Onboarding()
 
+    /// Help ▸ Replay the Tutorial. Not over a New Song sheet being filled in: its choices would be lost.
+    var canReplayTutorial: Bool { !isCreatingProject || onboarding.isRunning }
+    func replayTutorial() { if canReplayTutorial { onboarding.replay(self) } }
+
     /// Opens a project whose view model already exists (the tutorial's song, which may still be
     /// writing): it becomes the active model as it is, so nothing restarts.
     func adopt(_ model: ProjectViewModel) {
@@ -331,7 +335,12 @@ final class AppSession {
             guard let self, store.active.contains(where: { $0.id == id }) else { return }
             selection = .project(id)
         }, duration: 8)
-        if toast == nil { toast = ready } else { waitingToasts.append(ready) }
+        showWhenFree(ready)
+    }
+
+    /// Shows a message nobody asked for: now, or after the one showing.
+    func showWhenFree(_ message: Toast) {
+        if toast == nil { toast = message } else { waitingToasts.append(message) }
     }
 
     /// The app is quitting or leaving the foreground: everything goes to disk now, with the open
@@ -360,6 +369,7 @@ final class AppSession {
     private func makeModel(for project: Project) -> ProjectViewModel {
         let model = ProjectViewModel(project: project, store: store, generator: generator)
         model.queue = generationQueue
+        model.isTutorialOn = { [weak self] in self?.onboarding.isRunning ?? false }
         model.onWillPlay = { [weak self, weak model] in
             self?.radioIfCreated?.pause()
             if let self, self.backgroundModel !== model { self.stopBackground() }

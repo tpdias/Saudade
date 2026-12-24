@@ -13,6 +13,7 @@ extension FocusedValues {
 /// Every menu and its shortcuts. `KeyboardShortcuts.groups` below is the same list in a form
 /// the Keyboard Shortcuts sheet shows, so keep them together.
 struct AppCommands: Commands {
+    let session: AppSession
     @FocusedValue(\.projectModel) private var model
 
     private func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: nil) }
@@ -36,9 +37,10 @@ struct AppCommands: Commands {
 
         CommandMenu("Song") {
             Button("Generate New Take") { post(.lfbGenerate) }.keyboardShortcut(.return, modifiers: .command)
+                .disabled(!session.onboarding.allowsWriting)
             Button("Extend Song by 30 Seconds") { post(.lfbExtend) }
                 .keyboardShortcut(.return, modifiers: [.command, .shift])
-                .disabled(!(model?.canExtend ?? false))
+                .disabled(!(model?.canExtend ?? false) || !session.onboarding.allowsWriting)
             Button("Copy Seed") { post(.lfbCopySeed) }.keyboardShortcut("c", modifiers: [.command, .shift])
             Divider()
             Button("Talk to Your Song") {
@@ -75,11 +77,11 @@ struct AppCommands: Commands {
             Menu("Add Track") {
                 ForEach(TrackID.optional) { id in
                     Button(id.title) { model?.addTrack(id) }
-                        .disabled(model?.addableTracks.contains(id) != true || model?.canChangeTracks != true)
+                        .disabled(model?.addableTracks.contains(id) != true || model?.canChangeTracks != true || !session.onboarding.allowsWriting)
                 }
                 Divider()
                 Button("All Missing Tracks") { model?.addTracks(TrackID.optional) }
-                    .disabled((model?.addableTracks.count ?? 0) < 2 || model?.canChangeTracks != true)
+                    .disabled((model?.addableTracks.count ?? 0) < 2 || model?.canChangeTracks != true || !session.onboarding.allowsWriting)
             }
             Menu("Remove Track") {
                 ForEach(TrackID.optional) { id in
@@ -103,6 +105,7 @@ struct AppCommands: Commands {
                 .disabled(model.flatMap { m in m.selectedTrack.flatMap { m.noteEditBlocker(for: $0) } } != nil)
             Button("Rewrite Track with the Model") { if model != nil { post(.lfbRewriteTrack) } }
                 .keyboardShortcut("r", modifiers: .command)
+                .disabled(!session.onboarding.allowsWriting)
         }
         // The Track items work on the track chosen with ⌘1–⌘4 (or clicked); with none chosen they do nothing.
 
@@ -123,6 +126,8 @@ struct AppCommands: Commands {
 
         CommandGroup(replacing: .help) {
             Button("Keyboard Shortcuts") { post(.lfbShowShortcuts) }.keyboardShortcut("/", modifiers: .command)
+            Button("Replay the Tutorial") { session.replayTutorial() }
+                .disabled(!session.canReplayTutorial)
         }
     }
 
