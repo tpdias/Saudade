@@ -491,6 +491,27 @@ final class OnboardingTests: XCTestCase {
         onboarding.skip()
     }
 
+    /// Skip is there at every moment of the Talk step: in Talk while a reply is read, and
+    /// floating while Talk isn't in view.
+    func testSkipIsThereWhileAReplyIsRead() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        let song = try toTalk(session)
+        XCTAssertFalse(onboarding.talkIsReading)
+        XCTAssertTrue(onboarding.floatsSkip(talkOnScreen: false, inSheet: false), "Talk is still opening")
+        song.chat.onTurnAdded?()   // a message went out
+        XCTAssertTrue(onboarding.talkIsReading, "Talk draws its own Skip")
+        XCTAssertFalse(onboarding.floatsSkip(talkOnScreen: true, inSheet: false), "not two")
+        XCTAssertTrue(onboarding.floatsSkip(talkOnScreen: false, inSheet: false), "Talk was closed meanwhile")
+        onboarding.talkSheetChanged(isOpen: true)
+        XCTAssertFalse(onboarding.floatsSkip(talkOnScreen: false, inSheet: false), "the sheet has it")
+        XCTAssertFalse(onboarding.floatsSkip(talkOnScreen: true, inSheet: true))
+        onboarding.skip()
+        XCTAssertNil(onboarding.step)
+        XCTAssertFalse(onboarding.talkIsReading)
+        XCTAssertFalse(onboarding.floatsSkip(talkOnScreen: false, inSheet: false))
+    }
+
     /// The done card promises Generate New Take only once the model can write: a cold first
     /// launch is still loading it when the tutorial ends.
     func testTheDoneCardFollowsTheModel() {

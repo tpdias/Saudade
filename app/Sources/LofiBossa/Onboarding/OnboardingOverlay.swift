@@ -207,6 +207,13 @@ private struct OnboardingLayer: View {
                         // The cards, and a pointing step whose target isn't on screen (the +
                         // on a narrow window). On an iPhone, Talk is a sheet with its own host.
                         OnboardingCard(onboarding: onboarding, copy: copy, step: step, compact: geo.size.width < 560)
+                    } else if onboarding.floatsSkip(talkOnScreen: anchors[.talkField] != nil, inSheet: !cards) {
+                        // Talk is opening, or out of view while a reply is read.
+                        LoneSkip(onboarding: onboarding)
+                            .frame(maxWidth: .infinity)
+                            // Above Talk's text field, or clear of the transport.
+                            .padding(.bottom, anchors[.talkField].map { max(geo.size.height - geo[$0].minY, 0) + 12 } ?? 96)
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                     }
                 }
                 .id(stepID(step))
@@ -443,6 +450,22 @@ private struct OnboardingButtons: View {
                 .keyboardShortcut(isCard && !copy.opensTalk ? .defaultAction : nil)
                 .accessibilityIdentifier("onboarding-next")
         }
+    }
+}
+
+/// Skip without a card or callout, while a Talk reply is read: nothing dimmed, nothing covered.
+struct LoneSkip: View {
+    let onboarding: Onboarding
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        Button { onboarding.skip() } label: {
+            Text("Skip").padding(.horizontal, SaudadeSpace.s16)
+        }
+        .buttonStyle(OnboardingSkipStyle())
+        .background(Capsule().fill(Color.tutorialGradient(style)))
+        .accessibilityHint("Ends the tutorial")
+        .accessibilityIdentifier("onboarding-skip")
     }
 }
 

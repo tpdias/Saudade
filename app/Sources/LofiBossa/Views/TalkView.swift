@@ -8,6 +8,8 @@ struct TalkView: View {
     @State private var draft = ""
     @FocusState private var fieldFocused: Bool
     @Environment(\.saudadeStyle) private var style
+    /// Optional: the render tests draw Talk without a session.
+    @Environment(AppSession.self) private var session: AppSession?
 
     private var chat: SongChat { model.chat }
 
@@ -42,6 +44,13 @@ struct TalkView: View {
                     if state == .answered, let turn = chat.turns.last { announce(turn) }
                     if case .failed(let why) = state { announce(why) }
                 }
+            }
+            // The tutorial steps aside while a reply is read; its Skip stays, between the
+            // messages and the field.
+            if let onboarding = session?.onboarding, onboarding.talkIsReading {
+                LoneSkip(onboarding: onboarding)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, SaudadeSpace.s4)
             }
             inputBar
         }

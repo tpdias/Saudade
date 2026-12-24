@@ -371,6 +371,20 @@ final class Onboarding {
     /// The Talk step is drawn in the Talk sheet, or Talk is on its way: the root draws nothing.
     var talkIsElsewhere: Bool { step == .talk && (talkSheetOpen || talkOpening) }
 
+    // MARK: Skip on its own
+
+    /// A Talk message is being read: no callout, so Talk itself shows a Skip above its text
+    /// field, in a row of its own that covers nothing.
+    var talkIsReading: Bool { step == .talk && talkSent && talkResult == nil }
+
+    /// Whether a layer that draws no card or callout for the Talk step shows a floating Skip, so
+    /// there is one at every moment. `talkOnScreen`: Talk is in that layer's view tree. The root
+    /// leaves it to the Talk sheet while that is up.
+    func floatsSkip(talkOnScreen: Bool, inSheet: Bool) -> Bool {
+        guard step == .talk, inSheet || !talkSheetOpen else { return false }
+        return !(talkIsReading && talkOnScreen)
+    }
+
     // MARK: Keyboard shortcuts
 
     /// ⌘N: during the tutorial only on the New Song step, where it does what the step asks.
