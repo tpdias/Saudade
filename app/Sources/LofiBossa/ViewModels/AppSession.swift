@@ -30,14 +30,13 @@ final class AppSession {
         let station = RadioStation(generator: generator, settings: .saved(), tasteDefaults: keepsTaste ? .standard : nil,
                                    namer: namer, demo: { DemoSongs.song(for: $0) })
         adopt(station)
-        nowPlaying = RadioNowPlaying(station: station) { [weak self] in self?.playRadio() }
         return station
     }
     /// The Radio if it exists, without making it.
     var radioIfCreated: RadioStation? { radioStorage }
     @ObservationIgnored private var radioStorage: RadioStation?
-    /// The lock screen / Control Center / media keys while the Radio is on.
-    @ObservationIgnored private var nowPlaying: RadioNowPlaying?
+    /// The lock screen, Control Center, media keys and headphone buttons.
+    @ObservationIgnored private(set) var nowPlaying: NowPlaying!
 
     func openRadio() { selection = .radio }
 
@@ -65,6 +64,7 @@ final class AppSession {
     private func adopt(_ station: RadioStation) {
         radioStorage = station
         station.onSongGrew = { [weak self] in self?.radioSongGrew($0) }
+        nowPlaying.follow()
     }
 
     // MARK: Radio songs kept as projects
@@ -111,6 +111,7 @@ final class AppSession {
     init(store: ProjectStore, generator: (any GeneratorClient)? = nil, radio: RadioStation? = nil) {
         self.store = store
         self.generator = generator ?? Self.defaultGenerator()
+        nowPlaying = NowPlaying(session: self)
         if let radio { adopt(radio) }
     }
 

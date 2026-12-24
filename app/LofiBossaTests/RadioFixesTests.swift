@@ -193,6 +193,86 @@ final class RadioFixesTests: XCTestCase {
         player.stop()
     }
 
+    // MARK: 4. Now Playing
+
+    func testNowPlayingFollowsTheSongThatPausedTheRadio() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let model = try await openSong(in: session)
+        session.playRadio()
+        for _ in 0..<500 where !session.radio.isSounding { try await Task.sleep(for: .milliseconds(10)) }
+        model.play()
+        XCTAssertEqual(session.radio.state, .paused)
+        try await Task.sleep(for: .milliseconds(300))
+        let title = MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyTitle] as? String
+        XCTAssertEqual(title, "My song")
+        model.pause()
+        session.radio.stop()
+    }
+
+    /// The media keys act on what sounds or sounded last, whatever else is paused.
+    func testTheMediaKeysControlWhatPlayedLast() async throws {
+        let (station, _) = makeStation(FakeGeneratorClient())
+        let session = AppSession(store: store, generator: FakeGeneratorClient(), radio: station)
+        let keys = try XCTUnwrap(session.nowPlaying)
+        XCTAssertNil(keys.source)
+        keys.togglePlay()
+        XCTAssertFalse(station.isOn, "nothing has played: the keys do nothing")
+
+        let model = try await openSong(in: session)
+        session.playRadio()
+        await pump(station, until: { station.state == .playing }, "the Radio plays")
+        model.play()
+        XCTAssertEqual(station.state, .paused)
+        keys.togglePlay()
+        XCTAssertFalse(model.isPlaying, "the key pauses the song")
+        XCTAssertEqual(station.state, .paused, "and leaves the Radio alone")
+        keys.togglePlay()
+        XCTAssertTrue(model.isPlaying)
+        keys.pause()
+
+        session.playRadio()
+        keys.togglePlay()
+        XCTAssertEqual(station.state, .paused)
+        XCTAssertFalse(model.isPlaying)
+        keys.togglePlay()
+        XCTAssertEqual(station.state, .playing)
+
+        station.stop()
+        keys.togglePlay()
+        XCTAssertFalse(station.isOn, "turned off: the keys don't start it")
+    }
+
+    func testTheMediaKeysFollowASongIntoTheLibraryAndForgetADeletedOne() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let keys = try XCTUnwrap(session.nowPlaying)
+        let model = try await openSong(in: session)
+        let id = model.project.id
+        model.play()
+        keys.pause()
+        session.selection = .allProjects
+        XCTAssertNil(session.liveModel(for: id), "paused and left: only the library has it")
+        keys.play()
+        XCTAssertTrue(session.isPlayingInBackground(id))
+        keys.togglePlay()
+        XCTAssertFalse(session.isPlayingInBackground(id))
+        XCTAssertEqual(keys.source, .song(id))
+        session.delete(id)
+        keys.play()
+        XCTAssertNil(keys.source)
+        XCTAssertNil(session.backgroundModel)
+    }
+
+    private func openSong(in session: AppSession) async throws -> ProjectViewModel {
+        var project = store.create(name: "My song")
+        project.lengthSeconds = 20
+        store.update(project)
+        session.open(project)
+        let model = try XCTUnwrap(session.activeModel)
+        model.generate()
+        for _ in 0..<400 where model.isGeneratorBusy { try await Task.sleep(for: .milliseconds(10)) }
+        return model
+    }
+
     // MARK: 5. Saving a song being written
 
     private struct Saving { let session: AppSession, station: RadioStation, output: ManualOutput, song: RadioSong, project: Project }
