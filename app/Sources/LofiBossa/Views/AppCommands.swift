@@ -208,7 +208,7 @@ enum KeyboardShortcuts {
             Item(keys: "⌘X ⌘C ⌘V ⌘D", what: "Cut, copy, paste, duplicate"),
             Item(keys: "⌫", what: "Delete the selected notes"),
             Item(keys: "← →", what: "Nudge by the snap amount"),
-            Item(keys: "↑ ↓  (⌥ = octave)", what: "Move a semitone"),
+            Item(keys: "↑ ↓  (⇧ = octave)", what: "Move a semitone"),
             Item(keys: "⌘+ / ⌘− / ⌘0", what: "Zoom in / out / fit"),
             Item(keys: "Esc", what: "Deselect"),
         ]),

@@ -140,6 +140,46 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertEqual(after, before, accuracy: before * 0.25, "the piano changed after reloading the song")
     }
 
+    /// Picking an instrument while the song plays loads the bank into a running sampler, which once
+    /// left playback silent: the song must go on, in the new sound, now and after a reload.
+    func testChangingTheInstrumentWhilePlayingIsHeard() throws {
+        for name in ["Grand Piano", "Vibraphone"] {
+            let program = TrackID.piano.program(for: name)
+            XCTAssertNotEqual(program, TrackID.piano.program(for: "Electric Piano"), name)
+            let reference = pianoEngine()
+            reference.setInstrument(program, for: .piano)
+            try reference.play()
+            Thread.sleep(forTimeInterval: 0.3)
+            let wanted = level(reference, 2)
+            reference.stop()
+
+            let audio = pianoEngine()
+            try audio.play()
+            Thread.sleep(forTimeInterval: 0.8)
+            audio.setInstrument(program, for: .piano)
+            Thread.sleep(forTimeInterval: 0.3)
+            let changed = level(audio, 2)
+            audio.stop()
+            try audio.play()
+            Thread.sleep(forTimeInterval: 0.3)
+            let resumed = level(audio, 2)
+            // A version with another instrument: the song reloads, then the bank does, then it plays.
+            audio.setInstrument(TrackID.piano.program(for: "Electric Piano"), for: .piano)
+            audio.load(pianoSong())
+            audio.setInstrument(program, for: .piano)
+            try audio.play()
+            Thread.sleep(forTimeInterval: 0.3)
+            let reloaded = level(audio, 2)
+            audio.stop()
+            let levels = "\(name): wanted \(wanted), changed \(changed), resumed \(resumed), reloaded \(reloaded)"
+            XCTContext.runActivity(named: levels) { _ in }
+            XCTAssertGreaterThan(wanted, 0.003, levels)
+            XCTAssertEqual(changed, wanted, accuracy: wanted * 0.3, "picked while playing. \(levels)")
+            XCTAssertEqual(resumed, wanted, accuracy: wanted * 0.3, "after pause and play. \(levels)")
+            XCTAssertEqual(reloaded, wanted, accuracy: wanted * 0.3, "after a reload. \(levels)")
+        }
+    }
+
     /// The same reset hit exports: every export after the first (or after playing) was the sine.
     func testExportingTwiceSoundsTheSame() throws {
         let audio = pianoEngine()
