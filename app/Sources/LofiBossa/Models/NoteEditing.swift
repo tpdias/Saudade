@@ -117,6 +117,21 @@ struct NoteSnap: Equatable {
     }
 }
 
+extension NoteSnap {
+    /// The snap menus' choice, in both rolls: "s:<seconds>" ("s:0" = off) or "b:<beats>", which
+    /// counts from the song's first beat (a quarter of a second in a song without a beat).
+    init(choice: String, grid: BeatGrid?) {
+        let value = Double(choice.dropFirst(2)) ?? 0
+        guard choice.hasPrefix("b:") else { self.init(step: value); return }
+        if let grid, grid.isUsable { self.init(step: grid.beat * value, origin: grid.offset) } else { self.init(step: 0.25) }
+    }
+}
+
+extension BeatGrid {
+    /// Whether lines and snap points can be counted from it.
+    var isUsable: Bool { bpm.isFinite && bpm > 0 && offset.isFinite && beatsPerBar > 0 }
+}
+
 /// Both rolls edit through these. A drag always works from the notes as they were when it began
 /// (`originals`), so the whole distance is applied once rather than piling up on every step.
 extension NoteEditing {

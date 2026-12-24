@@ -24,7 +24,8 @@ struct PhonePianoRollView: View {
 
     enum Tool { case select, draw }
     @State private var tool: Tool = .select
-    @State private var snap: Double = 0.25
+    /// As in the Mac's roll: "s:<seconds>" or "b:<beats>" (`NoteSnap.init(choice:grid:)`).
+    @State private var snapChoice = "s:0.25"
     @State private var showOtherParts = true
     /// The visible window: `startTime` at the left edge, `visibleSeconds` wide (zoom), and the
     /// (fractional) pitch at the top row.
@@ -55,6 +56,14 @@ struct PhonePianoRollView: View {
     private static let snapOptions: [Double] = [0, 0.1, 0.25, 0.5, 1]
     private static let snapLabels: [Double: String] = [0: L("Off"), 0.1: "0.1 s", 0.25: "0.25 s", 0.5: "0.5 s", 1: "1 s"]
 
+    private var beatGrid: BeatGrid? { model.displayedSnapshot?.beatGrid }
+    private var snap: NoteSnap { NoteSnap(choice: snapChoice, grid: beatGrid) }
+    private var snapLabel: String {
+        let value = Double(snapChoice.dropFirst(2)) ?? 0
+        if snapChoice.hasPrefix("b:") { return RollGuides.beatSnapOptions.first { $0.beats == value }?.label ?? "" }
+        return Self.snapLabels[value] ?? ""
+    }
+
     private var isLandscape: Bool { verticalSizeClass == .compact }
     private var rowH: CGFloat { isLandscape ? SaudadeSize.Phone.pianoRowHeightLandscape : SaudadeSize.Phone.pianoRowHeight }
     private var keyW: CGFloat { SaudadeSize.Phone.pianoKeyColumn }
@@ -78,6 +87,7 @@ struct PhonePianoRollView: View {
         .onAppear {
             PhoneOrientation.set(.allButUpsideDown)
             visibleSeconds = min(isLandscape ? 24 : 12, duration)
+            if beatGrid != nil, snapChoice == "s:0.25" { snapChoice = "b:0.25" }
         }
         .onDisappear { PhoneOrientation.set(.portrait) }
         .onChange(of: isLandscape) { _, land in
@@ -151,18 +161,22 @@ struct PhonePianoRollView: View {
 
     private var snapMenu: some View {
         Menu {
-            Picker("Snap", selection: $snap) {
-                ForEach(Self.snapOptions, id: \.self) { Text(Self.snapLabels[$0] ?? "\($0)").tag($0) }
+            Picker("Snap", selection: $snapChoice) {
+                if beatGrid != nil {
+                    ForEach(RollGuides.beatSnapOptions, id: \.beats) { Text($0.label).tag("b:\($0.beats)") }
+                    Divider()
+                }
+                ForEach(Self.snapOptions, id: \.self) { Text(Self.snapLabels[$0] ?? "\($0)").tag("s:\($0)") }
             }
         } label: {
             HStack(spacing: 5) {
-                Text(isLandscape ? (Self.snapLabels[snap] ?? "") : L("Snap \(Self.snapLabels[snap] ?? "")"))
+                Text(isLandscape ? snapLabel : L("Snap \(snapLabel)"))
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(.ink3)
             }
         }
         .buttonStyle(PhoneChipStyle())
         .fixedSize()
-        .accessibilityLabel("Snap \(Self.snapLabels[snap] ?? "")")
+        .accessibilityLabel("Snap \(snapLabel)")
     }
 
     private var otherPartsChip: some View {
@@ -304,11 +318,7 @@ struct PhonePianoRollView: View {
                 }
                 ctx.fill(Path(CGRect(x: 0, y: top + rowH - 0.5, width: size.width, height: 0.5)), with: .color(Color.stageLine))
             }
-            var t = (startTime / tickStep).rounded(.down) * tickStep
-            while x(t) < size.width {
-                ctx.fill(Path(CGRect(x: x(t), y: 0, width: 1, height: size.height)), with: .color(Color.stageLine))
-                t += tickStep
-            }
+            drawTimeLines(&ctx, size: size)
             if showOtherParts, let snapshot = model.displayedSnapshot {
                 for other in snapshot.tracks where other.id != track {
                     for n in other.notes {
@@ -364,8 +374,8 @@ struct PhonePianoRollView: View {
         .simultaneousGesture(pinch)
         .overlay {
             NoteAccessibilityLayer(
-                notes: notes, grid: model.displayedSnapshot?.beatGrid, songLength: duration,
-                lengthStep: snap > 0 ? snap : 0.25,
+                notes: notes, grid: beatGrid, songLength: duration,
+                lengthStep: snap.step > 0 ? snap.step : 0.25,
                 frame: { noteRect($0) },
                 select: { model.selectedNoteIDs = [$0] },
                 commit: { model.updateEditingNotes($0, for: track) },
@@ -382,6 +392,27 @@ struct PhonePianoRollView: View {
         .accessibilityAction(named: Text("Select all")) { model.selectedNoteIDs = Set(notes.map(\.id)) }
         .accessibilityAction(named: Text("Delete selected")) { deleteSelection() }
         .accessibilityIdentifier("roll-grid")
+    }
+
+    /// Bar and beat lines from the song's beat, or lines at the ruler's times without one.
+    private func drawTimeLines(_ ctx: inout GraphicsContext, size: CGSize) {
+        if let lines = RollGuides.lines(grid: beatGrid, from: startTime, to: min(time(size.width), duration),
+                                        pointsPerSecond: Double(pps)) {
+            for line in lines {
+                let color = switch line.weight {
+                case .bar: Color.stageLineStrong
+                case .beat: Color.stageLine
+                case .fine: Color.stageLine.opacity(0.5)
+                }
+                ctx.fill(Path(CGRect(x: x(line.time), y: 0, width: 1, height: size.height)), with: .color(color))
+            }
+            return
+        }
+        var t = (startTime / tickStep).rounded(.down) * tickStep
+        while x(t) < size.width {
+            ctx.fill(Path(CGRect(x: x(t), y: 0, width: 1, height: size.height)), with: .color(Color.stageLine))
+            t += tickStep
+        }
     }
 
     private func drawLoopAndPlayhead(_ ctx: inout GraphicsContext, size: CGSize) {
@@ -502,9 +533,9 @@ struct PhonePianoRollView: View {
         guard let id = dragAnchor else { return }
         let updated = NoteEditing.dragging(notes, from: dragOriginals, anchor: id, by: Double(translation.width / pps),
                                            semitones: -Int((translation.height / rowH).rounded()),
-                                           snap: NoteSnap(step: snap), songLength: duration)
+                                           snap: snap, songLength: duration)
         model.updateEditingNotes(updated, for: track)
-        if snap > 0, let moved = updated.first(where: { $0.id == id }), moved.start != lastSnapStart {
+        if snap.step > 0, let moved = updated.first(where: { $0.id == id }), moved.start != lastSnapStart {
             if lastSnapStart != nil { PhoneHaptics.selection() }   // snapping to the next step
             lastSnapStart = moved.start
         }
@@ -516,7 +547,7 @@ struct PhonePianoRollView: View {
 
     private func applyResize(_ dx: CGFloat) {
         model.updateEditingNotes(NoteEditing.stretching(notes, from: dragOriginals, by: Double(dx / pps),
-                                                        snap: NoteSnap(step: snap), songLength: duration), for: track)
+                                                        snap: snap, songLength: duration), for: track)
     }
 
     // MARK: Loudness lane
@@ -569,7 +600,7 @@ struct PhonePianoRollView: View {
     // MARK: Edits
 
     private func addNote(at point: CGPoint) {
-        let note = NoteEditing.newNote(at: time(point.x), pitch: pitch(point.y), snap: NoteSnap(step: snap), songLength: duration)
+        let note = NoteEditing.newNote(at: time(point.x), pitch: pitch(point.y), snap: snap, songLength: duration)
         model.updateEditingNotes(NoteEditing.sorted(notes + [note]), for: track)
         model.selectedNoteIDs = [note.id]
         audition(note.pitch)
@@ -582,7 +613,7 @@ struct PhonePianoRollView: View {
     }
 
     private func duplicateSelection() {
-        addCopies(NoteEditing.duplicates(of: selected, step: snap > 0 ? snap : 0.25, songLength: duration))
+        addCopies(NoteEditing.duplicates(of: selected, step: snap.step > 0 ? snap.step : 0.25, songLength: duration))
     }
 
     private func addCopies(_ copies: [Note]) {

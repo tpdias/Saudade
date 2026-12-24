@@ -291,6 +291,68 @@ final class RollCopyTests: XCTestCase {
     }
 }
 
+/// The bar and beat lines, and the snap choices, shared by both rolls.
+final class RollGuidesTests: XCTestCase {
+    private let grid = BeatGrid(bpm: 120, offset: 0.3)   // a beat is 0.5 s, a bar 2 s
+
+    private func assertTimes(_ lines: [RollGuides.Line], _ times: [Double], line: UInt = #line) {
+        XCTAssertEqual(lines.count, times.count, line: line)
+        for (a, b) in zip(lines, times) { XCTAssertEqual(a.time, b, accuracy: 1e-6, line: line) }
+    }
+
+    func testLinesCountFromTheFirstBeat() throws {
+        let lines = try XCTUnwrap(RollGuides.lines(grid: grid, from: 0, to: 2.5, pointsPerSecond: 40))
+        assertTimes(lines, [0.3, 0.8, 1.3, 1.8, 2.3])
+        XCTAssertEqual(lines.map(\.weight), [.bar, .beat, .beat, .beat, .bar])
+    }
+
+    func testBeatsBeforeTheFirstBarAreNotBars() throws {
+        let late = BeatGrid(bpm: 120, offset: 1.2)
+        let lines = try XCTUnwrap(RollGuides.lines(grid: late, from: 0, to: 1.3, pointsPerSecond: 40))
+        assertTimes(lines, [0.2, 0.7, 1.2])
+        XCTAssertEqual(lines.map(\.weight), [.beat, .beat, .bar])
+    }
+
+    func testFinerLinesOnlyWhenZoomedIn() throws {
+        func weights(_ pps: Double) throws -> [RollGuides.Weight] {
+            try XCTUnwrap(RollGuides.lines(grid: BeatGrid(bpm: 120), from: 0, to: 0.99, pointsPerSecond: pps)).map(\.weight)
+        }
+        XCTAssertEqual(try weights(10), [.bar], "bars only")
+        XCTAssertEqual(try weights(40), [.bar, .beat])
+        XCTAssertEqual(try weights(60), [.bar, .fine, .beat, .fine], "eighths")
+        XCTAssertEqual(try weights(120), [.bar, .fine, .fine, .fine, .beat, .fine, .fine, .fine], "sixteenths")
+    }
+
+    func testFarOutLinesStayApart() throws {
+        for pps in [0.1, 1, 2.5, 6, 20, 100, 320] {
+            let lines = try XCTUnwrap(RollGuides.lines(grid: grid, from: 0, to: 600, pointsPerSecond: pps))
+            for (a, b) in zip(lines, lines.dropFirst()) {
+                XCTAssertGreaterThanOrEqual((b.time - a.time) * pps, RollGuides.minSpacing - 1e-6, "at \(pps) points a second")
+            }
+        }
+    }
+
+    func testWithoutABeatTheTimeGridStays() {
+        XCTAssertNil(RollGuides.lines(grid: nil, from: 0, to: 10, pointsPerSecond: 40))
+        XCTAssertNil(RollGuides.lines(grid: BeatGrid(bpm: 0), from: 0, to: 10, pointsPerSecond: 40))
+    }
+
+    func testBeatSnapsLandOnTheLines() throws {
+        let snap = NoteSnap(choice: "b:1.0", grid: grid)
+        XCTAssertEqual(snap, NoteSnap(step: 0.5, origin: 0.3))
+        for line in try XCTUnwrap(RollGuides.lines(grid: grid, from: 0, to: 8, pointsPerSecond: 40)) {
+            XCTAssertEqual(snap.nearest(line.time + 0.1), line.time, accuracy: 1e-6)
+        }
+    }
+
+    func testSnapChoices() {
+        XCTAssertEqual(NoteSnap(choice: "s:0.0", grid: grid), NoteSnap(step: 0))
+        XCTAssertEqual(NoteSnap(choice: "s:0.25", grid: grid), NoteSnap(step: 0.25), "seconds count from 0:00")
+        XCTAssertEqual(NoteSnap(choice: "b:0.25", grid: grid), NoteSnap(step: 0.125, origin: 0.3))
+        XCTAssertEqual(NoteSnap(choice: "b:0.25", grid: nil), NoteSnap(step: 0.25))
+    }
+}
+
 final class NoteAccessibilityTests: XCTestCase {
     private let grid = BeatGrid(bpm: 120)   // a beat is 0.5 s, a bar 2 s
 

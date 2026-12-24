@@ -32,6 +32,7 @@ struct PianoRollView: View {
     @State private var didPlaceView = false
     @FocusState private var focused: Bool
     @Environment(\.saudadeStyle) private var style
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var pressHandled = false
 
     // dragging notes
@@ -60,16 +61,7 @@ struct PianoRollView: View {
     private enum DragMode { case move, resize }
 
     private static let snapOptions: [Double] = [0, 0.1, 0.25, 0.5, 1]
-    private static let beatSnapOptions: [(beats: Double, label: String)] =
-        [(0.25, "1/16"), (0.5, "1/8"), (1, L("Beat")), (4, L("Bar"))]
     private var grid: BeatGrid? { model.displayedSnapshot?.beatGrid }
-    /// Seconds between snap points (0 = off), and whether they count from the song's first beat.
-    private var snapStep: Double {
-        let value = Double(snapChoice.dropFirst(2)) ?? 0
-        if snapChoice.hasPrefix("b:") { return grid.map { $0.beat * value } ?? 0.25 }
-        return value
-    }
-    private var snapsToBeat: Bool { snapChoice.hasPrefix("b:") && grid != nil }
     // Spelled out rather than formatted from the Double, so the decimal point doesn't turn
     // into a comma under locales that format numbers that way.
     private static let snapLabels: [Double: String] = [0: L("Off"), 0.1: "0.1s", 0.25: "0.25s", 0.5: "0.5s", 1: "1s"]
@@ -113,8 +105,8 @@ struct PianoRollView: View {
     private func yToPitch(_ y: CGFloat) -> Int {
         min(max(Self.highPitch - Int(y / Self.rowHeight), Self.lowPitch), Self.highPitch)
     }
-    private var snap: NoteSnap { NoteSnap(step: snapStep, origin: snapsToBeat ? grid?.offset ?? 0 : 0) }
-    private var effectiveSnap: Double { snapStep == 0 ? 0.05 : snapStep }
+    private var snap: NoteSnap { NoteSnap(choice: snapChoice, grid: grid) }
+    private var effectiveSnap: Double { snap.step == 0 ? 0.05 : snap.step }
 
     // MARK: Body
 
@@ -216,7 +208,7 @@ struct PianoRollView: View {
 
             Picker("Snap", selection: $snapChoice) {
                 if grid != nil {
-                    ForEach(Self.beatSnapOptions, id: \.beats) { o in Text(o.label).tag("b:\(o.beats)") }
+                    ForEach(RollGuides.beatSnapOptions, id: \.beats) { o in Text(o.label).tag("b:\(o.beats)") }
                     Divider()
                 }
                 ForEach(Self.snapOptions, id: \.self) { s in
@@ -458,7 +450,26 @@ struct PianoRollView: View {
             guard y > -Self.rowHeight, y < size.height else { continue }
             ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: Self.rowHeight)), with: .color(.black.opacity(0.03)))
         }
-        // vertical time grid
+        drawTimeLines(&ctx, size: size)
+        for other in otherTracks {
+            drawNotes(other.notes, in: &ctx, size: size, color: other.id.color.opacity(0.35), selected: [])
+        }
+        drawNotes(notes, in: &ctx, size: size, color: track.color, selected: model.selectedNoteIDs)
+        drawLoopAndPlayhead(&ctx, size: size)
+    }
+
+    /// Bar and beat lines from the song's beat, or lines at the ruler's times without one.
+    private func drawTimeLines(_ ctx: inout GraphicsContext, size: CGSize) {
+        if let lines = RollGuides.lines(grid: grid, from: xToTime(scroll.x), to: min(xToTime(scroll.x + size.width), duration),
+                                        pointsPerSecond: Double(pps)) {
+            let strength = contrast == .increased ? 1.6 : 1
+            for line in lines {
+                let opacity = switch line.weight { case .bar: 0.38; case .beat: 0.16; case .fine: 0.08 }
+                ctx.fill(Path(CGRect(x: timeToX(line.time) - scroll.x, y: 0, width: 1, height: size.height)),
+                         with: .color(Color.ink3.opacity(opacity * strength)))
+            }
+            return
+        }
         let step = labelStep
         var t = (Double(scroll.x / pps) / step).rounded(.down) * step
         while timeToX(t) - scroll.x < size.width {
@@ -466,11 +477,6 @@ struct PianoRollView: View {
             ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(Color.ink3.opacity(0.12)))
             t += step
         }
-        for other in otherTracks {
-            drawNotes(other.notes, in: &ctx, size: size, color: other.id.color.opacity(0.35), selected: [])
-        }
-        drawNotes(notes, in: &ctx, size: size, color: track.color, selected: model.selectedNoteIDs)
-        drawLoopAndPlayhead(&ctx, size: size)
     }
 
     private func drawNotes(_ list: [Note], in ctx: inout GraphicsContext, size: CGSize, color: Color, selected: Set<Note.ID>) {
