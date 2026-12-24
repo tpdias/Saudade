@@ -207,6 +207,11 @@ extension NoteEditing {
         return chosen.map { var n = $0; n.start -= first; return n }
     }
 
+    /// Whether pasting at `time` would add anything.
+    static func canPaste(_ clip: [Note], at time: Double, songLength: Double) -> Bool {
+        !clip.isEmpty && time < songLength
+    }
+
     /// New notes for a clip put at `time`.
     static func copies(of clip: [Note], at time: Double, songLength: Double) -> [Note] {
         clip.compactMap { n in

@@ -455,6 +455,29 @@ final class OnboardingTests: XCTestCase {
         onboarding.skip()
     }
 
+    /// Stepping back and forward through a deletion (Undo, Redo) never leaves the step without its note.
+    func testUndoAndRedoKeepTheTutorialsNote() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.next()
+        let song = try XCTUnwrap(onboarding.song)
+        func hasNote() throws -> Bool {
+            try XCTUnwrap(song.project.currentSnapshot).track(.piano).notes.contains { $0.id == onboarding.targetNote }
+        }
+        song.updateEditingNotes([], for: .piano)   // Select All, Delete
+        XCTAssertTrue(try hasNote(), "put back")
+        var steps = 0
+        while song.canUndoNoteEdit, steps < 10 { song.undoNoteEdit(); steps += 1; XCTAssertTrue(try hasNote(), "undo \(steps)") }
+        XCTAssertEqual(steps, 2)
+        steps = 0
+        while song.canRedoNoteEdit, steps < 10 { song.redoNoteEdit(); steps += 1; XCTAssertTrue(try hasNote(), "redo \(steps)") }
+        XCTAssertEqual(steps, 2)
+        XCTAssertFalse(onboarding.noteMoved)
+        onboarding.skip()
+    }
+
     func testNoShortcutWritesMusicUnderTheTutorial() async throws {
         let fake = FakeGeneratorClient()
         let session = AppSession(store: store, generator: fake)

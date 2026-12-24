@@ -289,6 +289,12 @@ final class RollCopyTests: XCTestCase {
         XCTAssertEqual(NoteEditing.duplicates(of: [note(1, 0.1)], step: 0.5, songLength: 10).map(\.start), [1.5])
         XCTAssertTrue(NoteEditing.duplicates(of: [], step: 0.5, songLength: 10).isEmpty)
     }
+
+    func testPasteIsOffWithNothingCopiedOrAtTheEnd() {
+        XCTAssertFalse(NoteEditing.canPaste([], at: 0, songLength: 10))
+        XCTAssertTrue(NoteEditing.canPaste([note(0)], at: 9.9, songLength: 10))
+        XCTAssertFalse(NoteEditing.canPaste([note(0)], at: 10, songLength: 10))
+    }
 }
 
 /// The bar and beat lines, the snap choices and the key's rows, shared by both rolls.

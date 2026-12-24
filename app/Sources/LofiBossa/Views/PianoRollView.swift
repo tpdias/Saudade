@@ -184,7 +184,17 @@ struct PianoRollView: View {
     /// scrolls sideways there instead of squeezing its controls. The Mac is unchanged.
     @ViewBuilder private var header: some View {
         #if os(iOS)
-        ScrollView(.horizontal, showsIndicators: false) { headerRow(compact: false) }
+        // The edit commands and Done stay in view beside it.
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) { headerRow(compact: false) }
+            Divider().frame(height: 28)
+            if viewport.width >= 820 {
+                RollEditButtons(commands: editCommands)
+            } else {
+                RollEditMenu(commands: editCommands, redo: model)
+            }
+            doneButton.padding(.horizontal, SaudadeSpace.s8)
+        }
         #else
         // A narrow window drops the zoom and view toggles (zoom stays on ⌘+ / ⌘−), then scrolls,
         // rather than pushing the window wider than the screen.
@@ -287,10 +297,16 @@ struct PianoRollView: View {
                     .accessibilityLabel("Delete selected notes")
             }
 
-            Button("Done") { model.closeEditor() }.buttonStyle(.saudadePrimary).controlSize(.small).fixedSize()
-                .accessibilityIdentifier("roll-done")
+            #if os(macOS)
+            doneButton
+            #endif
         }
         .padding(.horizontal, SaudadeSpace.s12).padding(.vertical, SaudadeSpace.s8)
+    }
+
+    private var doneButton: some View {
+        Button("Done") { model.closeEditor() }.buttonStyle(.saudadePrimary).controlSize(.small).fixedSize()
+            .accessibilityIdentifier("roll-done")
     }
 
     private var selectedNotes: [Note] { notes.filter { model.selectedNoteIDs.contains($0.id) } }
@@ -677,7 +693,7 @@ struct PianoRollView: View {
         let shift = mods.contains(.shift)
         if command {
             switch press.characters.lowercased() {
-            case "a": model.selectedNoteIDs = Set(notes.map(\.id)); return .handled
+            case "a": selectAll(); return .handled
             case "c": copySelection(); return .handled
             case "x": copySelection(); deleteSelection(); return .handled
             case "v": pasteAtPlayhead(); return .handled
@@ -729,6 +745,8 @@ struct PianoRollView: View {
         dragOriginals = [:]; dragMode = nil; dragAnchorID = nil; lastAuditionPitch = nil
     }
 
+    private func selectAll() { model.selectedNoteIDs = Set(notes.map(\.id)) }
+
     private func copySelection() {
         guard !selectedNotes.isEmpty else { return }
         noteClipboard = NoteEditing.clip(of: selectedNotes)
@@ -749,6 +767,14 @@ struct PianoRollView: View {
         model.updateEditingNotes(NoteEditing.sorted(notes + copies), for: track)
         model.selectedNoteIDs = Set(copies.map(\.id))
     }
+
+    #if os(iOS)
+    private var editCommands: RollEditCommands {
+        RollEditCommands(hasNotes: !notes.isEmpty, hasSelection: !selectedNotes.isEmpty,
+                         canPaste: NoteEditing.canPaste(noteClipboard, at: snap.nearest(model.position), songLength: duration),
+                         selectAll: selectAll, copy: copySelection, paste: pasteAtPlayhead, duplicate: duplicateSelection)
+    }
+    #endif
 
     // MARK: Zoom and scrolling
 

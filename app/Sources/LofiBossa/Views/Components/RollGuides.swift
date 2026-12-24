@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// What both piano rolls draw behind the notes: bar and beat lines, and the song's key.
+/// What both piano rolls draw behind the notes (bar and beat lines, the song's key) and the edit
+/// commands they offer by touch.
 enum RollGuides {
     /// "Key guide", on until turned off.
     static let keyGuideKey = "lfb.keyGuide"
@@ -79,3 +80,81 @@ enum RollGuides {
         key.map { L("Shades the rows of \(MusicKey.display($0)), its root a little stronger") } ?? L("This song has no key to show")
     }
 }
+
+#if os(iOS)
+// MARK: - Edit commands by touch
+
+/// Select All, Copy, Paste and Duplicate for a roll, in the order they are shown.
+struct RollEditCommands {
+    struct Command: Identifiable {
+        let id: String
+        let title: LocalizedStringKey
+        let symbol: String
+        let isEnabled: Bool
+        let action: () -> Void
+    }
+    let all: [Command]
+
+    init(hasNotes: Bool, hasSelection: Bool, canPaste: Bool, selectAll: @escaping () -> Void,
+         copy: @escaping () -> Void, paste: @escaping () -> Void, duplicate: @escaping () -> Void) {
+        all = [
+            Command(id: "select-all", title: "Select All", symbol: "checkmark.circle", isEnabled: hasNotes, action: selectAll),
+            Command(id: "copy", title: "Copy", symbol: "doc.on.doc", isEnabled: hasSelection, action: copy),
+            Command(id: "paste", title: "Paste", symbol: "doc.on.clipboard", isEnabled: canPaste, action: paste),
+            Command(id: "duplicate", title: "Duplicate", symbol: "plus.square.on.square", isEnabled: hasSelection, action: duplicate),
+        ]
+    }
+}
+
+/// The commands as 44 pt buttons.
+struct RollEditButtons: View {
+    let commands: RollEditCommands
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(commands.all) { c in
+                Button(action: c.action) {
+                    Image(systemName: c.symbol).font(.system(size: 17))
+                        .frame(width: SaudadeSize.Touch.hit, height: SaudadeSize.Touch.hit)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(c.isEnabled ? style.accent : Color.ink3)
+                .disabled(!c.isEnabled)
+                .accessibilityLabel(Text(c.title))
+                .accessibilityShowsLargeContentViewer { Label(c.title, systemImage: c.symbol) }
+                .accessibilityIdentifier("roll-\(c.id)")
+            }
+        }
+    }
+}
+
+/// The commands in one 44 pt menu, with Redo where the screen has no button for it.
+struct RollEditMenu: View {
+    let commands: RollEditCommands
+    var redo: ProjectViewModel?
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        Menu {
+            ForEach(commands.all) { c in
+                Button(c.title, systemImage: c.symbol, action: c.action).disabled(!c.isEnabled)
+            }
+            if let model = redo {
+                Divider()
+                Button(model.noteRedoTitle.map { L("Redo \($0)") } ?? L("Redo"), systemImage: "arrow.uturn.forward",
+                       action: model.redoNoteEdit)
+                    .disabled(!model.canRedoNoteEdit)
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.system(size: 19))
+                .foregroundStyle(style.accent)
+                .frame(width: SaudadeSize.Touch.hit, height: SaudadeSize.Touch.hit)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Edit notes")
+        .accessibilityIdentifier("roll-edit-menu")
+    }
+}
+#endif

@@ -1296,8 +1296,15 @@ final class ProjectViewModel {
     private func restore(_ step: NoteEditStep) {
         guard let track = editingTrack, let vi = currentIndex,
               let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == track }) else { return }
-        setEditingNotes(step.notes, vi: vi, ti: ti)
-        let ids = Set(step.notes.map(\.id))
+        var notes = step.notes
+        // Stepping back or forward to a moment when the tutorial's note was deleted keeps the
+        // note, or the step that asks for it could not be done.
+        if let id = tutorialNoteID, !notes.contains(where: { $0.id == id }),
+           let kept = editingNotes.first(where: { $0.id == id }) {
+            notes = NoteEditing.sorted(notes + [kept])
+        }
+        setEditingNotes(notes, vi: vi, ti: ti)
+        let ids = Set(notes.map(\.id))
         selectedNoteIDs = step.selection.intersection(ids)
     }
 

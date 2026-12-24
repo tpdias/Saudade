@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// - Portrait: top bar (Done, title, Select / Draw), option chips (Snap, Show other parts, Undo),
 ///   the roll at 18 pt rows over a 12 s window, the loudness lane, then the action bar
-///   ("N selected · Loudness", Duplicate, Delete, Play).
+///   ("N selected · Loudness", Duplicate, Delete, Play). Select All, Copy and Paste are in a menu.
 /// - Landscape: one top bar holds every control, some in menus; 12 pt rows over 24 s.
 /// - Touch: tap a note to select, tap empty space to deselect (Draw: add a note at the snap
 ///   length). Drag a selected note to move it, its round handle to resize. One-finger drag on
@@ -27,6 +27,7 @@ struct PhonePianoRollView: View {
     /// As in the Mac's roll: "s:<seconds>" or "b:<beats>" (`NoteSnap.init(choice:grid:)`).
     @State private var snapChoice = "s:0.25"
     @AppStorage(RollGuides.keyGuideKey) private var showKeyGuide = true
+    @State private var noteClipboard: [Note] = []
     @State private var showOtherParts = true
     /// The visible window: `startTime` at the left edge, `visibleSeconds` wide (zoom), and the
     /// (fractional) pitch at the top row.
@@ -133,6 +134,7 @@ struct PhonePianoRollView: View {
                 snapMenu
                 viewMenu
                 undoButton
+                RollEditMenu(commands: editCommands, redo: model)
                 selectionControls
                 PhonePlayDisc(isPlaying: model.isPlaying, size: 40, action: model.togglePlay)
             }
@@ -163,7 +165,11 @@ struct PhonePianoRollView: View {
                 .padding(.horizontal, 1)
                 .frame(minHeight: SaudadeSize.Phone.hit)
             }
-            undoButton
+            HStack(spacing: 0) {
+                undoButton
+                redoButton
+                RollEditMenu(commands: editCommands)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
@@ -217,6 +223,14 @@ struct PhonePianoRollView: View {
         .buttonStyle(PhoneChipStyle())
         .fixedSize()
         .accessibilityLabel("What the piano roll shows")
+    }
+
+    private var redoButton: some View {
+        Button(action: model.redoNoteEdit) { Image(systemName: "arrow.uturn.forward").font(.system(size: 19)).frame(width: 44, height: 44) }
+            .disabled(!model.canRedoNoteEdit)
+            .foregroundStyle(model.canRedoNoteEdit ? style.accent : Color.ink3)
+            .accessibilityLabel(model.noteRedoTitle.map { L("Redo \($0)") } ?? L("Redo note edit"))
+            .accessibilityIdentifier("roll-redo")
     }
 
     private var undoButton: some View {
@@ -428,7 +442,7 @@ struct PhonePianoRollView: View {
         .accessibilityAdjustableAction { direction in
             transposeSelection(by: direction == .increment ? 1 : -1)
         }
-        .accessibilityAction(named: Text("Select all")) { model.selectedNoteIDs = Set(notes.map(\.id)) }
+        .accessibilityAction(named: Text("Select all")) { selectAll() }
         .accessibilityAction(named: Text("Delete selected")) { deleteSelection() }
         .accessibilityIdentifier("roll-grid")
     }
@@ -651,6 +665,17 @@ struct PhonePianoRollView: View {
         model.selectedNoteIDs = []
     }
 
+    private func selectAll() { model.selectedNoteIDs = Set(notes.map(\.id)) }
+
+    private func copySelection() {
+        guard !selected.isEmpty else { return }
+        noteClipboard = NoteEditing.clip(of: selected)
+    }
+
+    private func pasteAtPlayhead() {
+        addCopies(NoteEditing.copies(of: noteClipboard, at: snap.nearest(model.position), songLength: duration))
+    }
+
     private func duplicateSelection() {
         addCopies(NoteEditing.duplicates(of: selected, step: snap.step > 0 ? snap.step : 0.25, songLength: duration))
     }
@@ -659,6 +684,12 @@ struct PhonePianoRollView: View {
         guard !copies.isEmpty else { return }
         model.updateEditingNotes(NoteEditing.sorted(notes + copies), for: track)
         model.selectedNoteIDs = Set(copies.map(\.id))
+    }
+
+    private var editCommands: RollEditCommands {
+        RollEditCommands(hasNotes: !notes.isEmpty, hasSelection: !selected.isEmpty,
+                         canPaste: NoteEditing.canPaste(noteClipboard, at: snap.nearest(model.position), songLength: duration),
+                         selectAll: selectAll, copy: copySelection, paste: pasteAtPlayhead, duplicate: duplicateSelection)
     }
 
     private func transposeSelection(by semitones: Int) {
