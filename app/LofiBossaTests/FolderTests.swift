@@ -65,6 +65,24 @@ final class FolderTests: XCTestCase {
         XCTAssertEqual(again.songs(in: f.id).map(\.name), ["S"])
     }
 
+    /// A folders file that can't be read is kept under another name before a folder change writes
+    /// over it, and only once.
+    func testAnUnreadableFoldersFileIsKeptBeforeItIsOverwritten() throws {
+        let broken = Data("[{\"name\": \"Wor".utf8)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try broken.write(to: folder.appendingPathComponent("folders.json"))
+        store.load()
+        XCTAssertTrue(store.folders.isEmpty)
+        store.createFolder(name: "New")
+        store.createFolder(name: "Newer")
+        let copies = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("folders") && $0.lastPathComponent != "folders.json" }
+        XCTAssertEqual(try copies.map { try Data(contentsOf: $0) }, [broken])
+        let again = ProjectStore(root: folder)
+        again.load()
+        XCTAssertEqual(again.folders.map(\.name).sorted(), ["New", "Newer"])
+    }
+
     func testASongInAMissingFolderCountsAsAtTheTop() {
         let f = store.createFolder(name: "Gone")
         let song = store.create(name: "S")
