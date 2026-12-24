@@ -98,16 +98,18 @@ struct InstrumentShape: Shape {
     }
 }
 
-/// A track's cue shape, coloured: `track-<name>-ink` in chrome or `track-<name>` on the stage.
+/// A track's cue shape, coloured: `track-<name>-ink` in chrome or `track-<name>` on a stage that is
+/// always dark (iPhone, Radio). `TrackGlyph` passes the Mac and iPad stage's own colour as `tint`.
 /// Decorative to VoiceOver; the track name beside it carries the meaning.
 struct TrackShapeCue: View {
     var track: TrackID
     var onStage = false
     var size: CGFloat = 9
+    var tint: Color? = nil
 
     var body: some View {
         InstrumentShape(track)
-            .fill(onStage ? track.stageColor : track.inkColor)
+            .fill(tint ?? (onStage ? track.stageColor : track.inkColor))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }

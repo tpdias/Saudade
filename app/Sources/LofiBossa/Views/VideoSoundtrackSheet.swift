@@ -54,6 +54,7 @@ struct VideoSoundtrackSheet: View {
             if case .success(let url) = result { Task { await load(url) } }
         }
         .onDisappear { stopPreview() }
+        .saudadeStyle(model.project.style)
     }
 
     @ViewBuilder private func controls(_ info: VideoSoundtrack.Info) -> some View {
@@ -80,6 +81,7 @@ struct VideoSoundtrackSheet: View {
             ValueSlider(title: "Music", value: Binding(get: { Double(options.musicVolume) }, set: { options.musicVolume = Float($0) }),
                         range: 0...1, defaultValue: Double(VideoSoundtrack.Options().musicVolume))
             Toggle("Duck under video sound", isOn: $options.duckUnderOriginal)
+                .checkboxToggleStyle()
                 .saudadeFont(.body)
                 .disabled(!info.hasAudio)
             Picker("Fade out", selection: $options.fadeOut) {

@@ -614,6 +614,7 @@ struct SongSettingsPopover: View {
                 .labelsHidden().fixedSize()
             } label: { Text("Key").saudadeFont(.body) }
             Toggle("Strict key", isOn: Binding(get: { model.project.isStrictKey }, set: { model.setStrictKey($0) }))
+                .checkboxToggleStyle()
                 .help("Forbid notes outside the key")
             ValueSlider(title: "Note length", value: Binding(get: { model.project.songNoteLength }, set: { model.setNoteLength($0) }),
                         defaultValue: Project.defaultNoteLength,

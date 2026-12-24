@@ -25,6 +25,8 @@ final class ProjectStore {
     /// Songs whose last write failed, and whether the folders' did: `.failed` until all are written.
     private var failedSaves: Set<Project.ID> = []
     private var foldersFailed = false
+    /// `folders.json` is there but couldn't be read: the next save keeps it under another name first.
+    private var foldersUnreadable = false
 
     /// How many songs `load()` found but couldn't read (damaged, or saved by a newer version).
     /// Their files are left exactly as they are. 0 again once the notice is closed.
@@ -81,8 +83,9 @@ final class ProjectStore {
             unreadableCount += 1
             return nil
         }.sorted { $0.modifiedAt > $1.modifiedAt }
-        folders = ((try? Data(contentsOf: root.appendingPathComponent("folders.json")))
-            .flatMap { try? decoder.decode([Folder].self, from: $0) } ?? [])
+        let saved = (try? Data(contentsOf: foldersFile)).flatMap { try? decoder.decode([Folder].self, from: $0) }
+        folders = saved ?? []
+        foldersUnreadable = saved == nil && FileManager.default.fileExists(atPath: foldersFile.path)
         purgeExpiredTrash()
     }
 
@@ -159,11 +162,28 @@ final class ProjectStore {
         touch(projects[i])
     }
 
+    private var foldersFile: URL { root.appendingPathComponent("folders.json") }
+
+    /// Puts an unreadable `folders.json` aside as `folders-unreadable.json` (then `-2`, `-3`…), so
+    /// writing the new one can't lose it. If that fails, the save fails too and can be tried again.
+    private func keepUnreadableFolders() throws {
+        guard foldersUnreadable else { return }
+        var copy = root.appendingPathComponent("folders-unreadable.json")
+        var n = 2
+        while FileManager.default.fileExists(atPath: copy.path) {
+            copy = root.appendingPathComponent("folders-unreadable-\(n).json")
+            n += 1
+        }
+        try FileManager.default.copyItem(at: foldersFile, to: copy)
+        foldersUnreadable = false
+    }
+
     private func saveFolders() {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try keepUnreadableFolders()
             let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
-            try encoder.encode(folders).write(to: root.appendingPathComponent("folders.json"), options: .atomic)
+            try encoder.encode(folders).write(to: foldersFile, options: .atomic)
             foldersFailed = false
             updateSaveState()
         } catch {

@@ -34,6 +34,7 @@ struct ExportOptionsSection: View {
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Fades")
                 Toggle("Seamless loop", isOn: $model.exportOptions.seamlessLoop)
+                    .checkboxToggleStyle()
                     .saudadeFont(.body).foregroundStyle(Color.ink).tint(style.accent)
                     .accessibilityIdentifier("export-seamless-loop")
                     .help("The ring-out after the last note is folded onto the start, so the file repeats with no gap or click. Fades are off.")

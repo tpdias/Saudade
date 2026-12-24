@@ -289,6 +289,65 @@ final class ProjectViewModelTests: XCTestCase {
         XCTAssertEqual(notes(.piano), original)
     }
 
+    /// Each load stops the engine and rebuilds every track, so a drag loads once, when it ends.
+    func testADragLoadsTheSongOnceWhenItEnds() async {
+        await generate(seed: 1)
+        let original = notes(.piano)
+        model.openEditor(for: .piano)
+        var order: [String] = []
+        model.onNoteEdit = { order.append("edited after \(self.model.audioLoadCount) loads") }
+        let before = model.audioLoadCount
+        model.beginNoteGesture()
+        for step in 1...5 {
+            model.updateEditingNotes(movedUp(original, 0, by: step), for: .piano)
+            XCTAssertEqual(notes(.piano), movedUp(original, 0, by: step), "the drawing follows each step")
+        }
+        XCTAssertEqual(model.audioLoadCount, before, "nothing is loaded while dragging")
+        model.endNoteGesture()
+        XCTAssertEqual(model.audioLoadCount, before + 1)
+        XCTAssertEqual(order, ["edited after \(before + 1) loads"], "told once, with the change ready to play")
+
+        model.beginNoteGesture()
+        model.endNoteGesture()
+        XCTAssertEqual(model.audioLoadCount, before + 1, "a drag that changed nothing loads nothing")
+        model.updateEditingNotes(original, for: .piano)
+        XCTAssertEqual(model.audioLoadCount, before + 2, "an edit outside a drag loads at once")
+        model.onNoteEdit = nil
+    }
+
+    func testClosingTheRollOrPlayingInTheMiddleOfADragPlaysItsNotes() async {
+        await generate(seed: 1)
+        let original = notes(.piano)
+        model.openEditor(for: .piano)
+        model.beginNoteGesture()
+        model.updateEditingNotes(movedUp(original, 0), for: .piano)
+        let before = model.audioLoadCount
+        model.play()
+        XCTAssertEqual(model.audioLoadCount, before + 1, "Play brings the notes up to date")
+        model.pause()
+        model.updateEditingNotes(movedUp(original, 0, by: 3), for: .piano)
+        model.closeEditor()
+        XCTAssertEqual(model.audioLoadCount, before + 2, "closing loads the new version, once")
+        XCTAssertEqual(notes(.piano), movedUp(original, 0, by: 3))
+    }
+
+    /// The load at the end of a quick drag stops the engine, and with it the note being auditioned.
+    func testTheAuditionOfAQuickDragIsHeardAfterTheLoad() async {
+        await generate(seed: 1)
+        var mix = model.project.currentSnapshot!.effects
+        mix.vinyl = 0; mix.reverb = 0                    // only the note itself can be heard
+        model.setEffects(mix)
+        let original = notes(.piano)
+        model.openEditor(for: .piano)
+        model.beginNoteGesture()
+        model.updateEditingNotes(movedUp(original, 0), for: .piano)
+        model.previewNote(pitch: 72, velocity: 100, track: .piano)
+        let level = await peak(during: 0.3) { model.endNoteGesture() }
+        XCTAssertGreaterThan(level, 0.005, "the audition was cut off")
+        let later = await peak(during: 0.5) {}
+        XCTAssertGreaterThan(level, later, "and it stops by itself")
+    }
+
     func testClosingTheRollMakesOneVersionWhateverWasUndone() async {
         await generate(seed: 1)
         let original = notes(.piano)
@@ -571,6 +630,29 @@ final class ProjectViewModelTests: XCTestCase {
         model.pause()
         model.closeEditor()
         XCTAssertGreaterThan(level, 0.01)
+    }
+
+    /// Picking an instrument loads it into a sampler that is playing.
+    func testPickingInstrumentsWhilePlayingIsAudible() async {
+        model.setStyle(.lofi)
+        await generate(seed: 1)
+        var mix = model.project.currentSnapshot!.effects
+        mix.vinyl = 0
+        model.setEffects(mix)
+        for id in [TrackID.piano, .bass, .drums] {
+            model.setSoloed(true, for: id)
+            model.seek(to: 0)
+            model.play()
+            for option in id.instruments {                // running through the menu quickly, too
+                model.setInstrument(option.name, for: id)
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            let level = await peak(during: 2.5) {}
+            XCTAssertGreaterThan(level, 0.003, "\(id) went silent")
+            model.pause()
+            model.setSoloed(false, for: id)
+        }
     }
 
     // MARK: adding and removing tracks
