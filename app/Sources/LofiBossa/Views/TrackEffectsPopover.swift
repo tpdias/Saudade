@@ -48,6 +48,7 @@ struct TrackEffectsPopover: View {
                         defaultValue: song, help: help)
             Toggle("Same as song", isOn: Binding(get: { value.wrappedValue == nil },
                                                  set: { value.wrappedValue = $0 ? nil : song }))
+                .checkboxToggleStyle()
                 .saudadeFont(.caption)
                 .padding(.vertical, SaudadeSpace.s4)
         }

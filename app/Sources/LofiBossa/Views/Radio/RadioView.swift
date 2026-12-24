@@ -878,9 +878,8 @@ struct RadioSettingsPanel: View {
             }
             .accessibilityHint("The Radio changes to this mood right away.")
             section("Style") {
-                SaudadePicker(selection: settings.style, options: Array(MusicStyle.allCases)) { Text($0.title) }
-                    .accessibilityLabel("Style")
-                .accessibilityIdentifier("radio-style")
+                SaudadePicker("Style", selection: settings.style, options: Array(MusicStyle.allCases)) { Text($0.title) }
+                    .accessibilityIdentifier("radio-style")
             }
             section("Background") {
                 BackgroundSoundPicker(background: settings.background)

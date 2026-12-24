@@ -154,6 +154,19 @@ final class AppSession {
 
     func newProject() { isCreatingProject = true }
 
+    /// The shortcuts that write music: ⌘↩, ⇧⌘↩ and ⌘R.
+    enum WritingCommand: CaseIterable { case newTake, extend, rewriteTrack }
+
+    /// Does one of them on the open song, but never under the tutorial.
+    func write(_ command: WritingCommand) {
+        guard onboarding.allowsWriting else { return }
+        switch command {
+        case .newTake: activeModel?.generate()
+        case .extend: activeModel?.extend()
+        case .rewriteTrack: activeModel?.rewriteSelectedTrack()
+        }
+    }
+
     /// Makes the project the flow described and opens it; `generate` also starts its first take
     /// when the generator is ready (otherwise the project opens empty, ready for Generate).
     func createProject(from draft: ProjectDraft, generate: Bool) {

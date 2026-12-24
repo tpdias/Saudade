@@ -22,6 +22,7 @@ struct MusicSettingsSection: View {
             Toggle("Auto tempo", isOn: Binding(
                 get: { model.project.tempo == nil },
                 set: { model.setTempo($0 ? nil : (model.displayedTempo ?? 90)) }))
+                .checkboxToggleStyle()
                 .padding(.vertical, SaudadeSpace.s4)
                 .help(model.displayedTempo.map { L("Detected \(Int($0.rounded())) BPM") } ?? L("Detected from the song"))
                 .accessibilityIdentifier("tempoAuto")

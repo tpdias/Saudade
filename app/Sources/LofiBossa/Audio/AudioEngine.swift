@@ -157,9 +157,19 @@ final class AudioEngine {
         guard (0...127).contains(pitch), let sampler = samplers[id] else { return }
         try? start()
         let note = UInt8(pitch)
+        previewCount += 1
+        let count = previewCount
+        latestPreview[id, default: [:]][note] = count
         sampler.startNote(note, withVelocity: UInt8(min(max(velocity, 1), 127)), onChannel: 0)
-        DispatchQueue.main.asyncAfter(deadline: .now() + length) { sampler.stopNote(note, onChannel: 0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + length) { [weak self] in
+            // The same note sounded again since then stops at its own time, not at this one's.
+            guard let self, self.latestPreview[id]?[note] == count else { return }
+            self.latestPreview[id]?[note] = nil
+            sampler.stopNote(note, onChannel: 0)
+        }
     }
+    private var previewCount = 0
+    private var latestPreview: [TrackID: [UInt8: Int]] = [:]
 
     /// Loads a track's instrument, unless it already has it. Reloading the sound bank on a
     /// sampler whose engine is running (which every version switch used to do) left the new

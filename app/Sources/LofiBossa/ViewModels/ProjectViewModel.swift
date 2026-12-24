@@ -1081,7 +1081,10 @@ final class ProjectViewModel {
     /// Sounds a note through the track's instrument and effects, for auditioning while editing.
     func previewNote(pitch: Int, velocity: Int, track: TrackID, length: Double = 0.35) {
         audio.preview(pitch: pitch, velocity: velocity, track: track, length: length)
+        lastPreview = (pitch, velocity, track, length, .now.addingTimeInterval(length))
     }
+    /// The note sounded last, and until when.
+    @ObservationIgnored private var lastPreview: (pitch: Int, velocity: Int, track: TrackID, length: Double, until: Date)?
 
     func openEditor(for track: TrackID) {
         guard writingTake == nil else { return }   // a take still being written isn't edited
@@ -1120,7 +1123,8 @@ final class ProjectViewModel {
 
     /// Replaces one track's notes during an editing session, without creating a version yet
     /// (that happens once, in `closeEditor()`). Each call is one step on the session's undo
-    /// stack, unless it falls inside `beginNoteGesture()` … `endNoteGesture()`.
+    /// stack, unless it falls inside `beginNoteGesture()` … `endNoteGesture()`: then only the
+    /// drawing follows, and the player gets the notes once, when the gesture ends.
     func updateEditingNotes(_ notes: [Note], for track: TrackID) {
         guard noteEditBlocker(for: track) == nil, let vi = currentIndex else { return }
         guard let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == track }) else { return }
@@ -1138,7 +1142,22 @@ final class ProjectViewModel {
     private func setEditingNotes(_ notes: [Note], vi: Int, ti: Int) {
         project.versions[vi].snapshot.tracks[ti].notes = notes
         persist()
+        if isInNoteGesture { needsAudioLoad = true; return }
         loadIntoAudio(project.versions[vi].snapshot, resumeIfPlaying: isPlaying)
+    }
+
+    /// Notes changed during a gesture and the player still has the old ones. (Each load stops the
+    /// engine and rebuilds every track, far too much for every step of a drag.)
+    @ObservationIgnored private var needsAudioLoad = false
+
+    /// Gives the player the notes of the gesture that just ended.
+    private func loadGestureEdits() {
+        guard needsAudioLoad, let snapshot = displayedSnapshot else { return }
+        loadIntoAudio(snapshot, resumeIfPlaying: isPlaying)
+        // The load cut off a note still being auditioned (a quick drag): sound it again.
+        if let p = lastPreview, p.until > .now {
+            previewNote(pitch: p.pitch, velocity: p.velocity, track: p.track, length: p.length)
+        }
     }
 
     // MARK: Note-level undo (inside one piano-roll session)
@@ -1187,6 +1206,7 @@ final class ProjectViewModel {
     func endNoteGesture() {
         let changed = isInNoteGesture && gestureRecorded
         isInNoteGesture = false; gestureRecorded = false
+        loadGestureEdits()
         if changed { onNoteEdit?() }
     }
 
@@ -1313,7 +1333,12 @@ final class ProjectViewModel {
 
     // MARK: Transport
 
+    /// How often the song was loaded into the audio engine, for tests.
+    @ObservationIgnored private(set) var audioLoadCount = 0
+
     private func loadIntoAudio(_ snapshot: SongSnapshot, resumeIfPlaying: Bool = false) {
+        audioLoadCount += 1
+        needsAudioLoad = false
         let wasPlaying = resumeIfPlaying && isPlaying
         let savedPosition = position
         audio.load(snapshot)
@@ -1326,7 +1351,8 @@ final class ProjectViewModel {
     func togglePlay() { isPlaying ? pause() : play() }
 
     func play() {
-        guard displayedSnapshot != nil else { return }
+        guard let snapshot = displayedSnapshot else { return }
+        if needsAudioLoad { loadIntoAudio(snapshot) }   // Play in the middle of a drag
         onWillPlay?()
         do {
             try audio.play()

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The floating glass toolbar over a selected section (components/SectionBar):
 /// Cut · Copy · Paste · Duplicate · Delete | Loop | **Rewrite**. Labels show when there is room,
-/// otherwise icons with tooltips. It sits on the stage, so it is always drawn dark.
+/// otherwise icons with tooltips. It sits on the stage, so it follows the window's appearance.
 struct SectionBar: View {
     var showsLabels: Bool
     var canPaste: Bool
@@ -84,12 +84,12 @@ private struct SectionBarButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 12, weight: primary ? .semibold : .medium))
                 .lineLimit(1)
-                .foregroundStyle(primary ? style.onGlow : (isEnabled ? Color.sgInk : .sgInk2.opacity(0.6)))
+                .foregroundStyle(primary ? style.onStageGlow : (isEnabled ? Color.sgInk : .sgInk2.opacity(0.6)))
                 .padding(.horizontal, 8)
                 .frame(minWidth: height, minHeight: height)
-                .background(shape.fill(primary ? style.glow
+                .background(shape.fill(primary ? style.stageGlow
                                        : Color.sgInk.opacity(configuration.isPressed ? 0.14 : (hovered ? 0.08 : 0))))
-                .contentShape(shape)
+                .saudadeHitTarget(shape, width: height)   // the buttons sit side by side
                 .saudadeFocusRing(isFocused, in: shape, onStage: true)
                 .focusEffectDisabled()
                 .onHover { hovered = $0 }

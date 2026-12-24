@@ -136,7 +136,12 @@ struct PhoneProjectView: View {
             sheetDetent = session.onboarding.isRunning ? .large : .medium
             sheet = .talk
         }
-        .onChange(of: sheet) { _, new in if new == nil { sheetDetent = .medium } }
+        .onChange(of: sheet) { _, new in
+            if new == nil { sheetDetent = .medium }
+            // The tutorial's Talk step is drawn in the sheet; swiped away, the root asks for it back.
+            session.onboarding.talkSheetChanged(isOpen: new == .talk)
+        }
+        .onDisappear { session.onboarding.talkSheetChanged(isOpen: false) }
         // The tutorial's last card is drawn over this screen, not over a sheet.
         .onChange(of: session.onboarding.step) { _, new in
             if new == .done, sheet == .talk { sheet = nil }

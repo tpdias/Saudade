@@ -252,7 +252,6 @@ struct PhonePianoRollView: View {
     private func pitch(_ y: CGFloat) -> Int {
         min(max(Int((topPitch - Double(y / rowH)).rounded(.up)), Self.lowPitch), Self.highPitch)
     }
-    private func snapped(_ t: Double) -> Double { snap > 0 ? max((t / snap).rounded() * snap, 0) : max(t, 0) }
 
     private var tickStep: Double { [0.5, 1, 2, 4, 5, 10, 15, 30].first { CGFloat($0) * pps >= 56 } ?? 30 }
 
@@ -402,6 +401,7 @@ struct PhonePianoRollView: View {
 
     /// Selected-note handle first (it pokes out past the note), then the notes, topmost first.
     private func hit(_ p: CGPoint) -> (note: Note, onHandle: Bool)? {
+        if let n = tutorialGrab(at: p) { return (n, false) }
         for n in selected.reversed() {
             let r = noteRect(n)
             // The handle is the part from just inside the right edge outwards, so a short note's
@@ -484,6 +484,7 @@ struct PhonePianoRollView: View {
     }
 
     private func beginDrag(at point: CGPoint) {
+        if let n = tutorialGrab(at: point) { model.selectedNoteIDs = [n.id] }
         if longPressArmed, hit(point) == nil { dragKind = .marquee; return }
         if let h = hit(point), model.selectedNoteIDs.contains(h.note.id) {
             model.beginNoteGesture()   // the whole move / resize is one undo step
@@ -498,15 +499,10 @@ struct PhonePianoRollView: View {
     }
 
     private func applyMove(_ translation: CGSize) {
-        guard let id = dragAnchor, let anchor = dragOriginals[id] else { return }
-        let dt = snapped(anchor.start + Double(translation.width / pps)) - anchor.start
-        let dp = -Int((translation.height / rowH).rounded())
-        var updated = notes
-        for i in updated.indices {
-            guard let o = dragOriginals[updated[i].id] else { continue }
-            updated[i].start = min(max(o.start + dt, 0), max(duration - 0.05, 0))
-            updated[i].pitch = min(max(o.pitch + dp, Self.lowPitch), Self.highPitch)
-        }
+        guard let id = dragAnchor else { return }
+        let updated = NoteEditing.dragging(notes, from: dragOriginals, anchor: id, by: Double(translation.width / pps),
+                                           semitones: -Int((translation.height / rowH).rounded()),
+                                           snap: NoteSnap(step: snap), songLength: duration)
         model.updateEditingNotes(updated, for: track)
         if snap > 0, let moved = updated.first(where: { $0.id == id }), moved.start != lastSnapStart {
             if lastSnapStart != nil { PhoneHaptics.selection() }   // snapping to the next step
@@ -519,13 +515,8 @@ struct PhonePianoRollView: View {
     }
 
     private func applyResize(_ dx: CGFloat) {
-        var updated = notes
-        for i in updated.indices {
-            guard let o = dragOriginals[updated[i].id] else { continue }
-            let end = snapped(o.start + o.duration + Double(dx / pps))
-            updated[i].duration = max(end - o.start, max(snap, 0.05))
-        }
-        model.updateEditingNotes(updated, for: track)
+        model.updateEditingNotes(NoteEditing.stretching(notes, from: dragOriginals, by: Double(dx / pps),
+                                                        snap: NoteSnap(step: snap), songLength: duration), for: track)
     }
 
     // MARK: Loudness lane
@@ -567,9 +558,9 @@ struct PhonePianoRollView: View {
                     }
                 }
                 .onEnded { _ in
+                    model.endNoteGesture()   // loads the change, which would cut off a note already sounding
                     if let id = stemID, let n = notes.first(where: { $0.id == id }) { audition(n.pitch, n.velocity) }
                     stemID = nil
-                    model.endNoteGesture()
                 })
         .accessibilityLabel("Loudness")
         .accessibilityHint("Drag a stem up or down to change how hard that note is played")
@@ -578,8 +569,7 @@ struct PhonePianoRollView: View {
     // MARK: Edits
 
     private func addNote(at point: CGPoint) {
-        let start = min(snapped(time(point.x)), max(duration - 0.05, 0))
-        let note = Note(pitch: pitch(point.y), start: start, duration: max(snap, 0.25), velocity: 90)
+        let note = NoteEditing.newNote(at: time(point.x), pitch: pitch(point.y), snap: NoteSnap(step: snap), songLength: duration)
         model.updateEditingNotes(NoteEditing.sorted(notes + [note]), for: track)
         model.selectedNoteIDs = [note.id]
         audition(note.pitch)
@@ -606,12 +596,9 @@ struct PhonePianoRollView: View {
 
     private func transposeSelection(by semitones: Int) {
         guard !selected.isEmpty else { return }
-        var updated = notes
-        for i in updated.indices where model.selectedNoteIDs.contains(updated[i].id) {
-            updated[i].pitch = min(max(updated[i].pitch + semitones, Self.lowPitch), Self.highPitch)
-        }
-        model.updateEditingNotes(updated, for: track)
-        if let n = updated.first(where: { model.selectedNoteIDs.contains($0.id) }) { audition(n.pitch, n.velocity) }
+        let originals = Dictionary(uniqueKeysWithValues: selected.map { ($0.id, $0) })
+        model.updateEditingNotes(NoteEditing.shifting(notes, from: originals, by: 0, semitones: semitones, songLength: duration), for: track)
+        if let n = selected.first { audition(n.pitch, n.velocity) }
     }
 
     private func audition(_ pitch: Int, _ velocity: Int = 90) {
@@ -645,10 +632,15 @@ struct PhonePianoRollView: View {
         model.tutorialNoteID.flatMap { id in notes.first { $0.id == id } }
     }
 
+    /// The tutorial's note, when `p` is in its highlight: a drag from there only moves it.
+    private func tutorialGrab(at p: CGPoint) -> Note? {
+        tutorialNote.flatMap { TutorialHighlight.contains(p, noteRect: noteRect($0)) ? $0 : nil }
+    }
+
     /// What the tutorial's note step points at (the root's tutorial layer draws the callout).
     @ViewBuilder private var tutorialTarget: some View {
         if let n = tutorialNote {
-            let r = noteRect(n).insetBy(dx: -4, dy: -3)
+            let r = noteRect(n).insetBy(dx: -TutorialHighlight.noteMargin.width, dy: -TutorialHighlight.noteMargin.height)
             if r.maxX > 0, r.maxY > 0, r.minX < gridSize.width, r.minY < gridSize.height {
                 Color.clear
                     .frame(width: r.width, height: r.height)

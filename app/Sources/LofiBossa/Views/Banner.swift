@@ -3,24 +3,6 @@ import SwiftUI
 // The project screens' status banners, built on `StatusBanner` (Views/Components). Copy follows
 // the README: one sentence that says what happened and what still works; no "Generator ready".
 
-/// A banner with custom content, for one-offs. Prefer `StatusBanner` with a kind.
-struct BannerView<Content: View>: View {
-    var tint: Color = .ink3
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        HStack(alignment: .top, spacing: SaudadeSpace.s12) {
-            content
-        }
-        .padding(.horizontal, SaudadeSpace.contentInset)
-        .padding(.vertical, SaudadeSpace.s12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surface)
-        .overlay(alignment: .top) { Rectangle().fill(tint).frame(height: 2) }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
-    }
-}
-
 /// The generator's state, shown only when it is not ready: "Starting…" or "Offline". Status is
 /// quiet when things work, so the ready state draws nothing.
 struct GeneratorStatusPill: View {
@@ -44,36 +26,6 @@ struct GeneratorStatusPill: View {
             }
             .accessibilityElement(children: .combine)
         }
-    }
-}
-
-/// Elapsed time while a whole take is written. The lanes behind it show the sweep.
-struct GeneratingBanner: View {
-    let style: MusicStyle
-    let length: Double
-    let seed: UInt32
-    let startedAt: Date
-    let onCancel: () -> Void
-
-    var body: some View {
-        StatusBanner(.working, Text("Writing a new take"),
-                     action: .init("Cancel", identifier: "generating-cancel", perform: onCancel)) {
-            TimelineView(.periodic(from: startedAt, by: 1)) { timeline in
-                let elapsed = max(Int(timeline.date.timeIntervalSince(startedAt)), 0)
-                Text(verbatim: [style.title, formatTimecode(length), L("Seed \(String(seed))"),
-                                formatTimecode(Double(elapsed))].joined(separator: " · "))
-                    .saudadeFont(.meta)
-                    .foregroundStyle(Color.ink3)
-            }
-        }
-        .help("Usually under a minute. Cancelling keeps your current take.")
-        .saudadeStyle(style)
-    }
-}
-
-struct StartingBanner: View {
-    var body: some View {
-        StatusBanner(.neutral, "Starting the generator. Everything else is ready.")
     }
 }
 

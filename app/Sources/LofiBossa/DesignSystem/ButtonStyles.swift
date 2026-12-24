@@ -33,7 +33,7 @@ struct SaudadeButtonMetrics: Equatable, Sendable {
         }
         switch controlSize {
         case .mini, .small:
-            // Inline buttons in banners and editors; touch keeps the 44 pt hit target via padding.
+            // Inline buttons in banners and editors; `saudadeHitTarget` keeps a finger's 44 pt.
             m.height -= platform == .mac ? 6 : 8
             m.padding -= 4
         case .large, .extraLarge:
@@ -87,7 +87,7 @@ private struct SaudadeButtonBody: View {
             .brightness(kind == .primary && enabled && isHovered ? 0.08 : 0)
             .overlay { if let stroke = stroke(enabled) { shape.strokeBorder(stroke, lineWidth: SaudadeStroke.control) } }
             .background { if isBusy { BreathingGlow(color: style.glow, still: reduceMotion) } }
-            .contentShape(shape)
+            .saudadeHitTarget(shape)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
             .saudadeFocusRing(isFocused, in: shape)
@@ -140,8 +140,10 @@ struct SaudadeBandButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var isHovered = false
 
         var body: some View {
+            let lifted = isHovered && isEnabled
             configuration.label
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
@@ -150,24 +152,27 @@ struct SaudadeBandButtonStyle: ButtonStyle {
                 .frame(minHeight: SaudadePlatform.current.isTouch ? SaudadeSize.Phone.hit : SaudadeSize.bandAction)   // a finger's 44 pt on iPad
                 // A button, not a tag: a rounded rectangle, and the quiet ones get an edge.
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(primary ? style.bandAction : style.bandInk.opacity(0.14)))
+                    .fill(primary ? style.bandAction : style.bandInk.opacity(lifted ? 0.24 : 0.14)))
                 .overlay {
                     if !primary {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(style.bandInk.opacity(0.38), lineWidth: 1)
                     }
                 }
+                .brightness(primary && lifted ? 0.08 : 0)
                 .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(isEnabled ? 1 : 0.45)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
-                .saudadeFocusRing(isFocused, in: RoundedRectangle(cornerRadius: 10, style: .continuous), onStage: true)
+                .saudadeFocusRing(isFocused, in: RoundedRectangle(cornerRadius: 10, style: .continuous), color: style.bandFocus)
                 .focusEffectDisabled()
+                .onHover { isHovered = $0 }
         }
     }
 }
 
-/// The play disc on the transport: `glow` fill, `on-glow` glyph, pressed 0.94. The only filled
+/// The play disc on the transport: `stageGlow` fill (the glow; the accent on a light stage) and
+/// its glyph, brighter under the pointer, pressed 0.94, dimmed when disabled. The only filled
 /// circle in the app.
 struct SaudadePlayDiscStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -177,21 +182,26 @@ struct SaudadePlayDiscStyle: ButtonStyle {
     private struct DiscBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.saudadeStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var isHovered = false
 
         var body: some View {
             let size = SaudadeSize.playDisc()
             configuration.label
                 .font(.system(size: size * 0.37, weight: .semibold))
-                .foregroundStyle(style.onGlow)
+                .foregroundStyle(style.onStageGlow)
                 .frame(width: size, height: size)
-                .background(Circle().fill(style.glow))
+                .background(Circle().fill(style.stageGlow))
+                .brightness(isHovered && isEnabled ? 0.08 : 0)
+                .opacity(isEnabled ? 1 : 0.4)
                 .contentShape(Circle())
                 .scaleEffect(configuration.isPressed ? 0.94 : 1)
                 .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
                 .saudadeFocusRing(isFocused, in: Circle(), onStage: true)
                 .focusEffectDisabled()
+                .onHover { isHovered = $0 }
         }
     }
 }
@@ -228,68 +238,6 @@ private struct BreathingGlow: View {
 }
 
 // MARK: - Deprecated styles (screen PRs move to the Saudade styles above)
-
-/// Deprecated: `.saudadePrimary`. `capsule` is ignored (capsules are for band actions only).
-struct LFBPrimaryButtonStyle: ButtonStyle {
-    var capsule = false
-    var isBusy = false
-    func makeBody(configuration: Configuration) -> some View {
-        SaudadeButtonStyle(kind: .primary, isBusy: isBusy).makeBody(configuration: configuration)
-    }
-}
-
-/// Deprecated toggle chip: outlined when off, accent wash and accent label when on. `capsule` is
-/// ignored (chips are never capsules).
-struct LFBChipStyle: ButtonStyle {
-    var isOn = false
-    var capsule = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        ChipBody(configuration: configuration, isOn: isOn)
-    }
-
-    private struct ChipBody: View {
-        let configuration: ButtonStyleConfiguration
-        let isOn: Bool
-        @Environment(\.isEnabled) private var isEnabled
-        @Environment(\.isFocused) private var isFocused
-        @Environment(\.saudadeStyle) private var style
-
-        var body: some View {
-            let m = SaudadeButtonMetrics.for(.current, controlSize: .small)
-            let shape = RoundedRectangle(cornerRadius: m.radius, style: .continuous)
-            configuration.label
-                .font(.system(size: m.fontSize, weight: .medium))
-                .lineLimit(1)
-                .foregroundStyle(isOn ? style.accent : Color.ink)
-                .padding(.horizontal, m.padding)
-                .frame(minHeight: m.height)
-                .background(shape.fill(isOn ? style.wash : (configuration.isPressed ? Color.surfaceSunk : .clear)))
-                .overlay(shape.strokeBorder(isOn ? style.accent : Color.controlStroke, lineWidth: SaudadeStroke.control))
-                .contentShape(shape)
-                .opacity(isEnabled ? 1 : 0.45)
-                .saudadeFocusRing(isFocused, in: shape)
-                .focusEffectDisabled()
-        }
-    }
-}
-
-/// Deprecated icon button: a bare glyph in `ink-2`, `surface-sunk` under the press. `solid` adds
-/// a surface fill and control outline.
-struct LFBIconButtonStyle: ButtonStyle {
-    var solid = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: SaudadeRadius.control, style: .continuous)
-        configuration.label
-            .foregroundStyle(configuration.isPressed ? Color.ink : .ink2)
-            .background(shape.fill(solid ? Color.surface : (configuration.isPressed ? .surfaceSunk : .clear)))
-            .overlay { if solid { shape.strokeBorder(Color.controlStroke, lineWidth: SaudadeStroke.control) } }
-            .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.4)
-    }
-}
 
 /// Deprecated control look used by older custom controls: the fill in its shape, flat (Saudade
 /// raises almost nothing), with press feedback. `mid`/`high` elevation gets `shadow-raised`;

@@ -36,7 +36,7 @@ struct AppCommands: Commands {
 
         CommandMenu("Song") {
             Button("Generate New Take") { post(.lfbGenerate) }.keyboardShortcut(.return, modifiers: .command)
-            Button("Extend Song by 30 Seconds") { model?.extend() }
+            Button("Extend Song by 30 Seconds") { post(.lfbExtend) }
                 .keyboardShortcut(.return, modifiers: [.command, .shift])
                 .disabled(!(model?.canExtend ?? false))
             Button("Copy Seed") { post(.lfbCopySeed) }.keyboardShortcut("c", modifiers: [.command, .shift])
@@ -101,7 +101,7 @@ struct AppCommands: Commands {
             Button("Open Piano Roll") { model?.openEditorForSelectedTrack() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
                 .disabled(model.flatMap { m in m.selectedTrack.flatMap { m.noteEditBlocker(for: $0) } } != nil)
-            Button("Rewrite Track with the Model") { model?.rewriteSelectedTrack() }
+            Button("Rewrite Track with the Model") { if model != nil { post(.lfbRewriteTrack) } }
                 .keyboardShortcut("r", modifiers: .command)
         }
         // The Track items work on the track chosen with ⌘1–⌘4 (or clicked); with none chosen they do nothing.
@@ -208,7 +208,7 @@ enum KeyboardShortcuts {
             Item(keys: "⌘X ⌘C ⌘V ⌘D", what: "Cut, copy, paste, duplicate"),
             Item(keys: "⌫", what: "Delete the selected notes"),
             Item(keys: "← →", what: "Nudge by the snap amount"),
-            Item(keys: "↑ ↓  (⌥ = octave)", what: "Move a semitone"),
+            Item(keys: "↑ ↓  (⇧ = octave)", what: "Move a semitone"),
             Item(keys: "⌘+ / ⌘− / ⌘0", what: "Zoom in / out / fit"),
             Item(keys: "Esc", what: "Deselect"),
         ]),

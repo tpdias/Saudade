@@ -157,6 +157,8 @@ struct ProjectScreen: View {
 /// Up to three band actions: the style switch, Extend, and the one primary, Generate New Take
 /// (Stop while writing).
 private struct BandActions: View {
+    /// Optional: the render tests draw this screen without a session.
+    @Environment(AppSession.self) private var session: AppSession?
     @Bindable var model: ProjectViewModel
     @Environment(\.bandActionsIconOnly) private var iconOnly
 
@@ -222,7 +224,8 @@ private struct BandActions: View {
         }
         .buttonStyle(.saudadeBand(primary: !lining))
         .labelStyle(iconOnly && lining ? AnyLabelStyle(IconOnlyLabelStyle()) : AnyLabelStyle(TitleAndIconLabelStyle()))
-        .keyboardShortcut(.return, modifiers: .command)
+        // Not during the tutorial: ⌘↩ would write a take under it.
+        .keyboardShortcut(session?.onboarding.allowsWriting == false ? nil : KeyboardShortcut(.return, modifiers: .command))
         .disabled(waiting || !model.canGenerate || (model.isGeneratorBusy && !model.canQueueTake))
         .help(generateReason ?? (lining ? L("Line up another take; it starts when the ones before it are done (⌘↩)")
               : model.lockedTracks.isEmpty ? L("Write a new take of every track (⌘↩)")
@@ -611,6 +614,7 @@ struct SongSettingsPopover: View {
                 .labelsHidden().fixedSize()
             } label: { Text("Key").saudadeFont(.body) }
             Toggle("Strict key", isOn: Binding(get: { model.project.isStrictKey }, set: { model.setStrictKey($0) }))
+                .checkboxToggleStyle()
                 .help("Forbid notes outside the key")
             ValueSlider(title: "Note length", value: Binding(get: { model.project.songNoteLength }, set: { model.setNoteLength($0) }),
                         defaultValue: Project.defaultNoteLength,

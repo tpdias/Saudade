@@ -26,7 +26,7 @@ struct PhoneChipStyle: ButtonStyle {
                 .frame(minHeight: 36)
                 .background(shape.fill(isOn ? style.wash : (configuration.isPressed ? Color.surfaceSunk : .clear)))
                 .overlay(shape.strokeBorder(isOn ? style.accent : Color.controlStroke, lineWidth: SaudadeStroke.control))
-                .contentShape(shape)
+                .saudadeHitTarget(shape)
         }
     }
 }

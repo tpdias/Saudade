@@ -43,6 +43,8 @@ struct TrackRowView: View {
     /// Makes this the selected track (the one the Track menu acts on).
     var onFocusTrack: () -> Void = {}
     var onRewrite: () -> Void = {}
+    /// Optional: the render tests draw rows without a session.
+    @Environment(AppSession.self) private var session: AppSession?
     var onCancelRewrite: () -> Void = {}
     var onResetEffects: () -> Void = {}
     var onRemove: (() -> Void)? = nil
@@ -87,7 +89,7 @@ struct TrackRowView: View {
     // MARK: Tag column
 
     private var tag: some View {
-        VStack(alignment: .leading, spacing: metrics.isTouch ? 6 : 4) {
+        VStack(alignment: .leading, spacing: metrics.isTouch ? 10 : 4) {   // on touch, 44 pt between the rows of buttons
             HStack(spacing: 6) {
                 TrackGlyph(id: track.id, size: metrics.isTouch ? 22 : 18, onStage: true)
                 Text(track.id.title)
@@ -106,8 +108,8 @@ struct TrackRowView: View {
                 volumeOrProgress
             }
         }
-        .padding(.horizontal, metrics.isTouch ? 14 : SaudadeSpace.s12)
-        .padding(.vertical, compact ? 0 : (metrics.isTouch ? 10 : SaudadeSpace.s8))
+        .padding(.horizontal, metrics.isTouch ? 10 : SaudadeSpace.s12)
+        .padding(.vertical, compact ? 0 : (metrics.isTouch ? 6 : SaudadeSpace.s8))
         .frame(width: metrics.tagWidth)
         .frame(maxHeight: .infinity)
         .background(tagBackground)
@@ -140,7 +142,7 @@ struct TrackRowView: View {
     }
 
     private var keys: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: metrics.isTouch ? 8 : 4) {
             Toggle(isOn: $track.isLocked) { Text("Lock") }
                 .toggleStyle(StageKeyToggleStyle(kind: .lock, size: metrics.key))
                 .help(mixBlocker ?? (track.isLocked ? L("Locked: the next Generate keeps this track (L)")
@@ -169,6 +171,7 @@ struct TrackRowView: View {
             }
             .saudadeFont(.label)
             .foregroundStyle(Color.sgInk2)
+            .frame(minHeight: metrics.isTouch ? SaudadeSize.Touch.hit : nil)
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -177,7 +180,7 @@ struct TrackRowView: View {
         // On a touch screen at a large text size the name is cut ("Electric Pi…") rather than
         // pushing the whole tag column past the edge of the screen.
         .fixedSize(horizontal: !metrics.isTouch, vertical: true)
-        .frame(minHeight: metrics.isTouch ? metrics.iconButton : nil)
+        .padding(.vertical, metrics.isTouch ? (metrics.iconButton - SaudadeSize.Touch.hit) / 2 : 0)   // 44 pt to hit, laid out as one of the tools
         .disabled(mixBlocker != nil)
         .help(mixBlocker ?? "")
         .accessibilityLabel("Instrument")
@@ -185,7 +188,7 @@ struct TrackRowView: View {
     }
 
     private var tools: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: metrics.isTouch ? 8 : 2) {
             Button { showEffects.toggle() } label: { Image(systemName: "slider.horizontal.3") }
                 .buttonStyle(StageIconButtonStyle(size: metrics.iconButton, isOn: !track.effects.isNeutral))
                 .disabled(mixBlocker != nil)
@@ -286,7 +289,7 @@ struct TrackRowView: View {
         case "m": track.isMuted.toggle(); StageHaptics.impactLight(); return .handled
         case "s": track.isSoloed.toggle(); StageHaptics.impactLight(); return .handled
         case "l": track.isLocked.toggle(); StageHaptics.impactLight(); return .handled
-        case "r" where !isGeneratorBusy: onRewrite(); return .handled
+        case "r" where !isGeneratorBusy && session?.onboarding.allowsWriting != false: onRewrite(); return .handled
         default: return .ignored
         }
     }
@@ -365,7 +368,7 @@ struct TrackRowView: View {
 // MARK: - Keys
 
 /// Mute, solo and lock keys on the stage: toggles with state, not colours. Off is a 1 pt
-/// `stage-line-strong` outline; on fills (mute `stage-ink-2`, solo the glow, lock `stage-ink`).
+/// `stage-line-strong` outline; on fills (mute `stage-ink-2`, solo `stageGlow`, lock `stage-ink`).
 struct StageKeyToggleStyle: ToggleStyle {
     enum Kind { case mute, solo, lock }
     var kind: Kind
@@ -397,7 +400,7 @@ struct StageKeyToggleStyle: ToggleStyle {
                     .frame(width: size.width, height: size.height)
                     .background(shape.fill(on ? fill : .clear))
                     .overlay(shape.strokeBorder(on ? .clear : Color.sgLineStrong, lineWidth: SaudadeStroke.control))
-                    .contentShape(shape.inset(by: size.height < 30 ? 0 : -4))
+                    .saudadeHitTarget(shape)
             }
             .buttonStyle(.plain)
             .focusEffectDisabled()
@@ -419,14 +422,14 @@ struct StageKeyToggleStyle: ToggleStyle {
         private var fill: Color {
             switch kind {
             case .mute: .sgInk2
-            case .solo: style.glow
+            case .solo: style.stageGlow
             case .lock: .sgInk
             }
         }
 
         private var onInk: Color {
             switch kind {
-            case .solo: style.onGlow
+            case .solo: style.onStageGlow
             case .mute, .lock: style.ground
             }
         }
@@ -443,30 +446,16 @@ struct TrackGlyph: View {
     var size: CGFloat = 26
     var onStage = false
 
+    private var color: Color { onStage ? id.sgNoteColor : id.inkColor }
+
     var body: some View {
         HStack(spacing: max(size * 0.14, 2)) {
-            TrackShapeCue(track: id, onStage: onStage, size: max(size * 0.46, 8))
-            Glyph(id.glyph, line: onStage ? id.sgNoteColor : id.inkColor)
+            TrackShapeCue(track: id, size: max(size * 0.46, 8), tint: color)
+            Glyph(id.glyph, line: color)
                 .font(.system(size: id.glyph.isSystem ? size * 0.55 : size * 0.78))
         }
         .frame(height: size)
         .accessibilityHidden(true)
-    }
-}
-
-struct RewritePill: View {
-    let text: LocalizedStringKey
-    let action: () -> Void
-    @Environment(\.saudadeStyle) private var style
-    var body: some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(text).saudadeFont(.label).foregroundStyle(Color.ink)
-            Button("Stop", action: action).buttonStyle(.saudadePlain).controlSize(.small)
-        }
-        .padding(.leading, 10).padding(.trailing, 4).frame(height: 30)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous))
-        .saudadeShadow(.raised, cornerRadius: SaudadeRadius.tile)
     }
 }
 
@@ -481,7 +470,7 @@ struct EmptyLane: View {
             Button("Write \(trackName)", action: action)
                 .buttonStyle(.plain)
                 .saudadeFont(.label)
-                .foregroundStyle(style.glow)
+                .foregroundStyle(style.stageGlow)
         }
         .padding(.horizontal, 12).frame(height: 28)
     }

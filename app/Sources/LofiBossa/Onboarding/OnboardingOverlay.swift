@@ -14,6 +14,8 @@ import SwiftUI
 
 enum OnboardingTarget: Hashable {
     case newSong, moods, generate, note, talk
+    /// Talk's text field: not pointed at, but left open on the Talk step, so a request can be typed.
+    case talkField
 }
 
 private struct OnboardingAnchors: PreferenceKey {
@@ -55,6 +57,8 @@ private struct StepCopy {
     /// The app under the scrim still takes taps (the settings' ? buttons): the locked controls
     /// stay disabled, so only help, the target and Cancel react.
     var passesTouches = false
+    /// The card asks to open Talk again: **Open Talk** does it.
+    var opensTalk = false
 
     @MainActor
     static func of(_ onboarding: Onboarding) -> StepCopy? {
@@ -62,7 +66,7 @@ private struct StepCopy {
         switch step {
         case .welcome:
             return StepCopy(title: "Make a song",
-                            body: "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Let's make your first one.",
+                            body: "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Here's how it works.",
                             action: "Start")
         case .newSong:
             return StepCopy(title: "New song",
@@ -77,8 +81,8 @@ private struct StepCopy {
                             body: "These are the song's settings. Tap **?** next to any of them to learn more.",
                             action: "Generate", target: .generate, passesTouches: true)
         case .writing:
-            return StepCopy(title: "Writing your first song…",
-                            body: "Piano, guitar, bass, drums and keys, written **on this device**.",
+            return StepCopy(title: "Your first song",
+                            body: "Here's a song Saudade made earlier. Your next one is written **on this device**.",
                             action: nil)
         case .note:
             if onboarding.noteMoved {
@@ -92,10 +96,33 @@ private struct StepCopy {
                             spokenBody: "Find the highlighted piano note, then swipe up or down on it to move it. The loop plays it back so you hear the change.",
                             actionEnabled: false, actionHint: "Move the note first")
         case .talk:
-            if onboarding.talkHeard {
+            switch onboarding.talkResult {
+            case .changed(.now)?:
                 return StepCopy(title: "Your song changed",
                                 body: "Ask for more any time, in your own words. Press **Next** to finish.",
                                 target: .talk)
+            case .changed(.nextTake)?:
+                return StepCopy(title: "Your change is in",
+                                body: "You'll hear it in the **next take**. Press **Next** to finish.",
+                                target: .talk)
+            case .changed(.whenWritten)?:
+                return StepCopy(title: "Your change is in",
+                                body: "You'll hear it once it's written. Press **Next** to finish.",
+                                target: .talk)
+            case .waiting?:
+                return StepCopy(title: "Almost there",
+                                body: "Answer the question, or try **Softer drums**.",
+                                target: .talk)
+            case .declined?:
+                return StepCopy(title: "Nothing changed",
+                                body: "Try **Softer drums**, or press **Next**.",
+                                target: .talk)
+            case .nothing?:
+                return StepCopy(title: "That one didn't work",
+                                body: "Try **Softer drums**, or press **Next**.",
+                                target: .talk)
+            case nil:
+                break
             }
             if onboarding.talkSent { return nil }   // the reply is coming: nothing in its way
             return StepCopy(title: "Ask for a change",
@@ -119,6 +146,38 @@ private struct StepCopy {
             }
         }
     }
+
+    /// The note and Talk steps while there is nothing on screen to point at.
+    @MainActor
+    static func of(_ standIn: Onboarding.StandIn, _ onboarding: Onboarding) -> StepCopy {
+        switch standIn {
+        case .openTalk:
+            // Next stays on once a reply has been heard.
+            StepCopy(title: "Ask for a change",
+                     body: "Open **Talk** and say it in your own words, or tap **Softer drums**.",
+                     action: onboarding.talkHeard ? "Next" : nil, opensTalk: true)
+        case .openFlat:
+            StepCopy(title: "Open your phone flat",
+                     body: "This step needs the whole screen. **Flatten the phone** to go on.",
+                     action: nil)
+        }
+    }
+}
+
+extension Onboarding.Step {
+    /// The callout keeps VoiceOver to itself only where its own button does the step. On the
+    /// note and Talk steps the thing to use is outside it, and on the mood and Generate steps
+    /// so are the ? buttons.
+    var calloutIsModal: Bool {
+        switch self {
+        case .welcome, .newSong, .writing, .done: true
+        case .mood, .generate, .note, .talk: false
+        }
+    }
+
+    /// Esc is Skip, except on the note and Talk steps, where it means something in the app
+    /// (Deselect in the piano roll).
+    var escSkips: Bool { self != .note && self != .talk }
 }
 
 private struct OnboardingLayer: View {
@@ -130,15 +189,31 @@ private struct OnboardingLayer: View {
 
     var body: some View {
         GeometryReader { geo in
-            if let step = onboarding.step, let copy = StepCopy.of(onboarding) {
+            if let step = onboarding.step {
+                let copy = StepCopy.of(onboarding)
+                let onScreen = switch step {
+                case .note: anchors[.note] != nil
+                case .talk: anchors[.talk] != nil
+                default: true
+                }
                 Group {
-                    if let target = copy.target, let anchor = anchors[target] {
-                        CoachMark(onboarding: onboarding, copy: copy, target: geo[anchor], container: geo.size)
-                    } else if cards && copy.target != .moods && copy.target != .generate
-                                && !(copy.target == .talk && Onboarding.talksInASheet) {
+                    if let copy, let target = copy.target, let anchor = anchors[target] {
+                        CoachMark(onboarding: onboarding, copy: copy, step: step, target: geo[anchor],
+                                  alsoOpen: step == .talk ? anchors[.talkField].map { geo[$0] } : nil, container: geo.size)
+                    } else if cards, let standIn = onboarding.standIn(targetOnScreen: onScreen) {
+                        OnboardingCard(onboarding: onboarding, copy: .of(standIn, onboarding), step: step,
+                                       compact: geo.size.width < 560)
+                    } else if cards, let copy, copy.target != .moods && copy.target != .generate, !onboarding.talkIsElsewhere {
                         // The cards, and a pointing step whose target isn't on screen (the +
                         // on a narrow window). On an iPhone, Talk is a sheet with its own host.
                         OnboardingCard(onboarding: onboarding, copy: copy, step: step, compact: geo.size.width < 560)
+                    } else if onboarding.floatsSkip(talkOnScreen: anchors[.talkField] != nil, inSheet: !cards) {
+                        // Talk is opening, or out of view while a reply is read.
+                        LoneSkip(onboarding: onboarding)
+                            .frame(maxWidth: .infinity)
+                            // Above Talk's text field, or clear of the transport.
+                            .padding(.bottom, anchors[.talkField].map { max(geo.size.height - geo[$0].minY, 0) + 12 } ?? 96)
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
                     }
                 }
                 .id(stepID(step))
@@ -172,10 +247,10 @@ private struct OnboardingLayer: View {
 
 // MARK: - Scrim
 
-/// Dims the app (45% light, 55% dark; 60% / 70% with Increase Contrast), with an optional hole
-/// that lets taps through to the target.
+/// Dims the app (45% light, 55% dark; 60% / 70% with Increase Contrast), with holes that let
+/// taps through (the target).
 private struct Scrim: View {
-    var hole: CGRect?
+    var holes: [CGRect] = []
     var radius: CGFloat = 12
     /// A lighter dimming, for the steps that let the person read and use the screen (the ?
     /// buttons and their titles stay easy to see).
@@ -190,9 +265,9 @@ private struct Scrim: View {
         let opacity = light ? full * 0.5 : full
         let color = dark ? Color.black : Color(red: 12 / 255, green: 10 / 255, blue: 22 / 255)
         GeometryReader { geo in
-            let shape = ScrimShape(hole: hole, radius: radius)
-            shape.fill(color.opacity(opacity), style: FillStyle(eoFill: true))
-                .contentShape(shape, eoFill: true)
+            let shape = ScrimShape(holes: holes, radius: radius)
+            shape.fill(color.opacity(opacity))
+                .contentShape(shape)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
         .accessibilityHidden(true)
@@ -200,13 +275,14 @@ private struct Scrim: View {
 }
 
 private struct ScrimShape: Shape {
-    var hole: CGRect?
+    var holes: [CGRect]
     var radius: CGFloat
 
+    /// Cut out one by one, so two holes that overlap stay open where they do.
     func path(in rect: CGRect) -> Path {
-        var p = Path(rect)
-        if let hole { p.addRoundedRect(in: hole, cornerSize: CGSize(width: radius, height: radius), style: .continuous) }
-        return p
+        holes.reduce(Path(rect)) { path, hole in
+            path.subtracting(Path(roundedRect: hole, cornerRadius: radius, style: .continuous))
+        }
     }
 }
 
@@ -258,38 +334,14 @@ private struct OnboardingCard: View {
         ZStack(alignment: compact ? .bottom : .center) {
             Scrim()
             VStack(alignment: .leading, spacing: 0) {
-                Text(copy.title)
-                    .saudadeFont(.displayM)
-                    .fontWeight(.bold)
-                    .foregroundStyle(.white)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($focused)
-                Text(copy.body)
-                    .saudadeFont(.body)
-                    .fontWeight(.medium)
-                    .foregroundStyle(.white.opacity(0.9))
-                    .tint(style.glow)
-                    .modifier(SpokenBody(text: copy.spokenBody))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, SaudadeSpace.s8)
-                HStack {
-                    if step != .done {
-                        Button("Skip") { onboarding.skip() }
-                            .buttonStyle(OnboardingSkipStyle())
-                            .keyboardShortcut(.cancelAction)
-                            .accessibilityIdentifier("onboarding-skip")
-                    }
-                    Spacer(minLength: SaudadeSpace.s12)
-                    if let action = copy.action {
-                        Button(action) { onboarding.next() }
-                            .buttonStyle(OnboardingNextStyle())
-                            .disabled(!copy.actionEnabled)
-                            .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
-                            .keyboardShortcut(.defaultAction)
-                            .accessibilityIdentifier("onboarding-next")
-                    }
+                // The words scroll when they don't fit (the largest text sizes), so the buttons
+                // are always on screen.
+                ViewThatFits(in: .vertical) {
+                    words
+                    ScrollView { words }.scrollBounceBehavior(.basedOnSize)
                 }
-                .padding(.top, SaudadeSpace.s20)
+                OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
+                    .padding(.top, SaudadeSpace.s20)
                 if step == .writing {
                     WritingBar(progress: onboarding.writingProgress)
                         .padding(.top, SaudadeSpace.s12)
@@ -317,12 +369,114 @@ private struct OnboardingCard: View {
             .padding(.top, 56)
             .safeAreaPadding(.bottom)
             .accessibilityElement(children: .contain)
-            .accessibilityAddTraits(.isModal)
+            .accessibilityAddTraits(step.calloutIsModal ? .isModal : [])
         }
         .onAppear {
             focused = true
             withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { appeared = true }
         }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(copy.title)
+                .saudadeFont(.displayM)
+                .fontWeight(.bold)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($focused)
+            Text(copy.body)
+                .saudadeFont(.body)
+                .fontWeight(.medium)
+                .foregroundStyle(.white.opacity(0.9))
+                .tint(style.glow)
+                .modifier(SpokenBody(text: copy.spokenBody))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, SaudadeSpace.s8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Buttons
+
+/// Skip and the step's own button, on a card or a callout: side by side, or stacked when the
+/// text is too large for that.
+private struct OnboardingButtons: View {
+    let onboarding: Onboarding
+    let copy: StepCopy
+    let step: Onboarding.Step
+    /// On a card, Skip is at the leading edge and Return presses the step's button.
+    let isCard: Bool
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SaudadeSpace.s12) {
+                if !isCard { Spacer(minLength: 0) }
+                skip
+                if isCard { Spacer(minLength: 0) }
+                actions
+            }
+            VStack(alignment: .trailing, spacing: SaudadeSpace.s4) {
+                actions
+                skip
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder private var skip: some View {
+        if !isCard || step != .done {
+            Button("Skip") { onboarding.skip() }
+                .buttonStyle(OnboardingSkipStyle())
+                .keyboardShortcut(step.escSkips ? .cancelAction : nil)
+                .accessibilityIdentifier("onboarding-skip")
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if copy.opensTalk {
+            Button("Open Talk") { onboarding.openTalk() }
+                .buttonStyle(OnboardingNextStyle())
+                .keyboardShortcut(isCard ? .defaultAction : nil)
+                .accessibilityIdentifier("onboarding-open-talk")
+        }
+        if let action = copy.action {
+            Button(action) { onboarding.next() }
+                .buttonStyle(OnboardingNextStyle())
+                .disabled(!copy.actionEnabled)
+                .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
+                .keyboardShortcut(isCard && !copy.opensTalk ? .defaultAction : nil)
+                .accessibilityIdentifier("onboarding-next")
+        }
+    }
+}
+
+/// Skip without a card or callout, while a Talk reply is read: nothing dimmed, nothing covered.
+struct LoneSkip: View {
+    let onboarding: Onboarding
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        Button { onboarding.skip() } label: {
+            Text("Skip").padding(.horizontal, SaudadeSpace.s16)
+        }
+        .buttonStyle(OnboardingSkipStyle())
+        .background(Capsule().fill(Color.tutorialGradient(style)))
+        .accessibilityHint("Ends the tutorial")
+        .accessibilityIdentifier("onboarding-skip")
+    }
+}
+
+/// Fingers get at least 44 pt; the Mac's pointer keeps the button's own size.
+private struct TouchTarget: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        #else
+        content
+        #endif
     }
 }
 
@@ -366,15 +520,19 @@ private struct OnboardingNextStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var pop = false
+        @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 14
 
         var body: some View {
             configuration.label
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: size, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(style.onGlow.opacity(isEnabled ? 1 : 0.6))
                 .padding(.horizontal, 18).padding(.vertical, 8)
                 .background(Capsule().fill(isEnabled ? style.glow : .white.opacity(0.18)))
                 .shadow(color: style.glow.opacity(isEnabled ? 0.6 : 0), radius: configuration.isPressed ? 4 : 10)
                 .scaleEffect(configuration.isPressed ? 0.95 : (pop ? 1.12 : 1))
+                .modifier(TouchTarget())
                 .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
                 .onChange(of: isEnabled) { _, now in
                     guard now, !reduceMotion else { return }
@@ -396,11 +554,21 @@ private struct OptionalHint: ViewModifier {
 }
 
 private struct OnboardingSkipStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white.opacity(configuration.isPressed ? 0.5 : 0.75))
-            .padding(.vertical, 6)
+    func makeBody(configuration: Configuration) -> some View { SkipBody(configuration: configuration) }
+
+    private struct SkipBody: View {
+        let configuration: ButtonStyleConfiguration
+        @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 13
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: size, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .foregroundStyle(.white.opacity(configuration.isPressed ? 0.5 : 0.75))
+                .padding(.vertical, 6)
+                .modifier(TouchTarget())
+        }
     }
 }
 
@@ -409,7 +577,10 @@ private struct OnboardingSkipStyle: ButtonStyle {
 private struct CoachMark: View {
     let onboarding: Onboarding
     let copy: StepCopy
+    let step: Onboarding.Step
     let target: CGRect
+    /// Another place that takes taps, which the callout stays above (Talk's text field).
+    var alsoOpen: CGRect? = nil
     let container: CGSize
 
     @Environment(\.saudadeStyle) private var style
@@ -424,7 +595,7 @@ private struct CoachMark: View {
     /// The words' own height (title and body), measured, to know when they must scroll.
     @State private var wordsHeight: CGFloat = 0
 
-    private let pad: CGFloat = 6           // highlight around the target
+    private let pad = TutorialHighlight.ringPad   // highlight around the target
     private let arrow = CGSize(width: 18, height: 9)
     private let gap: CGFloat = 6           // highlight to arrow tip
     private let width: CGFloat = 280
@@ -437,14 +608,15 @@ private struct CoachMark: View {
         // A target starting below the screen (a long list at the largest text sizes) is pointed
         // at from the bottom edge.
         let top = min(hole.minY, container.height - 24)
-        let roomBelow = max(container.height - hole.maxY, 0), roomAbove = max(top, 0)
+        let bottom = min(alsoOpen.map { $0.minY - pad } ?? container.height, container.height)
+        let roomBelow = max(bottom - hole.maxY, 0), roomAbove = max(top, 0)
         let below = roomBelow >= need || (roomAbove < need && roomBelow >= roomAbove)
         let calloutWidth = min(width, container.width - 32)
         let x = min(max(hole.midX - calloutWidth / 2, 16), container.width - calloutWidth - 16)
         let arrowX = min(max(hole.midX - x, 24), calloutWidth - 24)
 
         ZStack(alignment: .topLeading) {
-            Scrim(hole: hole, light: copy.passesTouches)
+            Scrim(holes: [hole] + (alsoOpen.map { [$0.insetBy(dx: -pad, dy: -pad)] } ?? []), light: copy.passesTouches)
                 .allowsHitTesting(!copy.passesTouches)
             PulsingRing(size: hole.size)
                 .offset(x: hole.minX, y: hole.minY)
@@ -457,7 +629,8 @@ private struct CoachMark: View {
                 // Above: sits on the bottom of the space over the target. (An alignment guide
                 // here would move the whole ZStack, scrim and all.)
                 .frame(height: below ? nil : max(top - gap, 0), alignment: .bottom)
-                .offset(x: x, y: below ? hole.maxY + gap : 0)
+                // Never off the bottom, where the buttons are: over the target if there is no room.
+                .offset(x: x, y: below ? max(min(hole.maxY + gap, bottom - calloutHeight - 8), 0) : 0)
                 .scaleEffect(appeared || reduceMotion ? 1 : 0.9, anchor: below ? .top : .bottom)
                 .opacity(appeared || reduceMotion ? 1 : 0)
         }
@@ -502,20 +675,7 @@ private struct CoachMark: View {
                 words.fixedSize(horizontal: false, vertical: true).hidden()
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { wordsHeight = $0 }
             }
-            HStack(spacing: SaudadeSpace.s12) {
-                Spacer(minLength: 0)
-                Button("Skip") { onboarding.skip() }
-                    .buttonStyle(OnboardingSkipStyle())
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("onboarding-skip")
-                if let action = copy.action {
-                    Button(action) { onboarding.next() }
-                        .buttonStyle(OnboardingNextStyle())
-                        .disabled(!copy.actionEnabled)
-                        .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
-                        .accessibilityIdentifier("onboarding-next")
-                }
-            }
+            OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: false)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { buttonsHeight = $0 }
             .padding(.top, SaudadeSpace.s12)
         }
@@ -529,8 +689,7 @@ private struct CoachMark: View {
                 .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
         }
         .accessibilityElement(children: .contain)
-        // Modal for VoiceOver, except where the app under it takes taps (the ? buttons).
-        .accessibilityAddTraits(copy.passesTouches ? [] : .isModal)
+        .accessibilityAddTraits(step.calloutIsModal ? .isModal : [])
     }
 }
 
@@ -622,7 +781,7 @@ private struct WritingBar: View {
         .frame(height: 6)
         .animation(.linear(duration: 0.1), value: progress)
         .accessibilityElement()
-        .accessibilityLabel("Writing")
+        .accessibilityLabel("Getting your song ready")
         .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
     }
 }
