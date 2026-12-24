@@ -8,7 +8,7 @@ enum NoteEffectsMode: String, CaseIterable, Identifiable {
     case full, subtle, off
     var id: String { rawValue }
     var title: String {
-        switch self { case .full: "Full"; case .subtle: "Subtle"; case .off: "Off" }
+        switch self { case .full: L("Full"); case .subtle: L("Subtle"); case .off: L("Off") }
     }
     static let storageKey = "lfb.noteEffects"
 }

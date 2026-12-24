@@ -93,11 +93,11 @@ struct VideoSoundtrackSheet: View {
     private func lengthNote(_ info: VideoSoundtrack.Info) -> String {
         let song = model.duration
         if song < info.duration - 0.5 {
-            return "Song \(formatTimecode(song)) · repeats"
+            return L("Song \(formatTimecode(song)) · repeats")
         } else if song > info.duration + 0.5 {
-            return "Song \(formatTimecode(song)) · cut at end"
+            return L("Song \(formatTimecode(song)) · cut at end")
         }
-        return "Song \(formatTimecode(song)) · fits"
+        return L("Song \(formatTimecode(song)) · fits")
     }
 
     @ViewBuilder private var footer: some View {

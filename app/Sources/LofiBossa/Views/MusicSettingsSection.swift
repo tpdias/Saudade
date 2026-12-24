@@ -19,7 +19,7 @@ struct MusicSettingsSection: View {
             .padding(.vertical, SaudadeSpace.s8)
             .help("Sets the style, tempo, key, busyness, note length and effects together")
             .accessibilityIdentifier("scenePresets")
-            Toggle("Auto tempo", isOn: Binding(
+            Toggle("Auto Tempo", isOn: Binding(
                 get: { model.project.tempo == nil },
                 set: { model.setTempo($0 ? nil : (model.displayedTempo ?? 90)) }))
                 .checkboxToggleStyle()

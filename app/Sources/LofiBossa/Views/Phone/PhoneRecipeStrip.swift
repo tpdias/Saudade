@@ -182,7 +182,7 @@ struct PhoneSongSettings: View {
                 .pickerStyle(.menu)
             }
             .frame(minHeight: SaudadeSize.Phone.hit)
-            Toggle("Strict Key", isOn: Binding(get: { model.project.isStrictKey }, set: { model.setStrictKey($0) }))
+            Toggle("In Key Only", isOn: Binding(get: { model.project.isStrictKey }, set: { model.setStrictKey($0) }))
                 .saudadeFont(.body)
                 .frame(minHeight: SaudadeSize.Phone.hit)
             PhoneValueRow(title: L("Busyness"),

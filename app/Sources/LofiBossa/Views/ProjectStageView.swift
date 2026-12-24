@@ -619,7 +619,7 @@ struct SongSettingsPopover: View {
             Toggle("Strict key", isOn: Binding(get: { model.project.isStrictKey }, set: { model.setStrictKey($0) }))
                 .checkboxToggleStyle()
                 .help("Forbid notes outside the key")
-            ValueSlider(title: "Note length", value: Binding(get: { model.project.songNoteLength }, set: { model.setNoteLength($0) }),
+            ValueSlider(title: "Note Length", value: Binding(get: { model.project.songNoteLength }, set: { model.setNoteLength($0) }),
                         defaultValue: Project.defaultNoteLength,
                         help: "How long new notes are, short to long. Tracks can override it in their effects.",
                         accessibilityIdentifier: "noteLength")
