@@ -82,7 +82,11 @@ extension RadioStation {
     var shownTitle: String? { shownSong?.title ?? (isRetuning ? settings.mood.name : nil) }
 
     /// The state on screen: "Tuning in" while retuning, even though the old music still plays.
-    var shownState: State { isRetuning && isSounding ? .tuningIn : state }
+    /// Not "Catching up" when nothing can be written: what is there plays again.
+    var shownState: State {
+        if cantWriteReason != nil, isSounding { return .playing }
+        return isRetuning && isSounding ? .tuningIn : state
+    }
 
     /// Playing, or playing a filler while the next bars are written.
     var isSounding: Bool { state == .playing || state == .fallingBehind }
@@ -109,6 +113,14 @@ struct RadioPlayerPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let reason = station.cantWriteReason {
+                StatusBanner(.caution, Text("Saudade can't write new music right now."),
+                             action: .init("Try Again", identifier: "radio-retry", perform: station.tryAgain)) {
+                    Text(verbatim: reason).saudadeFont(.caption).foregroundStyle(Color.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
             RadioHeroBand(station: station, compact: compact)
                 .fixedSize(horizontal: false, vertical: true)   // the stage, not the band, takes spare height
             RadioLanes(station: station, compact: compact)
@@ -333,7 +345,7 @@ struct RadioTransport: View {
             Image(systemName: "forward.end")
         }
         .buttonStyle(RadioStageButtonStyle())
-        .disabled(station.currentSong == nil || station.state == .tuningIn)
+        .disabled(!station.canSkip)
         .keyboardShortcut(.rightArrow, modifiers: .command)
         .accessibilityLabel("Next")
         .accessibilityHint("Starts a new song now")
@@ -387,7 +399,7 @@ struct RadioTransport: View {
     private var problem: String? {
         switch station.state {
         case .paused: station.soundProblem
-        case .tuningIn, .fallingBehind: station.lastError
+        case .tuningIn, .fallingBehind: station.cantWriteReason == nil ? station.lastError : nil   // else the banner says it
         case .idle, .playing: nil
         }
     }
@@ -398,10 +410,10 @@ struct RadioTransport: View {
         case .idle:
             if case .offline = session.generator.currentStatus { return session.generator.currentStatus.label }
             return L("Off")
-        case .tuningIn: return L("Writing…")
+        case .tuningIn, .fallingBehind:
+            return station.cantWriteReason == nil ? L("Writing…") : GeneratorStatus.offline(reason: nil).label
         case .playing: return L("Writing ahead · \(ahead) ready")
         case .paused: return L("\(ahead) ready")
-        case .fallingBehind: return L("Writing…")
         }
     }
 }

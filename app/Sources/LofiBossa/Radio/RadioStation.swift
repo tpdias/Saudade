@@ -15,7 +15,8 @@ import Observation
 ///
 /// On `start` it first queues the style's bundled demo song (`DemoSongs`), so it is heard at
 /// once, before the model has even loaded: the first written song is then written at full speed
-/// and crossfades in when the demo ends.
+/// and crossfades in when the demo ends. If it isn't written by then (the model takes long, or
+/// can't be used: see `cantWriteReason`), the demo loops.
 ///
 /// It only uses `GeneratorClient.generate` / `.extend`, so it works with every client; with
 /// the on-device one (`PacedGenerating`) its jobs also keep to the budget's busy share and
@@ -74,6 +75,12 @@ final class RadioStation {
     private(set) var songsWritten = 0
     private(set) var fillerCount = 0
     private(set) var lastError: String?
+    /// Why nothing new can be written, once that is certain (it failed twice in a row).
+    private(set) var writingProblem: String?
+    /// Failed jobs since the last one that worked.
+    @ObservationIgnored private var failures = 0
+    /// Set by `tryAgain`: no more waiting before the next try.
+    @ObservationIgnored private var retriesNow = false
     /// Why it is Paused when nobody paused it: the sound couldn't start. nil once it plays again.
     private(set) var soundProblem: String?
     /// The songs finished so far, oldest first (the last 50).
@@ -110,6 +117,8 @@ final class RadioStation {
     /// The demo queued at `start`, until the first written song has its opening: that one is
     /// written at once and at full speed, without waiting for room.
     @ObservationIgnored private var demoSongID: Int?
+    /// Where in the demo its loop goes on, while nothing is written yet.
+    @ObservationIgnored private var demoLoopTime = 0.0
     /// The demo's first stretch, already rendering: started by `start` itself, off the main
     /// actor, so the first sound doesn't wait for the first pump.
     @ObservationIgnored private var earlyRender: (songID: Int, songTime: Double, pcm: Task<[[Float]], Error>)?
@@ -218,6 +227,7 @@ final class RadioStation {
         songs[id] = song
         finished.append(id)
         demoSongID = id
+        demoLoopTime = 0
         let length = song.writtenSeconds
         var start = 0.0, opening = timing.demoOpening[...]
         while length - start > 0.01 {
@@ -283,6 +293,8 @@ final class RadioStation {
         isRetuning = false
         quickStartNext = false
         soundProblem = nil
+        writingProblem = nil
+        failures = 0
         demoSongID = nil
         earlyRender?.pcm.cancel()
         earlyRender = nil
@@ -300,7 +312,7 @@ final class RadioStation {
     /// soon as its opening is rendered: at once if it was already written ahead, otherwise after
     /// a short intro is written at full speed (the station shows "Tuning in" meanwhile).
     func skip() async {
-        guard let current = currentSong, state != .idle, state != .tuningIn else { return }
+        guard canSkip, let current = currentSong else { return }
         let generation = generation
         await output.fadeOut()
         guard generation == self.generation, currentSong?.id == current.id else { return }
@@ -325,6 +337,32 @@ final class RadioStation {
         }
         secondsAhead = aheadNow()
         await pump()
+    }
+
+    /// Something plays, and another song can follow it: not while the demo stands in for a model
+    /// that can't write, which would leave silence.
+    var canSkip: Bool {
+        guard let current = currentSong, state != .idle, state != .tuningIn else { return false }
+        return current.id != demoSongID || cantWriteReason == nil
+    }
+
+    // MARK: When nothing can be written
+
+    /// Why the Radio has no new music, in words for the person: no model, or it keeps failing.
+    /// nil while it can write.
+    var cantWriteReason: String? {
+        if case .offline(let reason) = generator.currentStatus { return reason ?? L("Your songs still play and edit.") }
+        return writingProblem
+    }
+
+    /// Try Again: starts the generator again if it is off, and writes without waiting any longer.
+    func tryAgain() {
+        failures = 0
+        writingProblem = nil
+        lastError = nil
+        retriesNow = true
+        guard case .offline = generator.currentStatus else { return }
+        Task { try? await generator.restart() }
     }
 
     /// The mood or style changed: everything written but not yet rendered is dropped, the
@@ -504,7 +542,7 @@ final class RadioStation {
     }
 
     /// Returns false if the station was stopped meanwhile.
-    private func renderAndSchedule(_ stretch: RadioStretch, isFiller: Bool, generation: Int) async -> Bool {
+    private func renderAndSchedule(_ stretch: RadioStretch, isFiller: Bool, continues: Bool = false, generation: Int) async -> Bool {
         let pcm: [[Float]]
         if !isFiller { renderingSeconds = stretch.duration }
         defer { if !isFiller, generation == outputGeneration { renderingSeconds = 0 } }
@@ -523,7 +561,7 @@ final class RadioStation {
         guard generation == outputGeneration else { return false }
         let body = Int(stretch.duration * renderer.sampleRate)
         let segment = mixer.append(pcm, bodyFrames: body,
-                                   startsNewSong: stretch.startsSong || isFiller || lastAppendWasFiller,
+                                   startsNewSong: stretch.startsSong || !continues && (isFiller || lastAppendWasFiller),
                                    songID: stretch.songID, songTime: stretch.songTime, isFiller: isFiller)
         lastAppendWasFiller = isFiller
         if !isFiller {
@@ -556,13 +594,25 @@ final class RadioStation {
 
     /// Never silent: when the written music has run out, crossfade into the last stretch again
     /// (first time), or into a stretch of an earlier song (after that, when there is one). The
-    /// real music crossfades back in as soon as it is written.
+    /// real music crossfades back in as soon as it is written. While the demo is all there is, it
+    /// plays again from its beginning, whole.
     private func scheduleFiller(generation: Int) async {
-        guard let source = fillerSource() else { return }
+        let demoPart = nextOfDemoLoop()
+        guard let source = demoPart ?? fillerSource() else { return }
         fillerCount += 1
         fillersInARow += 1
         state = .fallingBehind
-        _ = await renderAndSchedule(source, isFiller: true, generation: generation)
+        _ = await renderAndSchedule(source, isFiller: true, continues: demoPart?.startsSong == false, generation: generation)
+    }
+
+    /// The next stretch of the demo's loop (nil once a song has been written). A short end joins
+    /// the stretch before it.
+    private func nextOfDemoLoop() -> RadioStretch? {
+        guard let demoSongID, let song = songs[demoSongID] else { return nil }
+        let start = demoLoopTime, length = song.writtenSeconds
+        let end = length - start < timing.stretch * 1.5 ? length : start + timing.stretch
+        demoLoopTime = end < length ? end : 0
+        return .cut(song.snapshot, songID: song.id, from: start, to: end, startsSong: start == 0)
     }
 
     private func fillerSource() -> RadioStretch? {
@@ -600,16 +650,26 @@ final class RadioStation {
                 if Task.isCancelled || generation != self.generation { return }
                 if error is CancellationError { continue }   // a skip cancelled the job: go straight on
                 lastError = error.localizedDescription
-                try? await Task.sleep(for: timing.retry)
+                failures += 1
+                if failures > 1 { writingProblem = lastError }
+                await waitToRetry()
             }
         }
+    }
+
+    /// Longer after each failure in a row (at most a minute): every try may load the model again.
+    private func waitToRetry() async {
+        retriesNow = false
+        let wait = min(timing.retry * (1 << min(max(failures, 1) - 1, 5)), .seconds(60))
+        let end = ContinuousClock.now + wait
+        while !retriesNow, !Task.isCancelled, ContinuousClock.now < end { try? await Task.sleep(for: min(timing.wait, wait)) }
     }
 
     private func waitUntilReady() async throws {
         while true {
             switch generator.currentStatus {
             case .ready, .loadingModel: return   // the station loads its own model
-            case .offline(let reason): lastError = reason ?? GeneratorStatus.offline(reason: nil).label
+            case .offline: break   // `cantWriteReason` says why; the person can try again
             case .starting: break
             }
             try await Task.sleep(for: timing.wait)
@@ -680,6 +740,8 @@ final class RadioStation {
         songs[song.id] = song
         songsWritten += 1
         lastError = nil
+        writingProblem = nil
+        failures = 0
         queue.append(.cut(song.snapshot, songID: song.id, from: 0, to: song.writtenSeconds, startsSong: true))
 
         while song.plannedLength - song.writtenSeconds >= 1, skippedSongID != song.id {

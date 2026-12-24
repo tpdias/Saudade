@@ -192,6 +192,61 @@ final class RadioFixesTests: XCTestCase {
         XCTAssertEqual(player.playedSeconds, 2, accuracy: 0.5, "the clock carries on from where it was")
         player.stop()
     }
+
+    // MARK: 6. No model
+
+    func testTheWholeDemoLoopsWhileNothingCanBeWritten() async throws {
+        let generator = FakeGeneratorClient()
+        generator.currentStatus = .offline(reason: "No model")
+        let (station, output) = makeStation(generator, demoSeconds: 70)
+        station.start()
+        for _ in 0..<300 {
+            await station.pump()
+            output.advance(1)
+        }
+        XCTAssertEqual(output.silentSeconds, 0)
+        let marks = output.segments.flatMap(\.marks)
+        XCTAssertGreaterThanOrEqual(marks.filter { $0.songTime == 0 && $0.frame == 0 }.count, 4, "it starts again from the beginning")
+        XCTAssertTrue(marks.filter { $0.crossfadeFrames > 0 }.allSatisfy { $0.songTime == 0 }, "a crossfade only where it starts again")
+        XCTAssertTrue(marks.contains { $0.songTime == 30 && $0.isFiller }, "and plays on to its second half")
+        station.stop()
+    }
+
+    func testNoModelSaysWhyAndTryAgainStartsWriting() async throws {
+        let generator = FakeGeneratorClient()
+        generator.currentStatus = .offline(reason: "No model")
+        let (station, output) = makeStation(generator, demoSeconds: 70)
+        station.start()
+        for _ in 0..<100 { await station.pump(); output.advance(1) }
+        XCTAssertEqual(station.cantWriteReason, "No model")
+        XCTAssertEqual(station.shownState, .playing)
+        XCTAssertFalse(station.canSkip)
+        await station.skip()
+        XCTAssertTrue(station.isSounding, "Next would only bring silence")
+
+        generator.statusAfterRestart = .ready
+        station.tryAgain()
+        await pump(station, until: { station.songsWritten == 1 }, "it writes again")
+        XCTAssertNil(station.cantWriteReason)
+        XCTAssertTrue(station.canSkip)
+        await pump(station, until: { output.advance(1); return station.currentSong?.id == 2 }, "the new song plays")
+        XCTAssertEqual(output.silentSeconds, 0)
+        station.stop()
+    }
+
+    func testAModelThatKeepsFailingSaysWhyAndTryAgainDoesntWait() async throws {
+        let generator = FakeGeneratorClient()
+        generator.failure = GeneratorProblem.couldNotLoad
+        let (station, _) = makeStation(generator, demoSeconds: 70)
+        station.start()
+        await pump(station, until: { station.writingProblem != nil }, "it says so")
+        XCTAssertEqual(station.cantWriteReason, GeneratorProblem.couldNotLoad.message)
+        generator.failure = nil
+        station.tryAgain()
+        await pump(station, until: { station.songsWritten == 1 }, "it writes again")
+        XCTAssertNil(station.cantWriteReason)
+        station.stop()
+    }
 }
 
 /// A model on the Radio's own clock: a job takes `work` seconds at full speed for each second of
