@@ -23,6 +23,7 @@ struct DuoLibraryView: View {
     var body: some View {
         if session.store.active.isEmpty {
             FirstLaunchView(status: session.generator.currentStatus, onCreated: session.open)
+                .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }   // the Radio, left playing
         } else {
             DuoPages(axis: axis) {
                 list
@@ -71,7 +72,7 @@ struct DuoLibraryView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .padding(.horizontal, 8)
         }
-        .animation(.easeInOut(duration: 0.2), value: session.backgroundModel != nil)
+        .animation(.easeInOut(duration: 0.2), value: session.miniPlayer != nil)
     }
 
     private func row(_ project: Project) -> some View {

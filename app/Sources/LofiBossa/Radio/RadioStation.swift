@@ -36,9 +36,10 @@ final class RadioStation {
         var intro = 12.0
         var opening = 30.0
         var stretch = 30.0
-        /// The first stretches of the demo, and of a song Next goes to, before the `stretch`-long ones: short, so the first sound
-        /// needs only a quick render (about 1/20 of real time) and the next is ready before the
-        /// first has played (the mixer holds back the last `crossfade` seconds of each).
+        /// The first stretches of the demo, and of a song Next goes to, before the `stretch`-long
+        /// ones: short, so the first sound needs only a quick render (about 1/20 of real time)
+        /// and the next is ready before the first has played (the mixer holds back the last
+        /// `crossfade` seconds of each).
         var demoOpening: [Double] = [6, 8]
         var songLength: ClosedRange<Double> = 120...180
         var crossfade = 4.0

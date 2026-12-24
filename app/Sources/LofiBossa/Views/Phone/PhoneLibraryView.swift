@@ -52,6 +52,7 @@ struct PhoneLibraryView: View {
         Group {
             if folderID == nil && store.active.isEmpty && !showTrash {
                 PhoneFirstLaunchView()
+                    .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }   // the Radio, left playing
                     .toolbar(.hidden, for: .navigationBar)
             } else {
                 grid
@@ -123,7 +124,7 @@ struct PhoneLibraryView: View {
         // A song started from the band or a card keeps playing here: its slim player stays in
         // reach however far the page scrolls.
         .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }
-        .animation(SaudadeMotion.easeOut(SaudadeMotion.quick), value: session.backgroundModel != nil)
+        .animation(SaudadeMotion.easeOut(SaudadeMotion.quick), value: session.miniPlayer != nil)
     }
 
     /// The page's title in `display-l`; on the home, the DJ sits beside it (nodding along while a

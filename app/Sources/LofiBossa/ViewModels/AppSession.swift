@@ -195,6 +195,16 @@ final class AppSession {
     /// stops it.
     private(set) var backgroundModel: ProjectViewModel?
 
+    enum MiniPlayerContent { case song(ProjectViewModel), radio(RadioStation) }
+
+    /// What the mini player controls: the song playing in the background, else the Radio while it
+    /// is on and its page isn't showing. Never both.
+    var miniPlayer: MiniPlayerContent? {
+        if let backgroundModel { return .song(backgroundModel) }
+        if selection != .radio, let station = radioIfCreated, station.isOn { return .radio(station) }
+        return nil
+    }
+
     /// One take is written at a time; the rest wait in this line.
     let generationQueue = GenerationQueue()
     /// Songs the user left while they were being written (or waiting to be): they carry on, and
