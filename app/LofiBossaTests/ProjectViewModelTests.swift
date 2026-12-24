@@ -632,6 +632,29 @@ final class ProjectViewModelTests: XCTestCase {
         XCTAssertGreaterThan(level, 0.01)
     }
 
+    /// Picking an instrument loads it into a sampler that is playing.
+    func testPickingInstrumentsWhilePlayingIsAudible() async {
+        model.setStyle(.lofi)
+        await generate(seed: 1)
+        var mix = model.project.currentSnapshot!.effects
+        mix.vinyl = 0
+        model.setEffects(mix)
+        for id in [TrackID.piano, .bass, .drums] {
+            model.setSoloed(true, for: id)
+            model.seek(to: 0)
+            model.play()
+            for option in id.instruments {                // running through the menu quickly, too
+                model.setInstrument(option.name, for: id)
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            let level = await peak(during: 2.5) {}
+            XCTAssertGreaterThan(level, 0.003, "\(id) went silent")
+            model.pause()
+            model.setSoloed(false, for: id)
+        }
+    }
+
     // MARK: adding and removing tracks
 
     func testAddingATrackMakesTwoVersionsAndTheModelWritesIt() async {
