@@ -284,13 +284,26 @@ struct TrackRowView: View {
         case .return: onSelect(); return .handled
         default: break
         }
-        switch press.characters.lowercased() {
-        case "m", "s", "l" where mixBlocker != nil: return .ignored
-        case "m": track.isMuted.toggle(); StageHaptics.impactLight(); return .handled
-        case "s": track.isSoloed.toggle(); StageHaptics.impactLight(); return .handled
-        case "l": track.isLocked.toggle(); StageHaptics.impactLight(); return .handled
-        case "r" where !isGeneratorBusy && writingBlocker == nil: onRewrite(); return .handled
-        default: return .ignored
+        switch Self.tagKey(press.characters, mixBlocked: mixBlocker != nil, canRewrite: !isGeneratorBusy && writingBlocker == nil) {
+        case .mute: track.isMuted.toggle(); StageHaptics.impactLight()
+        case .solo: track.isSoloed.toggle(); StageHaptics.impactLight()
+        case .lock: track.isLocked.toggle(); StageHaptics.impactLight()
+        case .rewrite: onRewrite()
+        case nil: return .ignored
+        }
+        return .handled
+    }
+
+    enum TagKey { case mute, solo, lock, rewrite }
+
+    /// What a letter does on the focused track; nil when it does nothing now.
+    nonisolated static func tagKey(_ characters: String, mixBlocked: Bool, canRewrite: Bool) -> TagKey? {
+        switch characters.lowercased() {
+        case "m": mixBlocked ? nil : .mute
+        case "s": mixBlocked ? nil : .solo
+        case "l": mixBlocked ? nil : .lock
+        case "r": canRewrite ? .rewrite : nil
+        default: nil
         }
     }
 

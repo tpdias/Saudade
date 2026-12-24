@@ -20,6 +20,8 @@ struct ProjectCard: View {
     /// Days until a deleted project is purged; nil for a live project.
     var trashDaysLeft: Int? = nil
     let action: () -> Void
+    /// Optional: the render tests draw cards without a session.
+    @Environment(AppSession.self) private var session: AppSession?
 
     /// Adaptive grid columns: 180–240 pt on Mac and iPad (`space-24` gaps), two on iPhone.
     static var columns: [GridItem] {
@@ -34,6 +36,7 @@ struct ProjectCard: View {
     static var rowSpacing: CGFloat { SaudadePlatform.current == .phone ? SaudadeSpace.s16 : SaudadeSpace.s28 }
 
     var body: some View {
+        let writing = trashDaysLeft == nil ? session?.writingState(of: project.id) : nil
         Button(action: action) {
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 ProjectSleeve(project: project)
@@ -42,9 +45,15 @@ struct ProjectCard: View {
                         .saudadeFont(.headline)
                         .foregroundStyle(Color.ink)
                         .lineLimit(1)
-                    Text(meta)
-                        .cardMeta()
-                        .lineLimit(1)
+                    if let writing {
+                        WritingLabel(state: writing, color: SaudadeStyle(project.style).accent)
+                            .cardMeta()
+                            .lineLimit(1)
+                    } else {
+                        Text(meta)
+                            .cardMeta()
+                            .lineLimit(1)
+                    }
                 }
                 .padding(.horizontal, SaudadeSpace.s2)
             }
@@ -52,7 +61,7 @@ struct ProjectCard: View {
         .buttonStyle(ProjectCardButtonStyle(isSelected: isSelected))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(project.name)
-        .accessibilityValue(spokenMeta)
+        .accessibilityValue([writing?.spoken, spokenMeta].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .help(project.name)
     }
@@ -99,6 +108,43 @@ struct ProjectCard: View {
         f.dateTimeStyle = .named
         return f
     }()
+}
+
+/// "Writing…" with a little moving wave, or "#2 in line", where a song's card or row has its
+/// liner-note line. It takes the font and colour of the line it stands in for.
+struct WritingLabel: View {
+    let state: ProjectViewModel.WritingState
+    /// The wave's.
+    var color: Color
+
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s4) {
+            if state == .writing { WritingBars(color: color) }
+            Text(verbatim: state.label)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(state.spoken)
+    }
+}
+
+/// Four small bars that rise and fall while a song is written; still under Reduce Motion.
+struct WritingBars: View {
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { tl in
+            let t = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 2) {
+                ForEach(0..<4, id: \.self) { i in
+                    Capsule().fill(color)
+                        .frame(width: 2.5, height: 4 + 9 * (0.5 + 0.5 * sin(t * 5 - Double(i) * 0.9)))
+                }
+            }
+            .frame(height: 14)
+        }
+        .accessibilityHidden(true)
+    }
 }
 
 /// Days until a project in Recently Deleted is purged.

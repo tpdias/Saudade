@@ -52,5 +52,6 @@ extension ProjectViewModel {
         setDynamics(preset.dynamics)
         setEffects(preset.effects)
         setBackground(preset.effects.background)
+        setMood(preset)
     }
 }

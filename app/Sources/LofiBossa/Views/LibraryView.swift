@@ -117,12 +117,9 @@ struct SidebarView: View {
             #endif
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: SaudadeSize.sidebar, max: 280)
-        .alert(promptTitle, isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
-            TextField("Name", text: $folderName)
-                .accessibilityIdentifier("folder-name-field")
-            Button("Cancel", role: .cancel) {}
-            Button(promptButton) { commitPrompt() }
-                .keyboardShortcut(.defaultAction)
+        .folderPrompt($prompt, name: $folderName) { prompt, folder in
+            if case .new(let parent?, _) = prompt { collapsed.remove(parent) }
+            selection = .folder(folder.id)
         }
     }
 
@@ -158,11 +155,9 @@ struct SidebarView: View {
         .draggable(SidebarDrag.folder(folder.id))
         .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: folder.id, in: session) }
         .contextMenu {
-            Button("New Folder Inside") { folderName = ""; prompt = .new(parent: folder.id) }
-            Button("Rename…") { folderName = folder.name; prompt = .rename(folder) }
-            if folder.parentID != nil { Button("Move to Top Level") { store.moveFolder(folder.id, to: nil) } }
-            Divider()
-            Button("Delete Folder", role: .destructive) { deleteFolder(folder) }
+            // The songs and folders in it move up a level; the folder goes.
+            FolderMenuItems(folder: folder, onPrompt: { folderName = $1; prompt = $0 },
+                            onDelete: { session.deleteFolder(folder.id) })
         }
         .accessibilityIdentifier("sidebar-folder")
     }
@@ -187,35 +182,6 @@ struct SidebarView: View {
     private var currentFolderID: Folder.ID? {
         if case .folder(let id) = selection { return id }
         return nil
-    }
-
-    private var promptTitle: LocalizedStringKey {
-        if case .rename = prompt { return "Rename Folder" }
-        return "New Folder"
-    }
-
-    private var promptButton: LocalizedStringKey {
-        if case .rename = prompt { return "Rename" }
-        return "Create"
-    }
-
-    private func commitPrompt() {
-        switch prompt {
-        case .new(let parent):
-            let folder = store.createFolder(name: folderName, in: parent)
-            if let parent { collapsed.remove(parent) }
-            selection = .folder(folder.id)
-        case .rename(let folder):
-            store.renameFolder(folder.id, to: folderName)
-        case nil: break
-        }
-        prompt = nil
-    }
-
-    /// The songs and folders in it move up a level; the folder goes.
-    private func deleteFolder(_ folder: Folder) {
-        if case .folder(let id) = selection, id == folder.id { selection = .allProjects }
-        session.deleteFolder(folder.id)
     }
 
     /// iOS lists only take an optional selection; the Mac keeps its non-optional one.
@@ -243,9 +209,20 @@ struct LibraryGridView: View {
     enum Sort: String, CaseIterable, Identifiable {
         case lastEdited = "Last Edited", name = "Name", created = "Created"
         var id: String { rawValue }
+
+        /// Where the choice is kept: one for every layout, and between launches (by `rawValue`).
+        static let key = "library.sort"
+
+        func sorted(_ projects: [Project]) -> [Project] {
+            switch self {
+            case .lastEdited: projects.sorted { $0.modifiedAt > $1.modifiedAt }
+            case .name: projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            case .created: projects.sorted { $0.createdAt > $1.createdAt }
+            }
+        }
     }
 
-    @AppStorage("library.sort") private var sort: Sort = .lastEdited
+    @AppStorage(Sort.key) private var sort: Sort = .lastEdited
     @State private var query = ""
     @State private var renaming: Project?
     @State private var draftName = ""
@@ -264,12 +241,8 @@ struct LibraryGridView: View {
     private var projects: [Project] {
         let base = isTrash ? store.trashed : (folderID == nil ? store.active : store.songs(in: folderID))
         let styled = isTrash ? base : base.filter(styleFilter.includes)
-        let filtered = query.isEmpty ? styled : styled.filter { $0.name.localizedCaseInsensitiveContains(query) }
-        switch sort {
-        case .lastEdited: return filtered.sorted { $0.modifiedAt > $1.modifiedAt }
-        case .name: return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case .created: return filtered.sorted { $0.createdAt > $1.createdAt }
-        }
+        let filtered = styled.filter { SongSearch.matches($0, query) }
+        return sort.sorted(filtered)
     }
 
     private var folder: Folder? { store.folder(folderID) }
@@ -422,8 +395,8 @@ struct LibraryGridView: View {
 
     @ViewBuilder private var emptyState: some View {
         if !query.isEmpty {
-            EmptyStateView(title: Text("Nothing called “\(query)”"),
-                           message: Text("Check the spelling, or search for a style."),
+            EmptyStateView(title: Text("Nothing found for “\(query)”"),
+                           message: Text("Search for a name, a style, a key or a mood."),
                            glyph: .system("magnifyingglass"))
         } else if styleFilter != .all && !isTrash {
             EmptyStateView(title: styleFilter == .lofi ? "No Lo-Fi songs here" : "No Bossa songs here",
@@ -654,47 +627,22 @@ struct MoodStrip: View {
 /// A recent song in the sidebar: its picture, name and style, so it is easy to find.
 private struct SidebarSongRow: View {
     @Environment(AppSession.self) private var session
+    @Environment(\.saudadeStyle) private var style
     let project: Project
 
     var body: some View {
         HStack(spacing: SaudadeSpace.s8) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(project.name).lineLimit(1)
-                Text(project.style.shortTitle).saudadeFont(.meta).foregroundStyle(Color.ink3).lineLimit(1)
+                if let writing = session.writingState(of: project.id) {
+                    WritingLabel(state: writing, color: style.glow)
+                        .saudadeFont(.meta).foregroundStyle(Color.ink3).lineLimit(1)
+                        .help(writing.spoken)
+                } else {
+                    Text(project.style.shortTitle).saudadeFont(.meta).foregroundStyle(Color.ink3).lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
-            if let model = session.liveModel(for: project.id) { SidebarWriteBadge(model: model) }
-        }
-    }
-}
-
-/// "Writing" (a little wave) or "#2" (in line) on a sidebar song.
-private struct SidebarWriteBadge: View {
-    let model: ProjectViewModel
-    @Environment(\.saudadeStyle) private var style
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if model.isQueued {
-            Text(model.queuePosition.map { "#\($0)" } ?? "…")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Color.ink3.opacity(0.25)))
-                .help("Waiting in line")
-                .accessibilityLabel("Waiting in line")
-        } else if model.isGenerating {
-            TimelineView(.animation(paused: reduceMotion)) { tl in
-                let t = reduceMotion ? 0 : tl.date.timeIntervalSinceReferenceDate
-                HStack(spacing: 2) {
-                    ForEach(0..<4, id: \.self) { i in
-                        Capsule().fill(style.glow)
-                            .frame(width: 2.5, height: 4 + 9 * (0.5 + 0.5 * sin(t * 5 - Double(i) * 0.9)))
-                    }
-                }
-                .frame(height: 14)
-            }
-            .help("Being written")
-            .accessibilityLabel("Being written")
         }
     }
 }

@@ -21,7 +21,7 @@ enum PhoneSheet: Identifiable, Hashable {
 /// The iPhone project screen on Saudade: the StyleBand (148 pt, collapsing to 52 as the cards
 /// scroll), a quiet status line only when something isn't fine, the ruler, the TrackCards on the
 /// canvas and the floating glass transport. The band's actions live in the toolbar: Undo,
-/// Generate New Take (the one primary) and More. Sound, Versions, Track, Export and Next Take
+/// Generate New Take (the one primary; Queue Another Take and Stop while one is written) and More. Sound, Versions, Track, Export and Next Take
 /// are sheets; Edit Notes pushes the piano roll.
 struct PhoneProjectView: View {
     @Bindable var model: ProjectViewModel
@@ -217,26 +217,61 @@ struct PhoneProjectView: View {
             }
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { model.generate() } label: {
-                Text(model.project.hasGenerated ? L("New Take") : L("Generate"))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(style.onBandAction)
+        if model.isTakeUnderWay {
+            // Two glyphs in the room New Take had: line up another, and Stop, always in reach
+            // (the status line under the band scrolls away).
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: queueTake) { Image(systemName: "text.line.last.and.arrowtriangle.forward") }
+                    .disabled(!model.canAskForTake)
+                    .accessibilityLabel(queueLabel)
+                    .accessibilityHint("Starts when the ones before it are done")
+                    .accessibilityIdentifier("generate")
             }
-            .buttonStyle(.glassProminent)
-            .tint(style.bandAction)
-            .disabled(model.isGeneratorBusy || model.status != .ready || !model.canGenerate || model.writingBlocker != nil)
-            .accessibilityLabel(model.project.hasGenerated ? L("Generate New Take") : L("Generate"))
-            .accessibilityHint(model.writingBlocker ?? (model.lockedTracks.isEmpty ? L("Writes a new take of every track")
-                               : L("Writes a new take around the locked tracks")))
-            .accessibilityIdentifier("generate")
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: model.cancelGenerate) {
+                    Image(systemName: "stop.fill").foregroundStyle(style.onBandAction)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(style.bandAction)
+                .accessibilityLabel(model.isGenerating ? L("Stop") : L("Leave the Line"))
+                .accessibilityHint(model.isGenerating ? L("Stops writing. Your current take stays.") : "")
+                .accessibilityIdentifier("generate-stop")
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { model.generate() } label: {
+                    Text(model.project.hasGenerated ? L("New Take") : L("Generate"))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(style.onBandAction)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(style.bandAction)
+                .disabled(!model.canAskForTake)
+                .accessibilityLabel(model.project.hasGenerated ? L("Generate New Take") : L("Generate"))
+                .accessibilityHint(model.writingBlocker ?? (model.lockedTracks.isEmpty ? L("Writes a new take of every track")
+                                   : L("Writes a new take around the locked tracks")))
+                .accessibilityIdentifier("generate")
+            }
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) { moreMenu }
     }
 
+    private func queueTake() {
+        model.generate()
+        PhoneHaptics.light()
+    }
+
+    private var queueLabel: String {
+        model.queuedTakes > 0 ? L("Queue Another Take (\(model.queuedTakes) waiting)") : L("Queue Another Take")
+    }
+
     private var moreMenu: some View {
         Menu {
+            if model.isTakeUnderWay {
+                Button(queueLabel, systemImage: "text.line.last.and.arrowtriangle.forward", action: queueTake)
+                    .disabled(!model.canAskForTake)
+            }
             Button("Next Take…", systemImage: "dial.medium") { sheet = .nextTake }
                 .accessibilityIdentifier("next-take")
             Button("Extend", systemImage: "arrow.right.to.line") { model.extend() }
@@ -451,6 +486,14 @@ struct PhoneStatusLine: View {
                 OfflineBanner(reason: reason,
                               onRestart: { Task { try? await model.generator.restart() } },
                               onShowLog: onDetails)
+            case .ready where model.isQueued && !model.isGenerating:
+                StatusBanner(.neutral, Text(verbatim: ProjectViewModel.WritingState.inLine(model.queuePosition).label),
+                             action: .init("Leave the Line", perform: model.cancelGenerate)) {
+                    Text("Another song is being written. This one starts as soon as it is done.")
+                        .saudadeFont(.caption).foregroundStyle(Color.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityIdentifier("queued-banner")
             case .ready:
                 switch model.phase {
                 case .generating(let startedAt, _):
@@ -458,7 +501,12 @@ struct PhoneStatusLine: View {
                         let elapsed = max(Int(timeline.date.timeIntervalSince(startedAt)), 0)
                         StatusBanner(.working, model.writtenUpTo.map { Text("Writing… \(formatTimecode($0)) of \(formatTimecode(model.duration))").monospacedDigit() }
                                                ?? Text("Writing a new take · \(elapsed) s").monospacedDigit(),
-                                     action: .init("Cancel", perform: model.cancelGenerate))
+                                     action: .init("Stop", perform: model.cancelGenerate)) {
+                            if model.queuedTakes > 0 {
+                                Text(model.queuedTakes == 1 ? L("1 more take in line") : L("\(model.queuedTakes) more takes in line"))
+                                    .saudadeFont(.caption).foregroundStyle(Color.ink2)
+                            }
+                        }
                     }
                     .accessibilityIdentifier("generating-banner")
                 case .failed(let message, let detail, let scope) where scope == nil:

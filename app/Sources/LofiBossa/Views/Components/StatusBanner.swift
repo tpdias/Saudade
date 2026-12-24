@@ -135,8 +135,11 @@ struct Toast: Identifiable, Equatable {
     let message: String
     var action: SaudadeAction? = nil
     var duration: Double = 4
+    /// Something went wrong: felt as an error, not a success.
+    var isFailure = false
 
-    init(_ message: String, action: SaudadeAction? = nil, duration: Double = 4) {
+    init(_ message: String, action: SaudadeAction? = nil, duration: Double = 4, isFailure: Bool = false) {
+        self.isFailure = isFailure
         self.message = message
         self.action = action
         self.duration = duration
@@ -199,7 +202,7 @@ private struct ToastModifier: ViewModifier {
                 }
             }
             .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: false), value: toast?.id)
-            .sensoryFeedback(.success, trigger: toast?.id) { _, new in new != nil }
+            .sensoryFeedback(trigger: toast?.id) { _, _ in toast.map { $0.isFailure ? .error : .success } }
     }
 }
 

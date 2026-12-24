@@ -58,8 +58,41 @@ final class ProjectViewModel {
     var isQueued: Bool { queuedTakes > 0 }
     /// 1 = next up, while queued.
     var queuePosition: Int? { queue?.position(of: project.id) }
-    /// Generate can line up another take while this song is writing or already waiting.
-    var canQueueTake: Bool { queue != nil && canGenerate && (isGenerating || isQueued) }
+    /// Generate can line up another take while this song's take is being written or waits. Not
+    /// during an extend: that isn't in the line, so the take would start on top of it.
+    var canQueueTake: Bool {
+        queue != nil && canGenerate && (isQueued || (isGenerating && queue?.running?.project == project.id))
+    }
+    /// A take (or an extend) is being written or waits: Generate becomes Queue, beside Stop.
+    var isTakeUnderWay: Bool { isGenerating || isQueued }
+    /// Whether the button that asks for a take, now or in line, does anything.
+    var canAskForTake: Bool { writingBlocker == nil && status.acceptsJobs && canGenerate && (!isGeneratorBusy || canQueueTake) }
+    /// What the library says about the song while the model has work for it; nil when it has none
+    /// (done, failed, stopped).
+    enum WritingState: Equatable {
+        case writing
+        /// Waiting for other songs; 1 = next up.
+        case inLine(Int?)
+
+        /// On a card or row.
+        var label: String {
+            switch self {
+            case .writing: L("Writing…")
+            case .inLine(let n): n.map { L("#\($0) in line") } ?? L("In line")
+            }
+        }
+        /// For VoiceOver.
+        var spoken: String {
+            switch self {
+            case .writing: L("Being written")
+            case .inLine(let n): n.map { L("Waiting in line, number \($0)") } ?? L("Waiting in line")
+            }
+        }
+    }
+    var writingState: WritingState? {
+        if isGenerating || rewritingTrack != nil { return .writing }
+        return isQueued ? .inLine(queuePosition) : nil
+    }
     private var rewriteAttempts: [TrackID: Int] = [:]
 
     // Transport
@@ -117,6 +150,8 @@ final class ProjectViewModel {
     /// Called when everything asked for is written (a take, an extend or rewrites, with nothing
     /// of this song left in line), so the session can say so when the song isn't in front.
     @ObservationIgnored var onWritten: (() -> Void)?
+    /// Called when writing failed, with nothing of this song left in line.
+    @ObservationIgnored var onWriteFailed: (() -> Void)?
     /// Called when a change to a track's notes in the piano roll is finished (a click, or the
     /// end of a drag): the tutorial's note step moves on.
     @ObservationIgnored var onNoteEdit: (() -> Void)?
@@ -583,6 +618,10 @@ final class ProjectViewModel {
         case .take, .extend, .rewrite:
             failedQueue = queuedRewrites
             queuedRewrites = []
+            phase = failure
+            // (With another take in line, how that one goes is what gets said.)
+            if !isGeneratorBusy { onWriteFailed?() }
+            return
         }
         phase = failure
     }
@@ -1006,10 +1045,12 @@ final class ProjectViewModel {
         if style != project.style {
             generator.prepare(style: style)
             project.startingEffects = nil   // it was the other style's mix
+            project.mood = nil
         }
         project.style = style
         persist()
     }
+    func setMood(_ mood: ScenePreset) { project.mood = mood.name; persist() }
     func setModel(_ model: NoteModel) { project.model = model; persist() }
     func setLength(_ seconds: Double) { project.lengthSeconds = seconds; persist() }
     func setBusyness(_ value: Double) { project.busyness = min(max(value, 0), 1); persist() }

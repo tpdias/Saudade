@@ -532,6 +532,9 @@ struct Project: Identifiable, Codable, Hashable {
     /// first take; nil = the style's. Its background is `startingBackground`, not this one's.
     /// Cleared if the style changes before the first take.
     var startingEffects: MixEffects? = nil
+    /// The mood it was started from (`ScenePreset.name`), so search finds it; nil = none, or the
+    /// style was changed since. Optional so older projects decode; see `songMood`.
+    var mood: String? = nil
     /// The song's own picture on its sleeve: a file name in the project's folder (nil = the
     /// style's art). `coverImage` is the photo older versions drew behind the band: no longer
     /// drawn there, it stands in as the picture when there is no sleeve picture. Optional so

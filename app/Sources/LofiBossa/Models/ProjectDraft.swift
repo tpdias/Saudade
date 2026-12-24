@@ -18,6 +18,8 @@ struct ProjectDraft: Equatable {
     var seed: UInt32? = nil             // nil = a new one on every Generate
     /// The mix for the first take (a mood's, or a picture's and words'); nil = the style's.
     var effects: MixEffects? = nil
+    /// The mood picked (`ScenePreset.name`), if any.
+    var mood: String? = nil
     /// A picture to keep as the song's sleeve and cover (from "Start from a picture or words").
     var picture: Data? = nil
 
@@ -34,6 +36,7 @@ struct ProjectDraft: Equatable {
         dynamics = preset.dynamics
         background = preset.effects.background
         effects = preset.effects
+        mood = preset.name
     }
 
     func apply(to project: inout Project) {
@@ -51,6 +54,7 @@ struct ProjectDraft: Equatable {
         project.startingBackground = background.ambience == .none ? nil : background
         project.pinnedSeed = seed
         project.startingEffects = effects
+        project.mood = mood
     }
 }
 

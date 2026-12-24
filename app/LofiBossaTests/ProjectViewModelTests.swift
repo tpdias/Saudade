@@ -674,6 +674,37 @@ final class ProjectViewModelTests: XCTestCase {
         XCTAssertGreaterThan(song, 0.003, "and the song still plays after it")
     }
 
+    /// Each pick loads into an engine the one before it started: no part may be left silent.
+    func testPickingSeveralInstrumentsInARowLeavesThePartHeard() async throws {
+        await generate(seed: 1)
+        var mix = model.project.currentSnapshot!.effects
+        mix.vinyl = 0; mix.reverb = 0
+        mix.background = BackgroundSound()
+        model.setEffects(mix)
+        let names = TrackID.piano.instruments.map(\.name)
+        XCTAssertGreaterThan(names.count, 1)
+        for name in names + names {
+            model.setInstrument(name, for: .piano)
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        for id in model.project.currentSnapshot!.tracks.map(\.id) where id != .piano { model.setMuted(true, for: id) }
+        try? await Task.sleep(for: .milliseconds(800))
+        let first = try XCTUnwrap(model.project.currentSnapshot).track(.piano).notes.map(\.start).min() ?? 0
+        model.seek(to: max(first - 0.05, 0))
+        let level = await peak(during: 1.5) { model.play() }
+        model.pause()
+        XCTAssertGreaterThan(level, 0.003, "the piano alone is heard after all those picks")
+    }
+
+    func testTheLettersOnAFocusedTrack() {
+        func key(_ c: String, mixBlocked: Bool = false, canRewrite: Bool = true) -> TrackRowView.TagKey? {
+            TrackRowView.tagKey(c, mixBlocked: mixBlocked, canRewrite: canRewrite)
+        }
+        XCTAssertEqual(["m", "S", "l", "r", "x"].map { key($0) }, [.mute, .solo, .lock, .rewrite, nil])
+        XCTAssertEqual(["m", "s", "l", "r"].map { key($0, mixBlocked: true) }, [nil, nil, nil, .rewrite], "an older version plays")
+        XCTAssertNil(key("r", canRewrite: false))
+    }
+
     func testTheInstrumentPreviewUsesTheMiddleOfThePart() {
         let notes = [40, 72, 60].map { Note(pitch: $0, start: 0, duration: 1, velocity: 90) }
         XCTAssertEqual(ProjectViewModel.instrumentPreviewPitch(for: .piano, notes: notes), 60)
