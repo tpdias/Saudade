@@ -82,7 +82,8 @@ struct ValueSlider: View {
                 focused = true
                 set(range.lowerBound + Double((g.location.x - thumb / 2) / max(w, 1)) * span)
             })
-            .onTapGesture(count: 2) { if let defaultValue { set(defaultValue) } }
+            // simultaneous: the drag claims every press, so a plain tap gesture would never hear a click
+            .simultaneousGesture(TapGesture(count: 2).onEnded { if let defaultValue { set(defaultValue) } })
         }
         .frame(height: touch ? SaudadeSize.Touch.hit - 12 : 20)
         .focusable(isEnabled)

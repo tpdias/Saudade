@@ -21,7 +21,7 @@ struct PianoRollView: View {
 
     enum Tool { case select, draw }
 
-    @State private var tool: Tool = .select
+    @State private var tool: Tool
     /// "s:<seconds>" or "b:<beats>" (beats only when the song has a tempo); "s:0" = off.
     @State private var snapChoice = "s:0.25"
     @State private var showOtherParts = true
@@ -56,6 +56,12 @@ struct PianoRollView: View {
     @State private var scrollAtTouchStart: CGPoint = .zero
     @State private var zoomAtPinchStart: CGFloat = 1
     @AppStorage("lfb.pencilUsed") private var pencilUsed = false
+
+    init(model: ProjectViewModel, track: TrackID, tool: Tool = .select) {
+        self.model = model
+        self.track = track
+        _tool = State(initialValue: tool)
+    }
 
     private enum TouchMode { case scroll, notes, marquee, pinch }
 
@@ -425,9 +431,9 @@ struct PianoRollView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(canvasDrag)
-                .simultaneousGesture(pressSelect)
                 .onTapGesture(count: 2) { doubleClick(at: onSurface($0)) }
                 .onTapGesture(count: 1) { tapCanvas(at: onSurface($0)) }
+                .simultaneousGesture(pressSelect)   // last: before the taps, it keeps every click from them
             #else
             touchSurface
             #endif

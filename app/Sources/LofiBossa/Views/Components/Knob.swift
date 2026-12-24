@@ -66,7 +66,8 @@ struct Knob: View {
         .focusEffectDisabled()
         .saudadeFocusRing(focused, in: Circle())
         .gesture(drag)
-        .onTapGesture(count: 2) { set(defaultValue) }
+        // simultaneous: the drag claims every press, so a plain tap gesture would never hear a click
+        .simultaneousGesture(TapGesture(count: 2).onEnded { set(defaultValue) })
         .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow]) { press in
             let up = press.key == .upArrow || press.key == .rightArrow
             let step = span * (press.modifiers.contains(.shift) ? 0.1 : 0.01)
