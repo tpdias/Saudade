@@ -58,36 +58,40 @@ struct PhoneTrackSheet: View {
         } content: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    PhoneSectionHead(L("Instrument"))
-                    ForEach(id.instruments, id: \.name) { option in
-                        Button {
-                            binding.wrappedValue.instrument = option.name
-                            PhoneHaptics.selection()
-                        } label: {
-                            HStack {
-                                Text(localizedName(option.name)).saudadeFont(.body).foregroundStyle(.ink)
-                                Spacer()
-                                if option.name == track.instrument {
-                                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(id.inkColor)
+                    OlderVersionNote(model: model)
+                    Group {
+                        PhoneSectionHead(L("Instrument"))
+                        ForEach(id.instruments, id: \.name) { option in
+                            Button {
+                                binding.wrappedValue.instrument = option.name
+                                PhoneHaptics.selection()
+                            } label: {
+                                HStack {
+                                    Text(localizedName(option.name)).saudadeFont(.body).foregroundStyle(.ink)
+                                    Spacer()
+                                    if option.name == track.instrument {
+                                        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(id.inkColor)
+                                    }
                                 }
+                                .frame(minHeight: SaudadeSize.Phone.hit)
+                                .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
+                                .contentShape(Rectangle())
                             }
-                            .frame(minHeight: SaudadeSize.Phone.hit)
-                            .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline) }
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(option.name == track.instrument ? .isSelected : [])
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(option.name == track.instrument ? .isSelected : [])
-                    }
 
-                    PhoneSectionHead(L("Level"))
-                    PhoneValueRow(title: L("Volume"), value: binding.volume, tint: id.inkColor)
-                    HStack(spacing: SaudadeSpace.s8) {
-                        toggle(L("Mute"), "speaker.slash", binding.isMuted)
-                        toggle(L("Solo"), "headphones", binding.isSoloed)
-                        toggle(L("Lock"), "lock", binding.isLocked)
-                            .accessibilityHint("A locked track stays as it is on the next take")
+                        PhoneSectionHead(L("Level"))
+                        PhoneValueRow(title: L("Volume"), value: binding.volume, tint: id.inkColor)
+                        HStack(spacing: SaudadeSpace.s8) {
+                            toggle(L("Mute"), "speaker.slash", binding.isMuted)
+                            toggle(L("Solo"), "headphones", binding.isSoloed)
+                            toggle(L("Lock"), "lock", binding.isLocked)
+                                .accessibilityHint("A locked track stays as it is on the next take")
+                        }
+                        .padding(.top, SaudadeSpace.s8)
                     }
-                    .padding(.top, SaudadeSpace.s8)
+                    .disabled(model.mixBlocker != nil)
 
                     PhoneSectionHead(L("Notes"))
                     NavigationLink {
@@ -99,7 +103,7 @@ struct PhoneTrackSheet: View {
                     }
                     .buttonStyle(.plain)
                     Button(action: onEditNotes) { PhoneSheetRow(symbol: "pianokeys", title: L("Edit Notes"), chevron: true) }
-                        .buttonStyle(.plain).disabled(!hasSong)
+                        .buttonStyle(.plain).disabled(!hasSong || model.noteEditBlocker(for: id) != nil)
                         .accessibilityIdentifier("edit-notes")
                     Button {
                         if isRewriting { model.cancelRewrite() } else { model.rewrite(id); dismiss() }
@@ -142,18 +146,22 @@ struct PhoneTrackEffectsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-                PhoneSectionHead(title: L("Effects")) {
-                    Button("Reset") { model.resetTrackEffects(for: id) }.buttonStyle(.saudadePlain).controlSize(.small)
+                OlderVersionNote(model: model)
+                Group {
+                    PhoneSectionHead(title: L("Effects")) {
+                        Button("Reset") { model.resetTrackEffects(for: id) }.buttonStyle(.saudadePlain).controlSize(.small)
+                    }
+                    PhoneValueRow(title: L("Warmth"), value: track.effects.warmth, tint: id.inkColor)
+                    PhoneValueRow(title: L("Grit"), value: track.effects.grit, tint: id.inkColor)
+                    PhoneValueRow(title: L("Echo"), value: track.effects.echo, tint: id.inkColor)
+                    PhoneValueRow(title: L("Reverb"), value: track.effects.reverb, tint: id.inkColor)
+                    PhoneValueRow(title: L("Pan"), value: track.effects.pan, range: -1...1, tint: id.inkColor,
+                                  format: { v in v.magnitude < 0.02 ? "C" : (v < 0 ? "L\(Int(-v * 100))" : "R\(Int(v * 100))") })
+                    PhoneSectionHead(L("Next Rewrite"))
+                    override(L("Busyness"), value: track.busyness, song: model.project.songBusyness)
+                    override(L("Note Length"), value: track.noteLength, song: model.project.songNoteLength)
                 }
-                PhoneValueRow(title: L("Warmth"), value: track.effects.warmth, tint: id.inkColor)
-                PhoneValueRow(title: L("Grit"), value: track.effects.grit, tint: id.inkColor)
-                PhoneValueRow(title: L("Echo"), value: track.effects.echo, tint: id.inkColor)
-                PhoneValueRow(title: L("Reverb"), value: track.effects.reverb, tint: id.inkColor)
-                PhoneValueRow(title: L("Pan"), value: track.effects.pan, range: -1...1, tint: id.inkColor,
-                              format: { v in v.magnitude < 0.02 ? "C" : (v < 0 ? "L\(Int(-v * 100))" : "R\(Int(v * 100))") })
-                PhoneSectionHead(L("Next Rewrite"))
-                override(L("Busyness"), value: track.busyness, song: model.project.songBusyness)
-                override(L("Note Length"), value: track.noteLength, song: model.project.songNoteLength)
+                .disabled(model.mixBlocker != nil)
             }
             .phoneSheetPadding()
         }
@@ -188,24 +196,28 @@ struct PhoneSoundSheet: View {
         PhoneSheetScaffold(title: L("Sound")) {
             ScrollView {
                 VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
-                    PhoneSectionHead(title: L("Mix")) {
-                        Button("Reset", action: model.resetEffectsToStyleDefault)
-                            .buttonStyle(.saudadePlain).controlSize(.small)
-                            .disabled(model.effectsAreAtStyleDefault)
-                            .accessibilityHint("Returns to the \(model.project.style.title) defaults")
-                    }
+                    OlderVersionNote(model: model)
                     Group {
-                        row(L("Warmth"), \.warmth)
-                        row(L("Reverb"), \.reverb)
-                        row(L("Vinyl"), \.vinyl)
-                        row(L("Wobble"), \.wobble)
-                        row(L("Pump"), \.pump)
-                        row(L("Tape"), \.tape)
+                        PhoneSectionHead(title: L("Mix")) {
+                            Button("Reset", action: model.resetEffectsToStyleDefault)
+                                .buttonStyle(.saudadePlain).controlSize(.small)
+                                .disabled(model.effectsAreAtStyleDefault)
+                                .accessibilityHint("Returns to the \(model.project.style.title) defaults")
+                        }
+                        Group {
+                            row(L("Warmth"), \.warmth)
+                            row(L("Reverb"), \.reverb)
+                            row(L("Vinyl"), \.vinyl)
+                            row(L("Wobble"), \.wobble)
+                            row(L("Pump"), \.pump)
+                            row(L("Tape"), \.tape)
+                        }
+                        .disabled(model.displayedSnapshot == nil)   // the background works before the first take
+                        PhoneSectionHead(L("Background"))
+                        BackgroundSoundPicker(background: Binding(get: { model.currentEffects.background },
+                                                                  set: { model.setBackground($0) }))
                     }
-                    .disabled(model.displayedSnapshot == nil)   // the background works before the first take
-                    PhoneSectionHead(L("Background"))
-                    BackgroundSoundPicker(background: Binding(get: { model.currentEffects.background },
-                                                              set: { model.setBackground($0) }))
+                    .disabled(model.mixBlocker != nil)
                 }
                 .phoneSheetPadding()
             }

@@ -78,6 +78,7 @@ struct DuoTabletopView: View {
                     .font(.system(size: 24, weight: .semibold, design: .rounded)).monospacedDigit()
                     .fixedSize()
             }
+            OlderVersionNote(model: model)
             DuoEffectCards(model: model, layout: .tall)
             HStack(spacing: 8) {
                 ForEach(ids) { id in
@@ -94,7 +95,7 @@ struct DuoTabletopView: View {
                         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(soloed ? .clear : Color.lfbControlHairline, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
-                    .disabled(model.displayedSnapshot == nil)
+                    .disabled(model.displayedSnapshot == nil || model.mixBlocker != nil)
                     .accessibilityLabel("Solo \(id.title)")
                     .accessibilityAddTraits(soloed ? .isSelected : [])
                 }

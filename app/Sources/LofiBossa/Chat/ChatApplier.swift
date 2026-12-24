@@ -83,6 +83,8 @@ enum ChatApplier {
             out.applied.append(AppliedChange(action: c.action, kind: .skipped, track: c.track, label: label, after: why))
         }
         func knob(_ old: Double) -> Double { step(old, c) }
+        // While an older version plays, the mix heard isn't the one a change would go into.
+        if let reason = model.mixBlocker, let label = mixLabel(c, in: p) { return skip(label, reason) }
 
         switch c.action {
         // Song settings
@@ -257,6 +259,19 @@ enum ChatApplier {
     }
 
     // MARK: Helpers
+
+    /// What a change to the mix or to one track's own settings is called on the card; nil for any other change.
+    private static func mixLabel(_ c: ChatChange, in project: Project) -> String? {
+        switch c.action {
+        case .volume, .mute, .unmute: L("Volume")
+        case .warmth, .reverb, .echo, .grit, .vinyl, .wobble, .pump, .tape: effectTitle(c.action)
+        case .background: L("Background")
+        case .busyness, .noteLength:
+            c.track.map { project.currentSnapshot?.hasTrack($0) == true } == true
+                ? (c.action == .busyness ? L("Busyness") : L("Note length")) : nil
+        default: nil
+        }
+    }
 
     private static func mixKnob(_ path: WritableKeyPath<MixEffects, Double>, _ c: ChatChange, _ model: ProjectViewModel,
                                 _ out: inout ChatOutcome) {

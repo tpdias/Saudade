@@ -132,6 +132,15 @@ final class ProjectViewModel {
     var isListeningToPastVersion: Bool { listeningVersionID != nil }
     var listeningVersion: Version? { project.versions.first { $0.id == listeningVersionID } }
 
+    /// Why a track's notes can't be edited right now, in words to show beside what is off; nil
+    /// when they can. Edits always go into the current version, never the one being listened to.
+    func noteEditBlocker(for track: TrackID) -> String? { olderVersionBlocker }
+    /// Why the mix (and each track's own settings) can't be changed right now, or nil.
+    var mixBlocker: String? { olderVersionBlocker }
+    private var olderVersionBlocker: String? {
+        isListeningToPastVersion ? L("This is an older version. Restore it to edit its notes or change its mix.") : nil
+    }
+
     private var currentIndex: Int? { project.versions.firstIndex { $0.id == project.currentVersionID } }
     /// While a piano roll is open, Undo / Redo step through that session's note edits (the
     /// version list stays put until the roll closes); otherwise they move the version pointer.
@@ -482,8 +491,12 @@ final class ProjectViewModel {
         if let s = project.currentSnapshot { loadIntoAudio(s, resumeIfPlaying: isPlaying) }
     }
 
-    /// Plays a past version from the current playhead position, without restoring it.
+    /// Plays a past version from the current playhead position, without restoring it. An open
+    /// piano roll closes first: its edits belong to the current version, not the one it would show.
     func listen(to version: Version) {
+        // The current version isn't an older one: it plays as it is, and stays editable.
+        if version.id == project.currentVersionID, writingTake == nil { backToCurrentVersion(); return }
+        if isPianoRollOpen { closeEditor() }
         listeningVersionID = version.id
         loadIntoAudio(version.snapshot, resumeIfPlaying: isPlaying)
     }
@@ -696,6 +709,7 @@ final class ProjectViewModel {
     // MARK: Mix (not versioned)
 
     private func mutateCurrentTrack(_ id: TrackID, _ body: (inout Track) -> Void) {
+        guard mixBlocker == nil else { return }
         // A take being written shows (and plays) its own copy of the mix: change it too, so the
         // keys answer now; each part that lands carries the current take's mix over again.
         if var take = writingTake, let ti = take.tracks.firstIndex(where: { $0.id == id }) {
@@ -725,6 +739,7 @@ final class ProjectViewModel {
     }
 
     func setEffects(_ effects: MixEffects) {
+        guard mixBlocker == nil else { return }
         writingTake?.effects = effects
         guard let vi = currentIndex else { return }
         let old = project.versions[vi].snapshot.effects
@@ -887,6 +902,7 @@ final class ProjectViewModel {
 
     func openEditor(for track: TrackID) {
         guard writingTake == nil else { return }   // a take still being written isn't edited
+        guard noteEditBlocker(for: track) == nil else { return }
         if isPianoRollOpen {
             if editingTrack == track { return }   // already editing it: keep the session and its undo steps
             closeEditor()                         // another track: that session becomes its version first
@@ -919,7 +935,7 @@ final class ProjectViewModel {
     /// (that happens once, in `closeEditor()`). Each call is one step on the session's undo
     /// stack, unless it falls inside `beginNoteGesture()` … `endNoteGesture()`.
     func updateEditingNotes(_ notes: [Note], for track: TrackID) {
-        guard let vi = currentIndex else { return }
+        guard noteEditBlocker(for: track) == nil, let vi = currentIndex else { return }
         guard let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == track }) else { return }
         let before = project.versions[vi].snapshot.tracks[ti].notes
         guard before != notes else { return }

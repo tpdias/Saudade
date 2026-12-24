@@ -14,6 +14,8 @@ enum DuoPanel: String, CaseIterable, Identifiable {
 /// when folded (§2.3).
 struct DuoPanelPage: View {
     @Bindable var model: ProjectViewModel
+    /// Notes was picked for a track that can't be edited right now: the reason shows under the tabs.
+    @State private var refusedTrack: TrackID?
 
     private var panel: Binding<DuoPanel> {
         Binding(
@@ -26,10 +28,12 @@ struct DuoPanelPage: View {
                 }
             },
             set: { new in
+                refusedTrack = nil
                 switch new {
                 case .notes:
                     guard !model.isPianoRollOpen, let snapshot = model.displayedSnapshot else { return }
                     let track = model.selectedTrack.flatMap { snapshot.hasTrack($0) ? $0 : nil } ?? snapshot.trackIDs.first ?? .piano
+                    if model.noteEditBlocker(for: track) != nil { refusedTrack = track }
                     model.openEditor(for: track)
                 case .sound, .versions, .talk:
                     if model.isPianoRollOpen { model.closeEditor() }
@@ -45,6 +49,12 @@ struct DuoPanelPage: View {
             }
             .pickerStyle(.segmented)
             .controlSize(.large)
+
+            if let refusedTrack, let reason = model.noteEditBlocker(for: refusedTrack) {
+                Text(verbatim: reason)
+                    .font(.system(size: 13)).foregroundStyle(Color.lfbTextSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
             switch panel.wrappedValue {
             case .sound: DuoSoundPane(model: model)
@@ -70,6 +80,7 @@ struct DuoSoundPane: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                OlderVersionNote(model: model)
                 DuoEffectCards(model: model, layout: .stacked)
                 HStack {
                     Text(model.effectsAreAtStyleDefault ? "\(model.project.style.title) defaults" : "\(model.project.style.title) defaults, adjusted")
@@ -77,7 +88,7 @@ struct DuoSoundPane: View {
                     Spacer()
                     Button("Reset", action: model.resetEffectsToStyleDefault)
                         .buttonStyle(DuoPillButtonStyle())
-                        .disabled(model.effectsAreAtStyleDefault)
+                        .disabled(model.effectsAreAtStyleDefault || model.mixBlocker != nil)
                 }
                 if model.isGenerating {
                     Text("Keep playing with the sound while the new take is written. Effects carry over to it.")
@@ -85,6 +96,7 @@ struct DuoSoundPane: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 BackgroundSoundSection(model: model, minimumTileWidth: 76)
+                    .disabled(model.mixBlocker != nil)
                     .padding(.top, 6)
             }
         }
@@ -120,6 +132,10 @@ struct DuoEffectCards: View {
     }
 
     var body: some View {
+        cards.disabled(model.mixBlocker != nil)
+    }
+
+    @ViewBuilder private var cards: some View {
         switch layout {
         case .stacked:
             VStack(spacing: 10) {
@@ -143,6 +159,7 @@ struct DuoTallEffectCard: View {
     let title: LocalizedStringKey
     let symbol: String
     @Binding var amount: Double
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         GeometryReader { geo in
@@ -165,6 +182,7 @@ struct DuoTallEffectCard: View {
             })
         }
         .frame(height: 112)
+        .opacity(isEnabled ? 1 : 0.4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue("\(Int(amount * 100))")

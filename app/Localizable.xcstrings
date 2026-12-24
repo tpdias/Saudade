@@ -8484,6 +8484,46 @@
         }
       }
     },
+    "This is an older version. Restore it to edit its notes or change its mix." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist eine ältere Version. Stelle sie wieder her, um ihre Noten oder ihren Mix zu ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta es una versión anterior. Restáurala para editar sus notas o cambiar su mezcla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est une version antérieure. Restaurez-la pour modifier ses notes ou son mixage."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa è una versione precedente. Ripristinala per modificarne le note o il mix."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta é uma versão anterior. Restaure-a para editar as notas ou mudar a mixagem."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是较早的版本。恢复它才能编辑音符或更改混音。"
+          }
+        }
+      }
+    },
     "Turn on Apple Intelligence for a closer read. Until then, simple matching is used." : {
       "localizations" : {
         "de" : {

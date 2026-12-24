@@ -88,10 +88,14 @@ struct PhoneTrackCard: View {
                 .toggleStyle(PhoneStageKeyStyle(onFill: .stageInk, onInk: style.stage))
                 .accessibilityLabel("Mute \(id.title)")
                 .accessibilityIdentifier("mute-\(id.rawValue)")
+                .accessibilityHint(model.mixBlocker ?? "")
+                .disabled(model.mixBlocker != nil)
             Toggle(isOn: binding.isSoloed) { Text("S").accessibilityHidden(true) }
                 .toggleStyle(PhoneStageKeyStyle(onFill: style.glow, onInk: style.onGlow))
                 .accessibilityLabel("Solo \(id.title)")
                 .accessibilityIdentifier("solo-\(id.rawValue)")
+                .accessibilityHint(model.mixBlocker ?? "")
+                .disabled(model.mixBlocker != nil)
             Menu { moreItems } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .regular))
@@ -131,18 +135,21 @@ struct PhoneTrackCard: View {
     }
 
     @ViewBuilder private var moreItems: some View {
+        if let reason = model.mixBlocker ?? model.noteEditBlocker(for: id) { Text(verbatim: reason) }
         Toggle(isOn: binding.isLocked) {
             Label("Lock for Next Take", systemImage: "lock")
         }
+        .disabled(model.mixBlocker != nil)
         Picker(selection: binding.instrument) {
             ForEach(id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
         } label: {
             Label("Instrument", systemImage: "pianokeys.inverse")
         }
         .pickerStyle(.menu)
+        .disabled(model.mixBlocker != nil)
         Divider()
         Button("Edit Notes", systemImage: "pianokeys") { model.openEditor(for: id) }
-            .disabled(!hasSong)
+            .disabled(!hasSong || model.noteEditBlocker(for: id) != nil)
         Button(isRewriting ? L("Stop Rewriting") : L("Rewrite"),
                systemImage: isRewriting ? "stop" : "arrow.triangle.2.circlepath", action: rewriteOrStop)
             .disabled(!isRewriting && (model.isGeneratorBusy || !hasSong || model.status != .ready || model.isListeningToPastVersion))

@@ -270,7 +270,7 @@ struct DuoListeningBanner: View {
         DuoBanner {
             Image(systemName: "headphones").foregroundStyle(Color.lfbAccentText)
             (Text("Listening to version \(version.number)").fontWeight(.semibold) + Text(" ")
-             + Text("Same spot in the song.").foregroundColor(.lfbTextSecondary))
+             + (model.mixBlocker.map { Text(verbatim: $0) } ?? Text("Same spot in the song.")).foregroundColor(.lfbTextSecondary))
                 .font(.system(size: 14)).frame(maxWidth: .infinity, alignment: .leading)
             Button("Back to current", action: model.backToCurrentVersion).buttonStyle(DuoPillButtonStyle())
             Button("Restore", action: model.restoreListeningVersion).buttonStyle(DuoPillButtonStyle(primary: true))
