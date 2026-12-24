@@ -395,16 +395,16 @@ final class OnboardingTests: XCTestCase {
     func testShortcutsWaitForTheTutorial() {
         let session = AppSession(store: store, generator: FakeGeneratorClient())
         let onboarding = session.onboarding
-        XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsGenerate)
+        XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsWriting)
         onboarding.startIfFirstLaunch(session)
-        XCTAssertFalse(onboarding.allowsNewProject || onboarding.allowsGenerate)
+        XCTAssertFalse(onboarding.allowsNewProject || onboarding.allowsWriting)
         onboarding.next()
         XCTAssertTrue(onboarding.allowsNewProject, "what the New Song step asks for")
-        XCTAssertFalse(onboarding.allowsGenerate)
+        XCTAssertFalse(onboarding.allowsWriting)
         onboarding.newSongOpened()
         XCTAssertFalse(onboarding.allowsNewProject)
         onboarding.skip()
-        XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsGenerate)
+        XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsWriting)
     }
 
     func testEscAndVoiceOverAreLeftToTheAppWhereTheStepIsDoneInIt() {
@@ -453,6 +453,26 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(onboarding.noteMoved)
         XCTAssertEqual(onboarding.celebrationCount, 1)
         onboarding.skip()
+    }
+
+    func testNoShortcutWritesMusicUnderTheTutorial() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let song = try toTalk(session)
+        song.selectedTrack = .bass
+        for command in AppSession.WritingCommand.allCases {
+            session.write(command)
+            XCTAssertFalse(song.isGeneratorBusy, "\(command)")
+        }
+        session.onboarding.skip()
+        session.write(.rewriteTrack)
+        XCTAssertTrue(song.isGeneratorBusy, "back after the tutorial")
+        await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertEqual(fake.rewriteCalls.map(\.track), [.bass])
+        session.write(.extend)
+        await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertEqual(fake.extendCalls.count, 1)
+        XCTAssertEqual(fake.generateCalls, 0)
     }
 
     /// The done card promises Generate New Take only once the model can write: a cold first

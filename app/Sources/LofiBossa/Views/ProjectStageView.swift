@@ -225,7 +225,7 @@ private struct BandActions: View {
         .buttonStyle(.saudadeBand(primary: !lining))
         .labelStyle(iconOnly && lining ? AnyLabelStyle(IconOnlyLabelStyle()) : AnyLabelStyle(TitleAndIconLabelStyle()))
         // Not during the tutorial: ⌘↩ would write a take under it.
-        .keyboardShortcut(session?.onboarding.allowsGenerate == false ? nil : KeyboardShortcut(.return, modifiers: .command))
+        .keyboardShortcut(session?.onboarding.allowsWriting == false ? nil : KeyboardShortcut(.return, modifiers: .command))
         .disabled(waiting || !model.canGenerate || (model.isGeneratorBusy && !model.canQueueTake))
         .help(generateReason ?? (lining ? L("Line up another take; it starts when the ones before it are done (⌘↩)")
               : model.lockedTracks.isEmpty ? L("Write a new take of every track (⌘↩)")

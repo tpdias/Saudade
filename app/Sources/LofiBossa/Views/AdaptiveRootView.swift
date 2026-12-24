@@ -56,9 +56,9 @@ struct AdaptiveRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lfbNewProject)) { _ in
             if session.onboarding.allowsNewProject { session.newProject() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .lfbGenerate)) { _ in
-            if session.onboarding.allowsGenerate { session.activeModel?.generate() }
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbGenerate)) { _ in session.write(.newTake) }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbExtend)) { _ in session.write(.extend) }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbRewriteTrack)) { _ in session.write(.rewriteTrack) }
         .onReceive(NotificationCenter.default.publisher(for: .lfbCopySeed)) { _ in session.activeModel?.copySeedToPasteboard() }
         .onReceive(NotificationCenter.default.publisher(for: .lfbToggleLoop)) { _ in session.activeModel?.toggleLoop() }
     }
