@@ -210,6 +210,106 @@ final class OnboardingTests: XCTestCase {
         onboarding.skip()
     }
 
+    /// Walks the tutorial to its Talk step; `reply` answers every message (nil: keywords).
+    private func toTalk(_ session: AppSession, reply: ChatReply? = nil) throws -> ProjectViewModel {
+        toGenerate(session)
+        session.onboarding.generate(name: "Rainy Study")
+        session.onboarding.next()   // past the writing step
+        let song = try XCTUnwrap(session.onboarding.song)
+        song.chat = SongChat(model: song, responder: reply.map(CannedResponder.init), modelReady: { true })
+        try moveTheNote(session)
+        session.onboarding.next()
+        XCTAssertEqual(session.onboarding.step, .talk)
+        return song
+    }
+
+    /// A reply that changed nothing turns Next on without a "well done"; a later one that did
+    /// change something is still celebrated.
+    func testOnlyATalkReplyThatChangedTheSongIsCelebrated() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        let song = try toTalk(session)
+        let before = onboarding.celebrationCount
+        await song.chat.send("zzz qqq")
+        await waitUntil({ onboarding.talkHeard })
+        XCTAssertEqual(onboarding.talkResult, .nothing)
+        XCTAssertEqual(onboarding.celebrationCount, before, "nothing changed: no confetti")
+
+        await song.chat.send("Softer drums")
+        await waitUntil({ onboarding.talkResult == .changed(.now) })
+        XCTAssertEqual(onboarding.celebrationCount, before + 1)
+        XCTAssertEqual(onboarding.celebration?.kind, .talk)
+        try? await Task.sleep(for: .seconds(0.7))
+        XCTAssertEqual(onboarding.celebrationCount, before + 1, "once per change")
+        XCTAssertEqual(onboarding.step, .talk, "no auto-advance")
+        onboarding.skip()
+    }
+
+    func testAChangeWaitingForATapIsCelebratedOnceMade() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .removeTrack, track: .keys)]))
+        let before = onboarding.celebrationCount
+        await song.chat.send("hmm")
+        await waitUntil({ onboarding.talkHeard })
+        XCTAssertEqual(onboarding.talkResult, .waiting)
+        XCTAssertEqual(onboarding.celebrationCount, before)
+        song.chat.confirm(try XCTUnwrap(song.chat.turns.last?.id))
+        await waitUntil({ onboarding.talkResult == .changed(.now) })
+        XCTAssertEqual(onboarding.celebrationCount, before + 1)
+        onboarding.skip()
+    }
+
+    func testATalkQuestionIsNotAChange() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        let song = try toTalk(session, reply: ChatReply(reply: "", changes: [], question: "Which track?", choices: ["Drums"]))
+        let before = onboarding.celebrationCount
+        await song.chat.send("hmm")
+        await waitUntil({ onboarding.talkHeard })
+        XCTAssertEqual(onboarding.talkResult, .waiting)
+        XCTAssertEqual(onboarding.celebrationCount, before)
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .done, "Next is on")
+        onboarding.skip()
+    }
+
+    /// A song setting is saved now and heard in the next take: the step must not say it is heard.
+    func testWhenATalkChangeIsHeard() {
+        func result(_ applied: [AppliedChange], _ state: SongChat.Turn.State = .answered) -> TalkResult? {
+            var turn = SongChat.Turn(message: "x")
+            turn.state = state
+            turn.outcome.applied = applied
+            return TalkResult(turn)
+        }
+        let mix = AppliedChange(action: .volume, kind: .mix, label: "Drums volume", before: "75", after: "60")
+        let tempo = AppliedChange(action: .tempo, kind: .setting, label: "Tempo", before: "72 BPM", after: "80 BPM")
+        let rewrite = AppliedChange(action: .rewrite, kind: .writing, track: .bass, label: "Rewriting bass", after: "Writing")
+        let atTheEnd = AppliedChange(action: .wobble, kind: .mix, label: "Wobble", before: "0", after: "0")
+        let skipped = AppliedChange(action: .volume, kind: .skipped, label: "Volume", after: "Say which track")
+        XCTAssertNil(result([], .thinking))
+        XCTAssertEqual(result([], .failed("no")), .nothing)
+        XCTAssertEqual(result([tempo, mix]), .changed(.now))
+        XCTAssertEqual(result([tempo]), .changed(.nextTake))
+        XCTAssertEqual(result([rewrite]), .changed(.whenWritten))
+        XCTAssertEqual(result([atTheEnd]), .nothing, "0 to 0 is no change")
+        XCTAssertEqual(result([skipped]), .nothing)
+        var undo = SongChat.Turn(message: "undo")
+        undo.state = .answered
+        XCTAssertEqual(TalkResult(undo), .nothing, "nothing to take back")
+        undo.tookBack = true
+        XCTAssertEqual(TalkResult(undo), .changed(.now))
+    }
+
+    func testTheTalkStepOffersNoRewrite() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let song = try toTalk(session)
+        XCTAssertFalse(song.chat.starterSuggestions.contains(L("Rewrite the bass")))
+        XCTAssertTrue(song.chat.starterSuggestions.contains(L("Softer drums")))
+        session.onboarding.skip()
+        XCTAssertTrue(song.chat.starterSuggestions.contains(L("Rewrite the bass")), "back after the tutorial")
+    }
+
     /// Only a new pitch on the highlighted note is the step done: not its length, not another note.
     func testTheNoteStepNeedsTheHighlightedNotesPitchToChange() throws {
         let session = AppSession(store: store, generator: FakeGeneratorClient())
@@ -315,4 +415,13 @@ final class OnboardingTests: XCTestCase {
         store.insert(p)
         XCTAssertEqual(store.projects.count, 1)
     }
+}
+
+/// Answers every message with the same reply.
+@MainActor
+private final class CannedResponder: ChatResponding {
+    let answer: ChatReply
+    init(_ answer: ChatReply) { self.answer = answer }
+    func reply(to message: String, song: String, earlier: [String]) async throws -> ChatReply { answer }
+    func prewarm() {}
 }

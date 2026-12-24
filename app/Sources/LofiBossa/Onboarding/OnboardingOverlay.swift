@@ -14,6 +14,8 @@ import SwiftUI
 
 enum OnboardingTarget: Hashable {
     case newSong, moods, generate, note, talk
+    /// Talk's text field: not pointed at, but left open on the Talk step, so a request can be typed.
+    case talkField
 }
 
 private struct OnboardingAnchors: PreferenceKey {
@@ -92,10 +94,29 @@ private struct StepCopy {
                             spokenBody: "Find the highlighted piano note, then swipe up or down on it to move it. The loop plays it back so you hear the change.",
                             actionEnabled: false, actionHint: "Move the note first")
         case .talk:
-            if onboarding.talkHeard {
+            switch onboarding.talkResult {
+            case .changed(.now)?:
                 return StepCopy(title: "Your song changed",
                                 body: "Ask for more any time, in your own words. Press **Next** to finish.",
                                 target: .talk)
+            case .changed(.nextTake)?:
+                return StepCopy(title: "Your change is in",
+                                body: "You'll hear it in the **next take**. Press **Next** to finish.",
+                                target: .talk)
+            case .changed(.whenWritten)?:
+                return StepCopy(title: "Your change is in",
+                                body: "You'll hear it once it's written. Press **Next** to finish.",
+                                target: .talk)
+            case .waiting?:
+                return StepCopy(title: "Almost there",
+                                body: "Answer the question, or try **Softer drums**.",
+                                target: .talk)
+            case .nothing?:
+                return StepCopy(title: "That one didn't work",
+                                body: "Try **Softer drums**, or press **Next**.",
+                                target: .talk)
+            case nil:
+                break
             }
             if onboarding.talkSent { return nil }   // the reply is coming: nothing in its way
             return StepCopy(title: "Ask for a change",
@@ -133,7 +154,8 @@ private struct OnboardingLayer: View {
             if let step = onboarding.step, let copy = StepCopy.of(onboarding) {
                 Group {
                     if let target = copy.target, let anchor = anchors[target] {
-                        CoachMark(onboarding: onboarding, copy: copy, target: geo[anchor], container: geo.size)
+                        CoachMark(onboarding: onboarding, copy: copy, target: geo[anchor],
+                                  alsoOpen: step == .talk ? anchors[.talkField].map { geo[$0] } : nil, container: geo.size)
                     } else if cards && copy.target != .moods && copy.target != .generate
                                 && !(copy.target == .talk && Onboarding.talksInASheet) {
                         // The cards, and a pointing step whose target isn't on screen (the +
@@ -172,10 +194,10 @@ private struct OnboardingLayer: View {
 
 // MARK: - Scrim
 
-/// Dims the app (45% light, 55% dark; 60% / 70% with Increase Contrast), with an optional hole
-/// that lets taps through to the target.
+/// Dims the app (45% light, 55% dark; 60% / 70% with Increase Contrast), with holes that let
+/// taps through (the target).
 private struct Scrim: View {
-    var hole: CGRect?
+    var holes: [CGRect] = []
     var radius: CGFloat = 12
     /// A lighter dimming, for the steps that let the person read and use the screen (the ?
     /// buttons and their titles stay easy to see).
@@ -190,9 +212,9 @@ private struct Scrim: View {
         let opacity = light ? full * 0.5 : full
         let color = dark ? Color.black : Color(red: 12 / 255, green: 10 / 255, blue: 22 / 255)
         GeometryReader { geo in
-            let shape = ScrimShape(hole: hole, radius: radius)
-            shape.fill(color.opacity(opacity), style: FillStyle(eoFill: true))
-                .contentShape(shape, eoFill: true)
+            let shape = ScrimShape(holes: holes, radius: radius)
+            shape.fill(color.opacity(opacity))
+                .contentShape(shape)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
         .accessibilityHidden(true)
@@ -200,13 +222,14 @@ private struct Scrim: View {
 }
 
 private struct ScrimShape: Shape {
-    var hole: CGRect?
+    var holes: [CGRect]
     var radius: CGFloat
 
+    /// Cut out one by one, so two holes that overlap stay open where they do.
     func path(in rect: CGRect) -> Path {
-        var p = Path(rect)
-        if let hole { p.addRoundedRect(in: hole, cornerSize: CGSize(width: radius, height: radius), style: .continuous) }
-        return p
+        holes.reduce(Path(rect)) { path, hole in
+            path.subtracting(Path(roundedRect: hole, cornerRadius: radius, style: .continuous))
+        }
     }
 }
 
@@ -410,6 +433,8 @@ private struct CoachMark: View {
     let onboarding: Onboarding
     let copy: StepCopy
     let target: CGRect
+    /// Another place that takes taps, which the callout stays above (Talk's text field).
+    var alsoOpen: CGRect? = nil
     let container: CGSize
 
     @Environment(\.saudadeStyle) private var style
@@ -437,14 +462,15 @@ private struct CoachMark: View {
         // A target starting below the screen (a long list at the largest text sizes) is pointed
         // at from the bottom edge.
         let top = min(hole.minY, container.height - 24)
-        let roomBelow = max(container.height - hole.maxY, 0), roomAbove = max(top, 0)
+        let bottom = min(alsoOpen.map { $0.minY - pad } ?? container.height, container.height)
+        let roomBelow = max(bottom - hole.maxY, 0), roomAbove = max(top, 0)
         let below = roomBelow >= need || (roomAbove < need && roomBelow >= roomAbove)
         let calloutWidth = min(width, container.width - 32)
         let x = min(max(hole.midX - calloutWidth / 2, 16), container.width - calloutWidth - 16)
         let arrowX = min(max(hole.midX - x, 24), calloutWidth - 24)
 
         ZStack(alignment: .topLeading) {
-            Scrim(hole: hole, light: copy.passesTouches)
+            Scrim(holes: [hole] + (alsoOpen.map { [$0.insetBy(dx: -pad, dy: -pad)] } ?? []), light: copy.passesTouches)
                 .allowsHitTesting(!copy.passesTouches)
             PulsingRing(size: hole.size)
                 .offset(x: hole.minX, y: hole.minY)
@@ -457,7 +483,8 @@ private struct CoachMark: View {
                 // Above: sits on the bottom of the space over the target. (An alignment guide
                 // here would move the whole ZStack, scrim and all.)
                 .frame(height: below ? nil : max(top - gap, 0), alignment: .bottom)
-                .offset(x: x, y: below ? hole.maxY + gap : 0)
+                // Never off the bottom, where the buttons are: over the target if there is no room.
+                .offset(x: x, y: below ? max(min(hole.maxY + gap, bottom - calloutHeight - 8), 0) : 0)
                 .scaleEffect(appeared || reduceMotion ? 1 : 0.9, anchor: below ? .top : .bottom)
                 .opacity(appeared || reduceMotion ? 1 : 0)
         }

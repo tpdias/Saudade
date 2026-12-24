@@ -89,6 +89,7 @@ struct TalkView: View {
             .padding(.leading, SaudadeSpace.s12)
             .padding(SaudadeSpace.s4)
             .saudadeGlass(in: .capsule, interactive: true)
+            .onboardingTarget(.talkField)   // usable during the tutorial's Talk step
             Text("Read on this device. Never uploaded.")
                 .saudadeFont(.caption).foregroundStyle(.ink2)
                 .padding(.leading, SaudadeSpace.s12)

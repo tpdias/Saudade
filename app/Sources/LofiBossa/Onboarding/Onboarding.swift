@@ -56,10 +56,12 @@ final class Onboarding {
     private(set) var talkSent = false
     /// The note step's note was moved: its Next turns on (the step waits for the drag).
     private(set) var noteMoved = false
-    /// The Talk step's reply is in (or failed): its Next turns on.
-    private(set) var talkHeard = false
-    /// The "well done" showing now (confetti, chime): after the note is moved and after the
-    /// first Talk change is heard. Never after a step that's only a button press.
+    /// What the Talk step's newest message came to; nil until its reply is in.
+    private(set) var talkResult: TalkResult?
+    /// The Talk step's reply is in (whatever it was): its Next is on.
+    var talkHeard: Bool { talkResult != nil }
+    /// The "well done" showing now (confetti, chime): after the note is moved and after each
+    /// Talk change. Never after a step that's only a button press.
     private(set) var celebration: Celebration?
     /// How many celebrations this run of the tutorial has had (for tests).
     @ObservationIgnored private(set) var celebrationCount = 0
@@ -87,6 +89,8 @@ final class Onboarding {
 
     @ObservationIgnored private weak var session: AppSession?
     @ObservationIgnored private var timer: Task<Void, Never>?
+    /// The Talk turn last celebrated, so each is celebrated once.
+    @ObservationIgnored private var celebratedTurn: SongChat.Turn.ID?
     /// The note step's note as it was: the step is done when its pitch has changed.
     @ObservationIgnored private var originalNote: Note?
 
@@ -143,7 +147,7 @@ final class Onboarding {
         case .generate: generate(name: name)            // the callout's own Generate
         case .writing: openSong()
         case .note: if noteMoved { toTalk() }      // Next waits for the drag
-        case .talk: if talkHeard { timer?.cancel(); go(.done) }
+        case .talk: if talkHeard { toDone() }
         case .done: finish()
         }
     }
@@ -276,29 +280,42 @@ final class Onboarding {
             // does) or, on an iPhone, the Talk sheet.
             song.opensTalk = true
             NotificationCenter.default.post(name: .lfbShowInspector, object: nil)
+            song.chat.suggestsRewrites = false
             song.chat.onTurnAdded = { [weak self] in
                 guard let self, self.step == .talk else { return }
                 self.talkSent = true
+                self.talkResult = nil
             }
         }
         talkSent = false
-        talkHeard = false
+        talkResult = nil
+        celebratedTurn = nil
         go(.talk)
-        // A message sent from Talk (a chip or typed): once its reply is in, celebrate and turn
-        // on Next. A reply that failed turns Next on too, so nobody gets stuck.
+        // A message sent from Talk (a chip or typed): once its reply is in, Next turns on,
+        // whatever the reply was, so nobody gets stuck. One that changed the song is celebrated,
+        // also after others that didn't, and when the change was made by answering a question.
         timer = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(300))
                 guard let self, self.step == .talk, let chat = self.song?.chat else { return }
                 guard let turn = chat.turns.last else { continue }
                 self.talkSent = true   // already set by `onTurnAdded`; this covers a turn added before
-                if turn.state != .thinking {
-                    self.talkHeard = true
-                    if turn.state == .answered { self.celebrate(.talk) }
-                    return
+                let result = TalkResult(turn)
+                if self.talkResult != result { self.talkResult = result }
+                if case .changed(let heard)? = result, self.celebratedTurn != turn.id, !turn.outcome.realChanges.isEmpty {
+                    self.celebratedTurn = turn.id
+                    self.celebrate(heard == .now ? .talk : .talkLater)
                 }
             }
         }
+    }
+
+    /// The done card: the Talk step's hooks go.
+    private func toDone() {
+        timer?.cancel()
+        song?.chat.onTurnAdded = nil
+        song?.chat.suggestsRewrites = true
+        go(.done)
     }
 
     /// Confetti from what was changed, a chime in the song's key, a success haptic, and a line
@@ -329,6 +346,7 @@ final class Onboarding {
             song.onNoteEdit = nil
             song.tutorialNoteID = nil
             song.chat.onTurnAdded = nil
+            song.chat.suggestsRewrites = true
             song.opensTalk = false
             song.notesRevealed = nil
             if song.isPianoRollOpen { song.closeEditor() }
@@ -348,7 +366,8 @@ final class Onboarding {
         writingProgress = 0
         talkSent = false
         noteMoved = false
-        talkHeard = false
+        talkResult = nil
+        celebratedTurn = nil
     }
 
     private func go(_ next: Step) {
@@ -372,7 +391,35 @@ final class Onboarding {
             guard target > .writing else { return }
             self.openSong()
             if target >= .talk { self.toTalk() }
-            if target == .done { self.go(.done) }
+            if target == .done { self.toDone() }
+        }
+    }
+}
+
+/// What a Talk message came to, for the tutorial's Talk step.
+enum TalkResult: Equatable {
+    /// When a change is heard: a mix change at once, a song setting in the next take, new notes
+    /// once they are written.
+    enum Heard: Equatable { case now, nextTake, whenWritten }
+
+    case changed(Heard)
+    /// It asked a question, or a big change waits for a tap.
+    case waiting
+    /// Nothing changed, or the reply failed.
+    case nothing
+
+    /// nil while the reply is being read.
+    init?(_ turn: SongChat.Turn) {
+        switch turn.state {
+        case .thinking: return nil
+        case .failed: self = .nothing
+        case .answered:
+            let made = turn.outcome.realChanges
+            if made.contains(where: { $0.kind == .mix }) || (made.isEmpty && turn.tookBack) { self = .changed(.now) }
+            else if made.contains(where: { $0.kind == .setting }) { self = .changed(.nextTake) }
+            else if !made.isEmpty { self = .changed(.whenWritten) }
+            else if turn.outcome.confirmation != nil || turn.question != nil { self = .waiting }
+            else { self = .nothing }
         }
     }
 }

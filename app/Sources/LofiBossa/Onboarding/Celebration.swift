@@ -12,8 +12,10 @@ struct Celebration: Identifiable, Equatable {
     enum Kind: Equatable {
         /// The note in the piano roll was moved.
         case note
-        /// The first Talk change was heard.
+        /// A Talk change was made, and is heard at once.
         case talk
+        /// A Talk change was made, but is heard later (the next take, or once it's written).
+        case talkLater
     }
 
     let id = UUID()
@@ -23,7 +25,7 @@ struct Celebration: Identifiable, Equatable {
     var origin: OnboardingTarget {
         switch kind {
         case .note: .note
-        case .talk: .talk
+        case .talk, .talkLater: .talk
         }
     }
 
@@ -32,6 +34,7 @@ struct Celebration: Identifiable, Equatable {
         switch kind {
         case .note: L("Nice! You changed a note.")
         case .talk: L("Nice! Your song changed.")
+        case .talkLater: L("Nice! Your change is in.")
         }
     }
 

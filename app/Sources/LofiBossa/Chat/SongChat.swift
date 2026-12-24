@@ -96,6 +96,8 @@ final class SongChat {
         /// The song before this turn changed it.
         var restorePoint: Project?
         var isUndone = false
+        /// This message took back an earlier turn's changes.
+        var tookBack = false
 
         var canUndo: Bool { restorePoint != nil && !isUndone && !outcome.made.isEmpty }
     }
@@ -105,6 +107,9 @@ final class SongChat {
     /// Called the moment a message is added, before its reply (the tutorial's Talk callout
     /// steps aside then, so it never lands on the new message).
     @ObservationIgnored var onTurnAdded: (() -> Void)?
+    /// Whether the starters include rewriting a track. Off during the tutorial's Talk step: a
+    /// rewrite needs the music model, which may still be loading then.
+    var suggestsRewrites = true
     @ObservationIgnored private let responder: ChatResponding?
     @ObservationIgnored private let modelReady: () -> Bool
 
@@ -135,7 +140,7 @@ final class SongChat {
         let background = model.currentEffects.background
         out.append(!background.isOn ? L("Add rain") : background.ambience == .rain ? L("Ocean waves instead") : L("Rain instead"))
         out.append(L("More wobble"))
-        if snapshot?.hasTrack(.bass) == true { out.append(L("Rewrite the bass")) }
+        if suggestsRewrites, snapshot?.hasTrack(.bass) == true { out.append(L("Rewrite the bass")) }
         return out
     }
 
@@ -202,6 +207,7 @@ final class SongChat {
         var turn = turns[i]
         turn.usedKeywords = keywords
         turn.outcome = outcome
+        turn.tookBack = undid
         turn.question = reply.question
         turn.choices = reply.choices
         turn.restorePoint = outcome.made.isEmpty ? nil : before

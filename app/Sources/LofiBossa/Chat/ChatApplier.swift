@@ -39,6 +39,8 @@ struct ChatOutcome: Equatable {
     var startedTake = false
 
     var made: [AppliedChange] { applied.filter { $0.kind != .skipped } }
+    /// The changes that made a difference: a knob already at its end reads "0 → 0" and isn't one.
+    var realChanges: [AppliedChange] { made.filter { $0.before == nil || $0.before != $0.after } }
     /// Some changes are heard only once a new take is written.
     var heardInNextTake: Bool { applied.contains { $0.kind == .setting } }
 }
