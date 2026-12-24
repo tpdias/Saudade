@@ -22,6 +22,8 @@ protocol RadioOutput: AnyObject {
     /// scheduled from now on fades in over it: the clock starts again at 0. Call `play` once
     /// something is scheduled.
     func changeOver(fade seconds: Double)
+    /// How loud everything is, 0...1, the background sound included (the sleep timer's fade).
+    var level: Float { get set }
 }
 
 /// Plays the station: an `AVAudioPlayerNode` with the rendered segments queued back to back
@@ -45,6 +47,7 @@ final class RadioPlayer: RadioOutput {
     private var ambience = Ambience.none
     private var backgroundLevel: Float = 0
     private var isPlaying = false
+    var level: Float = 1 { didSet { engine.mainMixerNode.outputVolume = level } }
     private var lastPlayed: Double = 0
 
     /// What is queued and not played to its end yet, oldest first, and where on the clock it starts.
@@ -264,6 +267,7 @@ final class RadioPlayer: RadioOutput {
             buildGraph()
         }
         background.ambience = ambience
+        engine.mainMixerNode.outputVolume = level
         onStop?(nil)
     }
     #endif

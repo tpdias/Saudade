@@ -44,6 +44,8 @@ final class RadioStation {
         var crossfade = 4.0
         /// The crossfade when Next or a new mood changes the song.
         var changeFade = 2.0
+        /// How long the sleep timer takes to fade the music out.
+        var sleepFade = 8.0
         /// Render the next stretch when less than this much audio is queued. Low, so only about
         /// three 30 s stretches of PCM (~10 MB each) exist at once; a render takes about a second.
         var renderAhead = 12.0
@@ -118,6 +120,20 @@ final class RadioStation {
     /// Names draw from their own generator, so naming never changes the music a seed writes.
     @ObservationIgnored private var nameRNG: SeededGenerator
 
+    /// When the Radio pauses by itself; `setSleepTimer` changes it. Off once it has, and when the
+    /// Radio is turned off.
+    private(set) var sleepTimer = RadioSleepTimer.off
+    /// Whole seconds until it starts to fade, or until the song ends.
+    private(set) var sleepSecondsLeft: Int?
+    /// When it ends, on a clock that also runs while the device sleeps.
+    @ObservationIgnored private var sleepAt: ContinuousClock.Instant?
+    /// The song it ends with (nil until one plays), and where in the timeline that was settled.
+    @ObservationIgnored private var sleepSong: (id: Int, since: Double)?
+    /// How long the fade under way takes in all (nil: not fading).
+    @ObservationIgnored private var sleepFadeSeconds: Double?
+    @ObservationIgnored private var sleepFadeTicker: Task<Void, Never>?
+    @ObservationIgnored private let now: () -> ContinuousClock.Instant
+
     let generator: any GeneratorClient
     @ObservationIgnored private let output: any RadioOutput
     @ObservationIgnored private let renderer: any RadioRendering
@@ -184,7 +200,9 @@ final class RadioStation {
          output: (any RadioOutput)? = nil, renderer: (any RadioRendering)? = nil,
          conditions: @escaping () -> RadioConditions = { .current }, timing: Timing = Timing(), seed: UInt64? = nil,
          tasteDefaults: UserDefaults? = nil, namer: (any RadioSongNaming)? = nil,
-         demo: @escaping (MusicStyle) -> SongSnapshot? = { _ in nil }) {
+         demo: @escaping (MusicStyle) -> SongSnapshot? = { _ in nil },
+         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }) {
+        self.now = now
         self.namer = namer
         self.generator = generator
         self.demo = demo
@@ -261,6 +279,7 @@ final class RadioStation {
         default: return
         }
         state = .paused
+        cancelSleepFade()
     }
 
     func resume() {
@@ -297,6 +316,7 @@ final class RadioStation {
         toFinish = []
         if let current = currentSong { remember(current) }
         output.stop()
+        setSleepTimer(.off)
         mixer.reset()
         queue = []
         songs = [:]
@@ -334,6 +354,7 @@ final class RadioStation {
     /// station tunes in to the next song.
     func skip() async {
         guard canSkip, let leaving = songToLeave else { return }
+        cancelSleepFade()
         leavingID = leaving
         if songAfter(leaving) != nil {
             if isFinishingSaved { job?.cancel() }   // the new music comes first; it goes on with that later
@@ -410,6 +431,7 @@ final class RadioStation {
         fillersInARow = 0
         currentSong = nil
         currentIsFiller = false
+        sleepSong = nil   // End of Song: the one that comes
         secondsAhead = aheadNow()
     }
 
@@ -424,6 +446,82 @@ final class RadioStation {
             start = end
         }
         return result
+    }
+
+    // MARK: Sleep timer
+
+    /// Starts the timer again from `timer`, or turns it off. Only while the Radio is on.
+    func setSleepTimer(_ timer: RadioSleepTimer) {
+        if sleepFadeSeconds != nil { output.level = 1 }
+        sleepFadeSeconds = nil
+        sleepFadeTicker?.cancel()
+        sleepFadeTicker = nil
+        sleepSong = nil
+        sleepTimer = isOn ? timer : .off
+        sleepAt = sleepTimer.duration.map { now() + $0 }
+        sleepSecondsLeft = nil
+        followSleepTimer()
+    }
+
+    /// Someone used the controls while it was fading out: they are awake.
+    private func cancelSleepFade() {
+        if sleepFadeSeconds != nil { setSleepTimer(.off) }
+    }
+
+    /// Counts down, fades out at the end and pauses. The pump calls it and, during the fade, its own ticker.
+    private func followSleepTimer() {
+        guard sleepTimer != .off else { return }
+        let silentIn: Double?   // seconds until the music has faded out (nil: not known yet)
+        let left: Double?
+        if let sleepAt {
+            let seconds = (sleepAt - now()).seconds
+            left = seconds
+            silentIn = seconds + timing.sleepFade
+        } else {
+            if sleepSong == nil, let song = currentSong, !currentIsFiller { sleepSong = (song.id, playedSeconds) }
+            silentIn = songEndsIn()
+            left = silentIn ?? expectedSongLeft()
+        }
+        let shown = left.map { max(0, Int($0.rounded(.up))) }
+        if shown != sleepSecondsLeft { sleepSecondsLeft = shown }
+        guard let silentIn, silentIn <= timing.sleepFade else { return }
+        if silentIn <= 0 || !isSounding {
+            pause()   // (with a fade under way this turns the timer off too)
+            setSleepTimer(.off)
+            return
+        }
+        if sleepFadeSeconds == nil {
+            sleepFadeSeconds = silentIn
+            if timing.tick != nil {
+                sleepFadeTicker = Task { [weak self] in
+                    while !Task.isCancelled {
+                        self?.followSleepTimer()
+                        try? await Task.sleep(for: .milliseconds(40))
+                    }
+                }
+            }
+        }
+        let share = min(silentIn / (sleepFadeSeconds ?? silentIn), 1)
+        output.level = Float(share * share)   // evenly quieter to the ear
+    }
+
+    /// Seconds until the song the timer waits for gives way to other music, once that is queued.
+    /// Not while Next or a new mood is about to replace it.
+    private func songEndsIn() -> Double? {
+        guard let sleepSong, leavingID == nil else { return nil }
+        let isWritten = finished.contains(sleepSong.id)
+        let end = marks.first {
+            $0.time > sleepSong.since
+                && ($0.mark.songID != sleepSong.id || $0.mark.isFiller && $0.mark.crossfadeFrames > 0 && isWritten)
+        }
+        return end.map { $0.time - playedSeconds }
+    }
+
+    /// About how much of the song playing is left, by its planned length.
+    private func expectedSongLeft() -> Double? {
+        guard let song = currentSong, let position = songPosition() else { return nil }
+        let length = finished.contains(song.id) ? song.writtenSeconds : song.plannedLength
+        return max(0, length - timing.crossfade - position)
     }
 
     // MARK: When nothing can be written
@@ -450,6 +548,7 @@ final class RadioStation {
     /// a filler if needed) and the new one crossfades in as soon as its intro is ready, like Next.
     private func retune() {
         guard state != .idle else { return }
+        cancelSleepFade()
         if let current = currentSong { queue.removeAll { $0.songID > current.id } }   // written in the old mood
         quickStartNext = true
         if let newest = songs.keys.max() {   // the song the writer is on, or just finished
@@ -592,6 +691,7 @@ final class RadioStation {
 
     /// Follows playback, renders and schedules what is due, and keeps the music from running dry.
     func pump() async {
+        followSleepTimer()
         guard state != .idle, !isPumping else { return }
         isPumping = true
         defer { isPumping = false }
@@ -623,7 +723,10 @@ final class RadioStation {
             currentSong = song
         }
         // (The next song came by itself, before the change: nothing is left to wait for.)
-        if let leaving = leavingID, let current = currentSong, current.id > leaving { leavingID = nil }
+        if let leaving = leavingID, let current = currentSong, current.id > leaving {
+            leavingID = nil
+            sleepSong = nil
+        }
         if isRetuning, currentMatchesSettings { isRetuning = false }
         secondsAhead = aheadNow()
         pacing = settings.budget.effective(under: conditions())
