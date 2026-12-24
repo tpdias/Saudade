@@ -154,7 +154,7 @@ private struct OnboardingLayer: View {
             if let step = onboarding.step, let copy = StepCopy.of(onboarding) {
                 Group {
                     if let target = copy.target, let anchor = anchors[target] {
-                        CoachMark(onboarding: onboarding, copy: copy, target: geo[anchor],
+                        CoachMark(onboarding: onboarding, copy: copy, step: step, target: geo[anchor],
                                   alsoOpen: step == .talk ? anchors[.talkField].map { geo[$0] } : nil, container: geo.size)
                     } else if cards && copy.target != .moods && copy.target != .generate
                                 && !(copy.target == .talk && Onboarding.talksInASheet) {
@@ -281,38 +281,14 @@ private struct OnboardingCard: View {
         ZStack(alignment: compact ? .bottom : .center) {
             Scrim()
             VStack(alignment: .leading, spacing: 0) {
-                Text(copy.title)
-                    .saudadeFont(.displayM)
-                    .fontWeight(.bold)
-                    .foregroundStyle(.white)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($focused)
-                Text(copy.body)
-                    .saudadeFont(.body)
-                    .fontWeight(.medium)
-                    .foregroundStyle(.white.opacity(0.9))
-                    .tint(style.glow)
-                    .modifier(SpokenBody(text: copy.spokenBody))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, SaudadeSpace.s8)
-                HStack {
-                    if step != .done {
-                        Button("Skip") { onboarding.skip() }
-                            .buttonStyle(OnboardingSkipStyle())
-                            .keyboardShortcut(.cancelAction)
-                            .accessibilityIdentifier("onboarding-skip")
-                    }
-                    Spacer(minLength: SaudadeSpace.s12)
-                    if let action = copy.action {
-                        Button(action) { onboarding.next() }
-                            .buttonStyle(OnboardingNextStyle())
-                            .disabled(!copy.actionEnabled)
-                            .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
-                            .keyboardShortcut(.defaultAction)
-                            .accessibilityIdentifier("onboarding-next")
-                    }
+                // The words scroll when they don't fit (the largest text sizes), so the buttons
+                // are always on screen.
+                ViewThatFits(in: .vertical) {
+                    words
+                    ScrollView { words }.scrollBounceBehavior(.basedOnSize)
                 }
-                .padding(.top, SaudadeSpace.s20)
+                OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
+                    .padding(.top, SaudadeSpace.s20)
                 if step == .writing {
                     WritingBar(progress: onboarding.writingProgress)
                         .padding(.top, SaudadeSpace.s12)
@@ -346,6 +322,86 @@ private struct OnboardingCard: View {
             focused = true
             withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { appeared = true }
         }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(copy.title)
+                .saudadeFont(.displayM)
+                .fontWeight(.bold)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($focused)
+            Text(copy.body)
+                .saudadeFont(.body)
+                .fontWeight(.medium)
+                .foregroundStyle(.white.opacity(0.9))
+                .tint(style.glow)
+                .modifier(SpokenBody(text: copy.spokenBody))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, SaudadeSpace.s8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Buttons
+
+/// Skip and the step's own button, on a card or a callout: side by side, or stacked when the
+/// text is too large for that.
+private struct OnboardingButtons: View {
+    let onboarding: Onboarding
+    let copy: StepCopy
+    let step: Onboarding.Step
+    /// On a card, Skip is at the leading edge and Return presses the step's button.
+    let isCard: Bool
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SaudadeSpace.s12) {
+                if !isCard { Spacer(minLength: 0) }
+                skip
+                if isCard { Spacer(minLength: 0) }
+                actions
+            }
+            VStack(alignment: .trailing, spacing: SaudadeSpace.s4) {
+                actions
+                skip
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder private var skip: some View {
+        if !isCard || step != .done {
+            Button("Skip") { onboarding.skip() }
+                .buttonStyle(OnboardingSkipStyle())
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("onboarding-skip")
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if let action = copy.action {
+            Button(action) { onboarding.next() }
+                .buttonStyle(OnboardingNextStyle())
+                .disabled(!copy.actionEnabled)
+                .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
+                .keyboardShortcut(isCard ? .defaultAction : nil)
+                .accessibilityIdentifier("onboarding-next")
+        }
+    }
+}
+
+/// Fingers get at least 44 pt; the Mac's pointer keeps the button's own size.
+private struct TouchTarget: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        #else
+        content
+        #endif
     }
 }
 
@@ -389,15 +445,19 @@ private struct OnboardingNextStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var pop = false
+        @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 14
 
         var body: some View {
             configuration.label
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: size, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(style.onGlow.opacity(isEnabled ? 1 : 0.6))
                 .padding(.horizontal, 18).padding(.vertical, 8)
                 .background(Capsule().fill(isEnabled ? style.glow : .white.opacity(0.18)))
                 .shadow(color: style.glow.opacity(isEnabled ? 0.6 : 0), radius: configuration.isPressed ? 4 : 10)
                 .scaleEffect(configuration.isPressed ? 0.95 : (pop ? 1.12 : 1))
+                .modifier(TouchTarget())
                 .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
                 .onChange(of: isEnabled) { _, now in
                     guard now, !reduceMotion else { return }
@@ -419,11 +479,21 @@ private struct OptionalHint: ViewModifier {
 }
 
 private struct OnboardingSkipStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white.opacity(configuration.isPressed ? 0.5 : 0.75))
-            .padding(.vertical, 6)
+    func makeBody(configuration: Configuration) -> some View { SkipBody(configuration: configuration) }
+
+    private struct SkipBody: View {
+        let configuration: ButtonStyleConfiguration
+        @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 13
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: size, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .foregroundStyle(.white.opacity(configuration.isPressed ? 0.5 : 0.75))
+                .padding(.vertical, 6)
+                .modifier(TouchTarget())
+        }
     }
 }
 
@@ -432,6 +502,7 @@ private struct OnboardingSkipStyle: ButtonStyle {
 private struct CoachMark: View {
     let onboarding: Onboarding
     let copy: StepCopy
+    let step: Onboarding.Step
     let target: CGRect
     /// Another place that takes taps, which the callout stays above (Talk's text field).
     var alsoOpen: CGRect? = nil
@@ -529,20 +600,7 @@ private struct CoachMark: View {
                 words.fixedSize(horizontal: false, vertical: true).hidden()
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { wordsHeight = $0 }
             }
-            HStack(spacing: SaudadeSpace.s12) {
-                Spacer(minLength: 0)
-                Button("Skip") { onboarding.skip() }
-                    .buttonStyle(OnboardingSkipStyle())
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("onboarding-skip")
-                if let action = copy.action {
-                    Button(action) { onboarding.next() }
-                        .buttonStyle(OnboardingNextStyle())
-                        .disabled(!copy.actionEnabled)
-                        .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
-                        .accessibilityIdentifier("onboarding-next")
-                }
-            }
+            OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: false)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { buttonsHeight = $0 }
             .padding(.top, SaudadeSpace.s12)
         }
