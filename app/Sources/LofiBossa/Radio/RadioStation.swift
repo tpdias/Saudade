@@ -149,6 +149,12 @@ final class RadioStation {
     @ObservationIgnored private var outputGeneration = 0
     /// The song `skip` cut short; the writer stops extending it.
     @ObservationIgnored private var skippedSongID: Int?
+    /// The song the writer is on (nil between songs).
+    @ObservationIgnored private var writingSongID: Int?
+    /// Set by `keepWriting`: this song is written to its end without waiting for room.
+    @ObservationIgnored private var keptSongID: Int?
+    /// More of a song was written (the whole of it so far).
+    @ObservationIgnored var onSongGrew: ((RadioSong) -> Void)?
     /// The generate or extend job running now, so `skip` can cancel it.
     @ObservationIgnored private var job: Task<SongSnapshot, Error>?
     /// The pace of that job, changed while it runs (see `busyShareNow`).
@@ -275,6 +281,8 @@ final class RadioStation {
         ticker?.cancel()
         writer = nil
         ticker = nil
+        writingSongID = nil
+        keptSongID = nil
         if let current = currentSong { remember(current) }
         output.stop()
         mixer.reset()
@@ -400,6 +408,20 @@ final class RadioStation {
         guard let current = currentSong else { return nil }
         return songs[current.id] ?? current
     }
+
+    /// `song` with everything written of it by now.
+    func latest(_ song: RadioSong) -> RadioSong { songs[song.id] ?? song }
+
+    /// A song was saved: if it is still being written, it is written to its end now, even while
+    /// the Radio is paused, and `onSongGrew` tells of each new part. Next, a new mood and Turn Off
+    /// still end it. False if nothing more is coming.
+    func keepWriting(_ id: Int) -> Bool {
+        guard writingSongID == id, skippedSongID != id else { return false }
+        keptSongID = id
+        return true
+    }
+
+    func isWriting(_ id: Int) -> Bool { writingSongID == id }
 
     // MARK: History
 
@@ -677,10 +699,11 @@ final class RadioStation {
     }
 
     /// Waits until `seconds` more fit within the budget's ahead time.
-    private func waitForRoom(_ seconds: Double) async throws {
+    private func waitForRoom(_ seconds: Double, of songID: Int? = nil) async throws {
         roomWanted = seconds
         defer { roomWanted = nil }
-        while hasNoRoom(for: seconds), !quickStartNext {   // a retune doesn't wait
+        // A retune doesn't wait, and nor does the rest of a song that was saved.
+        while hasNoRoom(for: seconds), !quickStartNext, songID == nil || songID != keptSongID {
             try await Task.sleep(for: timing.wait)
         }
         try Task.checkCancellation()
@@ -738,6 +761,8 @@ final class RadioStation {
         demoSongID = nil
         song.snapshot = keepingMix(first, of: song.snapshot)
         songs[song.id] = song
+        writingSongID = song.id
+        defer { if writingSongID == song.id { writingSongID = nil } }
         songsWritten += 1
         lastError = nil
         writingProblem = nil
@@ -746,7 +771,7 @@ final class RadioStation {
 
         while song.plannedLength - song.writtenSeconds >= 1, skippedSongID != song.id {
             let step = min(timing.stretch, song.plannedLength - song.writtenSeconds)
-            try await waitForRoom(step)
+            try await waitForRoom(step, of: song.id)
             if skippedSongID == song.id { break }
             let before = song.writtenSeconds
             let longer: SongSnapshot
@@ -762,6 +787,7 @@ final class RadioStation {
             song.snapshot = keepingMix(longer, of: song.snapshot)
             songs[song.id] = song
             queue.append(.cut(song.snapshot, songID: song.id, from: before, to: song.writtenSeconds, startsSong: false))
+            onSongGrew?(song)
         }
         finished.append(song.id)
         songLog.append(RadioSongSummary(id: song.id, key: song.key, tempo: song.tempo, length: song.writtenSeconds))

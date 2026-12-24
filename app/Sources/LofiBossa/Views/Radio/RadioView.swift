@@ -125,12 +125,13 @@ struct RadioPlayerPanel: View {
                 .fixedSize(horizontal: false, vertical: true)   // the stage, not the band, takes spare height
             RadioLanes(station: station, compact: compact)
                 .frame(maxHeight: .infinity)
-            RadioTransport(station: station, compact: compact, isSaved: isSaved, save: { save() })
+            RadioTransport(station: station, compact: compact, saved: station.songToSave.flatMap { session.savedProject(ofRadioSong: $0.id) },
+                           save: { save() }, open: open)
                 .fixedSize(horizontal: false, vertical: true)
             RadioSteerBar(station: station, compact: compact)
                 .fixedSize(horizontal: false, vertical: true)
             if let saved { savedNote(saved) }
-            RadioHistoryList(station: station) { save($0) }
+            RadioHistoryList(station: station, save: { save($0) }, open: open)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: saved?.id)
@@ -141,7 +142,10 @@ struct RadioPlayerPanel: View {
         }
     }
 
-    private var isSaved: Bool { saved != nil && saved?.name == station.songToSave?.title }
+    private func open(_ project: Project) {
+        station.pause()
+        session.open(project)
+    }
 
     /// Saves `song` (from Recently played), or the song playing now.
     private func save(_ song: RadioSong? = nil) {
@@ -160,10 +164,7 @@ struct RadioPlayerPanel: View {
             Text("Saved “\(project.name)”").saudadeFont(.body).foregroundStyle(Color.ink)
                 .lineLimit(2)
             Spacer(minLength: SaudadeSpace.s8)
-            Button("Open") {
-                station.pause()
-                session.open(project)
-            }
+            Button("Open") { open(project) }
             .buttonStyle(.saudadeSecondary)
             .controlSize(.small)
             .accessibilityIdentifier("radio-open-saved")
@@ -282,8 +283,10 @@ struct RadioOnAir: View {
 struct RadioTransport: View {
     let station: RadioStation
     var compact = false
-    let isSaved: Bool
+    /// The project the song playing is saved as: Save is Open then.
+    let saved: Project?
     let save: () -> Void
+    let open: (Project) -> Void
 
     @Environment(AppSession.self) private var session
     @Environment(\.saudadeStyle) private var style
@@ -354,15 +357,15 @@ struct RadioTransport: View {
     }
 
     private var saveButton: some View {
-        Button(action: save) {
-            Label(isSaved ? L("Saved") : L("Save"), systemImage: isSaved ? "bookmark.fill" : "bookmark")
+        Button { if let saved { open(saved) } else { save() } } label: {
+            Label(saved != nil ? L("Open") : L("Save"), systemImage: saved != nil ? "bookmark.fill" : "bookmark")
         }
         .buttonStyle(RadioStageButtonStyle(showsTitle: true))
         .fixedSize()
         .disabled(station.currentSong == nil)
-        .accessibilityLabel("Save Song")
-        .accessibilityHint("Keeps this song in your library, to edit and export")
-        .accessibilityIdentifier("radio-save")
+        .accessibilityLabel(saved != nil ? L("Open Song") : L("Save Song"))
+        .accessibilityHint(saved != nil ? L("Pauses the Radio and opens the saved song") : L("Keeps this song in your library, to edit and export"))
+        .accessibilityIdentifier(saved != nil ? "radio-open-song" : "radio-save")
     }
 
     @ViewBuilder private var offButton: some View {
@@ -517,10 +520,11 @@ struct RadioSteerBar: View {
 // MARK: Recently played
 
 /// The last songs heard (newest first, at most five), each with its mood picture, key and tempo
-/// and a Save button, so a song that has gone by can still be kept.
+/// and a Save button, so a song that has gone by can still be kept. Once saved, Open.
 struct RadioHistoryList: View {
     let station: RadioStation
     let save: (RadioSong) -> Void
+    let open: (Project) -> Void
     @Environment(AppSession.self) private var session
 
     var body: some View {
@@ -539,8 +543,10 @@ struct RadioHistoryList: View {
                         if song.id != songs.first?.id {
                             Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
                         }
-                        RadioHistoryRow(song: song, rating: station.ratings[song.id],
-                                        isSaved: session.savedRadioSongs[song.id] != nil) { save(song) }
+                        let saved = session.savedProject(ofRadioSong: song.id)
+                        RadioHistoryRow(song: song, rating: station.ratings[song.id], isSaved: saved != nil) {
+                            if let saved { open(saved) } else { save(song) }
+                        }
                     }
                 }
             }
@@ -554,12 +560,12 @@ struct RadioHistoryList: View {
     }
 }
 
-/// One song in Recently played: its picture, title, KEY · BPM, its 👍 / 👎 if rated, and Save.
+/// One song in Recently played: its picture, title, KEY · BPM, its 👍 / 👎 if rated, and Save (or Open).
 struct RadioHistoryRow: View {
     let song: RadioSong
     let rating: RadioRating?
     let isSaved: Bool
-    let save: () -> Void
+    let saveOrOpen: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -586,16 +592,15 @@ struct RadioHistoryRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
-                Button(action: save) {
-                    Label(isSaved ? L("Saved") : L("Save"), systemImage: isSaved ? "bookmark.fill" : "bookmark")
+                Button(action: saveOrOpen) {
+                    Label(isSaved ? L("Open") : L("Save"), systemImage: isSaved ? "bookmark.fill" : "bookmark")
                 }
                 .buttonStyle(.saudadeSecondary)
                 .controlSize(.small)
                 .fixedSize()
-                .disabled(isSaved)
-                .accessibilityLabel(isSaved ? L("Saved \(song.title)") : L("Save \(song.title)"))
-                .accessibilityHint(isSaved ? "" : L("Keeps this song in your library, to edit and export"))
-                .accessibilityIdentifier("radio-history-save-\(song.id)")
+                .accessibilityLabel(isSaved ? L("Open \(song.title)") : L("Save \(song.title)"))
+                .accessibilityHint(isSaved ? L("Pauses the Radio and opens the saved song") : L("Keeps this song in your library, to edit and export"))
+                .accessibilityIdentifier("radio-history-\(isSaved ? "open" : "save")-\(song.id)")
             }
         }
         .padding(.vertical, SaudadeSpace.s8)

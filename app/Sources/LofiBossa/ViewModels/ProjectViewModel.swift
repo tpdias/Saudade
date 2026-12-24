@@ -1019,6 +1019,18 @@ final class ProjectViewModel {
         project.modifiedAt = stored.modifiedAt
     }
 
+    /// The person is changing the notes, or the model is: a longer copy must not land under that.
+    var isChangingNotes: Bool { isPianoRollOpen || isGeneratorBusy }
+
+    /// The Radio wrote more of this song, saved while it was being written: `longer` is this
+    /// project with only that added. Playback carries on where it is.
+    func adoptLongerSong(_ longer: Project) {
+        guard !isDiscarded else { return }
+        project = longer
+        persist()
+        if let snapshot = project.currentSnapshot { loadIntoAudio(snapshot, resumeIfPlaying: true) }
+    }
+
     /// The song was deleted: this view model stops for good and saves nothing more, even if a
     /// write it cancelled still answers. Opening the song again makes a new one from the library.
     func discard() {

@@ -193,6 +193,154 @@ final class RadioFixesTests: XCTestCase {
         player.stop()
     }
 
+    // MARK: 5. Saving a song being written
+
+    private struct Saving { let session: AppSession, station: RadioStation, output: ManualOutput, song: RadioSong, project: Project }
+
+    /// The Radio on, its first song part-written, playing and saved.
+    private func saveWhileWriting() async throws -> Saving {
+        let (station, output) = makeStation(FakeGeneratorClient())
+        let session = AppSession(store: store, generator: FakeGeneratorClient(), radio: station)
+        station.start()
+        await pump(station, until: { station.state == .playing && station.isWriterWaitingForRoom }, "the first song plays")
+        let song = try XCTUnwrap(station.songToSave)
+        XCTAssertLessThan(song.writtenSeconds, song.plannedLength - 10, "still being written")
+        let project = try XCTUnwrap(session.saveRadioSong())
+        return Saving(session: session, station: station, output: output, song: song, project: project)
+    }
+
+    private func stored(_ s: Saving) throws -> Project { try XCTUnwrap(store.projects.first { $0.id == s.project.id }) }
+
+    /// Plays until the saved song is written to its end.
+    private func finishWriting(_ s: Saving) async {
+        await pump(s.station, until: {
+            s.output.advance(1)
+            return s.station.songLog.contains { $0.id == s.song.id }
+        }, "the song is finished")
+    }
+
+    func testASavedSongIsCompleted() async throws {
+        let s = try await saveWhileWriting()
+        await finishWriting(s)
+        let project = try stored(s)
+        XCTAssertEqual(project.currentSnapshot?.lengthSeconds ?? 0, s.song.plannedLength, accuracy: 1)
+        XCTAssertEqual(project.versions.count, 1)
+        XCTAssertEqual(project.lengthSeconds, s.song.plannedLength, accuracy: 1)
+        s.station.stop()
+    }
+
+    func testSavingTwiceMakesOneProject() async throws {
+        let s = try await saveWhileWriting()
+        XCTAssertEqual(s.session.saveRadioSong()?.id, s.project.id)
+        XCTAssertEqual(store.projects.count, 1)
+        XCTAssertEqual(s.session.savedProject(ofRadioSong: s.song.id)?.id, s.project.id)
+        s.station.stop()
+    }
+
+    /// Open pauses the Radio: the song is still written to its end, and the open copy gets it.
+    func testTheOpenCopyIsCompletedWhileTheRadioIsPaused() async throws {
+        let s = try await saveWhileWriting()
+        s.station.pause()
+        s.session.open(s.project)
+        let model = try XCTUnwrap(s.session.activeModel)
+        model.play()
+        let played = s.output.playedSeconds
+        await pump(s.station, until: { s.station.songLog.contains { $0.id == s.song.id } }, "the song is finished")
+        XCTAssertEqual(s.output.playedSeconds, played, "the Radio stays paused")
+        XCTAssertTrue(model.isPlaying)
+        XCTAssertEqual(model.duration, s.song.plannedLength, accuracy: 1)
+        XCTAssertEqual(try stored(s).versions, model.project.versions)
+        model.setVolume(0.3, for: .piano)
+        XCTAssertEqual(try stored(s).currentSnapshot?.lengthSeconds ?? 0, s.song.plannedLength, accuracy: 1)
+        model.teardown()
+        s.station.stop()
+    }
+
+    func testAFolderAndAPictureDontStopIt() async throws {
+        let s = try await saveWhileWriting()
+        let rain = store.createFolder(name: "Rain")
+        s.session.move(s.project.id, to: rain.id)
+        await finishWriting(s)
+        XCTAssertEqual(try stored(s).folderID, rain.id)
+        XCTAssertEqual(try stored(s).lengthSeconds, s.song.plannedLength, accuracy: 1)
+        s.station.stop()
+    }
+
+    /// Nothing written later may touch a song the person has changed.
+    private func checkItStopsAfter(_ what: String, line: UInt = #line, _ change: (Saving, ProjectViewModel) -> Void) async throws {
+        let s = try await saveWhileWriting()
+        s.session.open(s.project)
+        let model = try XCTUnwrap(s.session.activeModel)
+        change(s, model)
+        let before = try stored(s)
+        await finishWriting(s)
+        var after = try stored(s)
+        after.modifiedAt = before.modifiedAt
+        XCTAssertEqual(after, before, what, line: line)
+        if let live = s.session.activeModel { XCTAssertEqual(live.project.versions, after.versions, what, line: line) }
+        s.session.activeModel?.teardown()
+        s.station.stop()
+    }
+
+    func testAChangedSongGetsNothingMore() async throws {
+        try await checkItStopsAfter("a new mix") { _, model in model.setVolume(0.2, for: .bass) }
+        try await checkItStopsAfter("a cut section") { _, model in
+            model.selectSection(track: .piano, from: 2, to: 6)
+            model.deleteSection()
+        }
+        try await checkItStopsAfter("an edit undone") { _, model in
+            model.selectSection(track: .piano, from: 2, to: 6)
+            model.deleteSection()
+            model.undoVersion()
+        }
+        try await checkItStopsAfter("an open piano roll") { _, model in model.openEditor(for: .piano) }
+        try await checkItStopsAfter("a new tempo") { _, model in model.setTempo(99) }
+        try await checkItStopsAfter("renamed in the library") { s, _ in s.session.rename(s.project.id, to: "Mine") }
+    }
+
+    func testATakeOfTheSavedSongIsNotOverwritten() async throws {
+        let s = try await saveWhileWriting()
+        s.session.open(s.project)
+        let model = try XCTUnwrap(s.session.activeModel)
+        (s.session.generator as? FakeGeneratorClient)?.delay = .milliseconds(100)
+        model.extend()
+        await finishWriting(s)
+        for _ in 0..<400 where model.isGeneratorBusy { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.project.versions.count, 2)
+        XCTAssertEqual(model.project.versions[0].snapshot, s.project.versions[0].snapshot)
+        XCTAssertEqual(try stored(s).versions, model.project.versions)
+        model.teardown()
+        s.station.stop()
+    }
+
+    func testUndoingADeleteBringsBackTheSongAsItWas() async throws {
+        let s = try await saveWhileWriting()
+        s.session.delete(s.project.id)
+        XCTAssertNil(s.session.savedProject(ofRadioSong: s.song.id))
+        try XCTUnwrap(s.session.toast?.action).perform()
+        await finishWriting(s)
+        let project = try stored(s)
+        XCTAssertNil(project.deletedAt)
+        XCTAssertEqual(project.versions, s.project.versions)
+        XCTAssertEqual(project.lengthSeconds, s.project.lengthSeconds)
+        s.station.stop()
+    }
+
+    func testSavingAgainAfterADelete() async throws {
+        let s = try await saveWhileWriting()
+        s.session.delete(s.project.id)
+        await finishWriting(s)
+        XCTAssertNotNil(try stored(s).deletedAt)
+        XCTAssertEqual(s.session.saveRadioSong(s.song)?.id, s.project.id, "the same one, back from Recently Deleted")
+        XCTAssertNil(try stored(s).deletedAt)
+        store.permanentlyDelete(s.project)
+        let again = try XCTUnwrap(s.session.saveRadioSong(s.song))
+        XCTAssertNotEqual(again.id, s.project.id)
+        XCTAssertEqual(again.lengthSeconds, s.song.plannedLength, accuracy: 1, "with all that was written since")
+        XCTAssertEqual(store.projects.count, 1)
+        s.station.stop()
+    }
+
     // MARK: 6. No model
 
     func testTheWholeDemoLoopsWhileNothingCanBeWritten() async throws {
