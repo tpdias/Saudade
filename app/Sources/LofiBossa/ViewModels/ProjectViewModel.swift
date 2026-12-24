@@ -26,7 +26,8 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 final class ProjectViewModel {
     private(set) var project: Project
     let generator: any GeneratorClient
-    private let audio = AudioEngine()
+    /// (Readable for the tests, which stop its engine the way the system does.)
+    @ObservationIgnored private(set) var audio = AudioEngine()
     /// The mixed output, for tests that listen to what the app plays.
     var audioOutput: AVAudioNode { audio.outputNode }
     private let store: ProjectStore
@@ -126,6 +127,7 @@ final class ProjectViewModel {
         self.project = project
         self.store = store
         self.generator = generator
+        listenToAudio()
         if let snapshot = project.currentSnapshot { loadIntoAudio(snapshot) }
     }
 
@@ -1080,6 +1082,7 @@ final class ProjectViewModel {
 
     /// Sounds a note through the track's instrument and effects, for auditioning while editing.
     func previewNote(pitch: Int, velocity: Int, track: TrackID, length: Double = 0.35) {
+        if !audio.engine.isRunning { try? takeAudioSession() }
         audio.preview(pitch: pitch, velocity: velocity, track: track, length: length)
         lastPreview = (pitch, velocity, track, length, .now.addingTimeInterval(length))
     }
@@ -1354,7 +1357,9 @@ final class ProjectViewModel {
         guard let snapshot = displayedSnapshot else { return }
         if needsAudioLoad { loadIntoAudio(snapshot) }   // Play in the middle of a drag
         onWillPlay?()
+        recovery?.cancel()
         do {
+            try takeAudioSession()
             try audio.play()
             isPlaying = true
             ticker?.invalidate()
@@ -1362,11 +1367,70 @@ final class ProjectViewModel {
                 MainActor.assumeIsolated { self?.tick() }
             }
         } catch {
+            if isPlaying { pause() }   // it was playing (a reload): it isn't any more
             fail(.play, L("Couldn't start audio."), error)
         }
     }
 
+    /// On iPhone and iPad a call or another app may have ended the audio session.
+    private func takeAudioSession() throws {
+        #if os(iOS)
+        try AudioSessionController.shared.reactivate()
+        #endif
+    }
+
+    // MARK: When the sound stops by itself
+
+    @ObservationIgnored private var recovery: Task<Void, Never>?
+    /// How often the sound was started again after an output change, for tests.
+    @ObservationIgnored private(set) var recoveryCount = 0
+
+    private func listenToAudio() {
+        audio.observe(onStop: { [weak self] in Task { @MainActor in self?.outputChanged() } },
+                      onReset: { [weak self] in Task { @MainActor in self?.rebuildAudio() } })
+    }
+
+    /// The output changed and the engine stopped: the song carries on from where it was. A short
+    /// wait first, as in `RadioPlayer`: a change often comes as several in a row, and when
+    /// headphones come out on iPhone or iPad the song is about to be paused, not to go on aloud.
+    /// (A paused song needs nothing: Play starts the engine again.)
+    private func outputChanged() {
+        guard isPlaying else { return }
+        recovery?.cancel()
+        recovery = Task { [weak self] in
+            var failure: Error?
+            for wait in [150, 500, 1000] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard !Task.isCancelled, let self, self.isPlaying, self.audio.hasStoppedByItself else { return }
+                if self.position >= self.audio.seconds {   // only the last notes were ringing out
+                    self.pause()
+                    self.seek(to: 0)
+                    return
+                }
+                do {
+                    try self.takeAudioSession()
+                    try self.audio.restart(at: self.position)
+                    self.recoveryCount += 1
+                    return
+                } catch { failure = error }
+            }
+            guard let self, let failure else { return }
+            self.pause()
+            self.fail(.play, L("Couldn't start audio."), failure)
+        }
+    }
+
+    /// The system's audio service restarted (iPhone and iPad), which leaves every audio object dead:
+    /// makes them again, with the song paused where it was. Playing again is up to the person.
+    func rebuildAudio() {
+        pause()
+        audio = AudioEngine()
+        listenToAudio()
+        if let snapshot = displayedSnapshot { loadIntoAudio(snapshot) }
+    }
+
     func pause() {
+        recovery?.cancel()
         audio.stop()
         ticker?.invalidate(); ticker = nil
         isPlaying = false

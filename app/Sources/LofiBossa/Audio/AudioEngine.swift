@@ -9,7 +9,8 @@ final class AudioEngine {
 
     /// Optional only so `deinit` can release it inside `AudioGraphLock`; it is never nil before.
     private var engineStorage: AVAudioEngine? = AVAudioEngine()
-    private var engine: AVAudioEngine { engineStorage! }
+    /// (Not private for the tests, which stop it the way the system does.)
+    var engine: AVAudioEngine { engineStorage! }
     private var samplers: [TrackID: AVAudioUnitSampler] = [:]
     private var chains: [TrackID: TrackChain] = [:]
     private var loadedPrograms: [TrackID: UInt8] = [:]
@@ -93,6 +94,7 @@ final class AudioEngine {
     /// released after `deinit`, and their dealloc (which stops and uninitializes the graph) could
     /// overlap the Radio renderer starting its own engine on another thread.
     deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
         AudioGraphLock.run {
             sequencer?.stop()
             sequencer = nil
@@ -145,8 +147,48 @@ final class AudioEngine {
 
     func start() throws {
         try AudioGraphLock.run {
-            if !engine.isRunning { try engine.start() }
+            guard !engine.isRunning else { return }
+            if let startFailure { throw startFailure }
+            if vinylGate { needsRestart = true }
+            if hasRun { reloadInstruments() }
+            try engine.start()
+            hasRun = true
         }
+    }
+    /// For tests: what `start` fails with.
+    var startFailure: Error?
+
+    // MARK: When the engine stops by itself
+
+    private var observers: [NSObjectProtocol] = []
+    /// The engine ran since the instruments were last loaded: once it stops, for whatever reason,
+    /// the samplers have lost them (see `reloadInstruments`), so the next start loads them first.
+    private var hasRun = false
+    /// The engine stopped under a playing song and something else (a previewed note) started it
+    /// again: the sequencer still has to be.
+    private var needsRestart = false
+    /// The song should be sounding and isn't.
+    var hasStoppedByItself: Bool { vinylGate && (needsRestart || !engine.isRunning) }
+
+    /// `onStop`: the output changed (headphones, another speaker, a new sample rate), so the system
+    /// stopped the engine. `onReset`: the system's audio service restarted, so this whole object is
+    /// dead and has to be made again. Both can come on a thread of the engine's own, where it must
+    /// not be touched. Only live playback listens; exports and the Radio's renderer don't.
+    func observe(onStop: @escaping @Sendable () -> Void, onReset: @escaping @Sendable () -> Void) {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
+                                            queue: nil) { _ in onStop() })
+        #if os(iOS)
+        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil,
+                                            queue: nil) { _ in onReset() })
+        #endif
+    }
+
+    /// Plays on from `place` after the engine stopped by itself.
+    func restart(at place: Double) throws {
+        sequencer?.stop()
+        position = place
+        try play()
     }
 
     // MARK: Sound
@@ -198,6 +240,7 @@ final class AudioEngine {
         let programs = loadedPrograms
         loadedPrograms = [:]
         for (id, program) in programs { setInstrument(program, for: id) }
+        hasRun = false
     }
 
     func setVolume(_ volume: Double, for id: TrackID) {
@@ -300,10 +343,7 @@ final class AudioEngine {
         }
         seconds = snapshot.lengthSeconds
         sequencer.currentPositionInSeconds = 0
-        if wasRunning {
-            reloadInstruments()
-            try? engine.start()
-        }
+        if wasRunning { try? start() }   // loads the instruments again first
     }
 
     var isPlaying: Bool { sequencer?.isPlaying ?? false }
@@ -321,6 +361,7 @@ final class AudioEngine {
         resetControllers()
         try sequencer.start()
         vinylGate = true
+        needsRestart = false
     }
 
     /// Pitch bend back to centre and expression full on every sampler. The wobble and pump
