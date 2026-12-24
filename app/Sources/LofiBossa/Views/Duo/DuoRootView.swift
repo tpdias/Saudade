@@ -20,7 +20,7 @@ struct DuoRootView: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        Group {
+        StoreNoticesStack(store: session.store) {
             switch session.selection {
             case .project(let id):
                 if let model = session.activeModel, model.project.id == id {
@@ -39,6 +39,7 @@ struct DuoRootView: View {
                 DuoLibraryView(axis: mode == .tabletop ? .horizontal : .vertical)
             }
         }
+        .sessionToast(session, overMiniPlayer: true)
         .background(Color.lfbWindow.ignoresSafeArea())
     }
 }
@@ -112,6 +113,7 @@ struct DuoTwoPageProjectView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
             if model.displayedSnapshot != nil { showExport = true }
         }
+        .onExportRequest(model) { showExport = true }
     }
 }
 #endif

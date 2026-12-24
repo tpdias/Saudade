@@ -32,8 +32,8 @@ struct ProgressAnnouncements: ViewModifier {
                 post("New take ready")
             } else if let track = old.rewriting, new.rewriting == nil, new.failure == nil {
                 post("\(track.title) rewritten")
-            } else if old.exporting && !new.exporting {
-                post(new.exported.map { "Export finished, \($0)" } ?? "Export failed")
+            } else if old.exporting && !new.exporting, let file = new.exported {
+                post("Export finished, \(file)")   // a failure is spoken above; a cancelled one isn't
             }
         }
     }

@@ -66,7 +66,12 @@ struct DuoLibraryView: View {
                 }
                 .padding(.horizontal, 8)
             }
+            // On the list's page, so it doesn't cross the fold.
+            MiniPlayer()
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 8)
         }
+        .animation(.easeInOut(duration: 0.2), value: session.backgroundModel != nil)
     }
 
     private func row(_ project: Project) -> some View {
@@ -97,7 +102,7 @@ struct DuoLibraryView: View {
             Button("Duplicate") { selectedID = session.store.duplicate(project).id }
             Button("Copy Seed") { if let s = project.current?.snapshot.seed { Pasteboard.copy(String(s)) } }
             Divider()
-            Button("Delete", role: .destructive) { session.store.moveToTrash(project) }
+            Button("Delete", role: .destructive) { session.delete(project.id) }
         }
     }
 
@@ -135,12 +140,7 @@ struct DuoLibraryView: View {
                         .buttonStyle(DuoIconButtonStyle(solid: true))
                         .accessibilityLabel("Duplicate")
                     Button {
-                        session.open(project)
-                        // The project page has to be on screen to hear the request.
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(300))
-                            NotificationCenter.default.post(name: .lfbExport, object: nil)
-                        }
+                        session.export(project)
                     } label: { Image(systemName: "square.and.arrow.up") }
                         .buttonStyle(DuoIconButtonStyle(solid: true))
                         .disabled(project.current == nil)

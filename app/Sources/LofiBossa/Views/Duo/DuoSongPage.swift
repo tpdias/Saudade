@@ -116,7 +116,8 @@ struct DuoNavBar: View {
     }
 
     private var subtitle: String {
-        let tail = showsActions ? L("Saved") : (model.project.current.map { L("Version \($0.number)") } ?? L("Not generated yet"))
+        let isSaved = if case .failed = session.store.saveState { false } else { true }
+        let tail = showsActions ? (isSaved ? L("Saved") : L("Not saved")) : (model.project.current.map { L("Version \($0.number)") } ?? L("Not generated yet"))
         return "\(model.project.style.title) · \(formatTimecode(model.project.lengthSeconds)) · \(tail)"
     }
 
@@ -142,10 +143,7 @@ struct DuoNavBar: View {
             } label: { Label("Generation Options", systemImage: "slider.horizontal.3") }
             Divider()
             Button(role: .destructive) {
-                if model.isPianoRollOpen { model.closeEditor() }   // before the copy: its version goes to the trash too
-                let project = model.project
-                session.selection = .allProjects
-                session.store.moveToTrash(project)
+                session.delete(model.project.id)
             } label: { Label("Delete", systemImage: "trash") }
         } label: {
             Image(systemName: "ellipsis")
@@ -217,11 +215,11 @@ struct DuoStatusBanner: View {
                     }
                     Button("Cancel", action: model.cancelGenerate).buttonStyle(DuoPillButtonStyle())
                 }
-            case .failed(_, let detail, let scope) where scope == nil:
+            case .failed(let message, let detail, let scope) where scope == nil:
                 DuoBanner {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.lfbFailure)
-                    text("That take didn't finish.", "Your song is unchanged.")
-                    Button("Try again") { model.dismissError(); model.generate() }.buttonStyle(DuoPillButtonStyle(primary: true))
+                    text(Text(verbatim: message), "Your song is unchanged.")
+                    Button("Try again", action: model.retry).buttonStyle(DuoPillButtonStyle(primary: true))
                     if detail != nil {
                         Button("Details") { showDetails = true }.buttonStyle(DuoPillButtonStyle())
                     }
@@ -236,7 +234,10 @@ struct DuoStatusBanner: View {
     }
 
     private func text(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        (Text(title).fontWeight(.semibold) + Text(" ") + Text(detail).foregroundColor(.lfbTextSecondary))
+        text(Text(title), detail)
+    }
+    private func text(_ title: Text, _ detail: LocalizedStringKey) -> some View {
+        (title.fontWeight(.semibold) + Text(" ") + Text(detail).foregroundColor(.lfbTextSecondary))
             .font(.system(size: 14))
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)

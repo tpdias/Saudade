@@ -347,9 +347,7 @@ struct PhoneVersionsSheet: View {
 /// Format and range, fades, then Export; when it's done, Share… and Save to Files.
 struct PhoneExportSheet: View {
     @Bindable var model: ProjectViewModel
-    @State private var format: ProjectViewModel.ExportFormat = .m4a
-    @State private var range: ProjectViewModel.ExportRange = .whole
-    @State private var exportedHere = false
+    @Environment(\.dismiss) private var dismiss
     @State private var savingToFiles = false
     @State private var showVideo = false
 
@@ -358,20 +356,20 @@ struct PhoneExportSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                     PhoneSectionHead(L("Format"))
-                    Picker("Format", selection: $format) {
+                    Picker("Format", selection: $model.exportFormat) {
                         ForEach([ProjectViewModel.ExportFormat.wav, .m4a, .midi, .stems]) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .accessibilityHint(format.note)
+                    .accessibilityHint(model.exportFormat.note)
                     PhoneSectionHead(L("Range"))
-                    Picker("Range", selection: $range) {
+                    Picker("Range", selection: $model.exportRange) {
                         Text(L("Song · \(formatTimecode(model.duration))")).tag(ProjectViewModel.ExportRange.whole)
                         Text(model.loopRange.map { L("Loop · \(formatTimecode($0.upperBound - $0.lowerBound))") } ?? L("Loop"))
                             .tag(ProjectViewModel.ExportRange.loop)
                     }
                     .pickerStyle(.segmented)
                     .disabled(model.loopRange == nil)
-                    ExportOptionsSection(model: model, format: format)
+                    ExportOptionsSection(model: model, format: model.exportFormat)
                         .padding(.top, SaudadeSpace.s8)
                     Button("Video Soundtrack…") { showVideo = true }
                         .buttonStyle(.saudadePlain)
@@ -383,8 +381,9 @@ struct PhoneExportSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .onChange(of: format) { exportedHere = false; PhoneHaptics.selection() }
-        .onChange(of: range) { exportedHere = false; PhoneHaptics.selection() }
+        .exportSheet(of: model, dismiss: dismiss)
+        .onChange(of: model.exportFormat) { model.beginExport(); PhoneHaptics.selection() }
+        .onChange(of: model.exportRange) { model.beginExport(); PhoneHaptics.selection() }
         .sheet(isPresented: $showVideo) { VideoSoundtrackSheet(model: model) }
         .saudadeStyle(model.project.style)
     }
@@ -396,7 +395,7 @@ struct PhoneExportSheet: View {
                 Text("Rendering…").saudadeFont(.label).foregroundStyle(.ink2)
             }
             .frame(minHeight: SaudadeSize.Phone.hit)
-        } else if exportedHere, let result = model.exportResult {
+        } else if let result = model.exportResult {
             VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
                 HStack(spacing: SaudadeSpace.s8) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.statusReady)
@@ -412,12 +411,11 @@ struct PhoneExportSheet: View {
             }
         } else {
             Button {
-                guard let url = model.chooseExportDestination(format: format) else { return }
-                exportedHere = true
-                Task { await model.export(format: format, range: range, to: url) }
+                guard let url = model.chooseExportDestination(format: model.exportFormat) else { return }
+                model.startExport(to: url)
             } label: { Text("Export").frame(maxWidth: .infinity) }
             .buttonStyle(.saudadePrimary)
-            .disabled(!model.canExport(range: range) || model.project.currentSnapshot == nil)
+            .disabled(!model.canExport(range: model.exportRange) || model.project.currentSnapshot == nil)
             .accessibilityIdentifier("export-go")
         }
     }

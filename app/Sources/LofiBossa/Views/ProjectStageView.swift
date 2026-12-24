@@ -47,6 +47,7 @@ struct ProjectStageView: View {
             .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
                 if snapshot != nil { showExportSheet = true }
             }
+            .onExportRequest(model) { showExportSheet = true }
     }
 
     private func showLog() {
@@ -143,8 +144,9 @@ struct ProjectScreen: View {
             OfflineBanner(reason: reason, onRestart: { Task { try? await model.generator.restart() } },
                           onShowLog: onShowLog)
         case .ready:
-            if case .failed(let message, let detail, let trackScope) = model.phase, trackScope == nil {
-                GenerationErrorBanner(message: message, detail: detail, onRetry: { model.dismissError(); model.generate() })
+            // A track's failed rewrite too: the lanes here only show the rewrite while it runs.
+            if case .failed(let message, let detail, _) = model.phase {
+                GenerationErrorBanner(message: message, detail: detail, onRetry: model.retry)
             }
         case .starting, .loadingModel:
             EmptyView()   // the band's meta line and the transport say Starting… / Getting the model ready…

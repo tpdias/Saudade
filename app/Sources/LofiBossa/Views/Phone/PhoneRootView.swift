@@ -9,29 +9,30 @@ import SwiftUI
 /// the open project, playback or a generation in progress.
 struct PhoneRootView: View {
     @Environment(AppSession.self) private var session
-    /// Set by the library's "Export…" so the project opens with the Export sheet up.
-    @State private var exportOnOpen = false
 
     var body: some View {
-        NavigationStack {
-            PhoneLibraryView(exportOnOpen: $exportOnOpen)
-                .navigationDestination(for: PhoneFolderRoute.self) { route in
-                    PhoneLibraryView(exportOnOpen: $exportOnOpen, folderID: route.id)
-                }
-                .navigationDestination(isPresented: projectIsOpen) {
-                    if let model = session.activeModel {
-                        PhoneProjectView(model: model, exportOnOpen: $exportOnOpen)
-                    .environment(\.noteReveal, model.notesRevealed)
-                            .id(model.project.id)
-                    } else {
-                        ProgressView()
+        StoreNoticesStack(store: session.store) {
+            NavigationStack {
+                PhoneLibraryView()
+                    .navigationDestination(for: PhoneFolderRoute.self) { route in
+                        PhoneLibraryView(folderID: route.id)
                     }
-                }
-                .navigationDestination(isPresented: radioIsOpen) {
-                    RadioView(station: session.radio)
-                }
+                    .navigationDestination(isPresented: projectIsOpen) {
+                        if let model = session.activeModel {
+                            PhoneProjectView(model: model)
+                        .environment(\.noteReveal, model.notesRevealed)
+                                .id(model.project.id)
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .navigationDestination(isPresented: radioIsOpen) {
+                        RadioView(station: session.radio)
+                    }
+            }
         }
         .tint(Color.lofiAccent)
+        .sessionToast(session, overMiniPlayer: true)
         .onAppear { PhoneOrientation.set(.portrait) }
         .onDisappear { PhoneOrientation.set(.all) }   // e.g. an iPad leaving narrow Split View
     }

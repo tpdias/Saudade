@@ -235,7 +235,7 @@ struct PhoneTrackCard: View {
             stagePill {
                 Image(systemName: "xmark.octagon.fill").foregroundStyle(Color.statusFailure)
                 Text(message).lineLimit(1)
-                Button("Try Again") { model.dismissError(); model.rewrite(id) }
+                Button("Try Again", action: model.retry)
                     .fontWeight(.semibold).foregroundStyle(style.glow)
             }
         }

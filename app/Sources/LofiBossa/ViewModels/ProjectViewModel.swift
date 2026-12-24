@@ -32,7 +32,22 @@ final class ProjectViewModel {
     private let store: ProjectStore
 
     // Generation
-    private(set) var phase: GenerationPhase = .idle
+    private(set) var phase: GenerationPhase = .idle {
+        didSet {
+            guard phase == .idle, let held = heldFailure else { return }
+            heldFailure = nil
+            phase = held
+        }
+    }
+    /// Playback or an export failed while something was being written: it shows once that is done.
+    @ObservationIgnored private var heldFailure: GenerationPhase?
+    /// What failed last, for Try Again.
+    private enum FailedAction {
+        case take, extend(by: Double), rewrite(TrackID, ClosedRange<Double>?), play, export
+    }
+    @ObservationIgnored private var failedAction = FailedAction.take
+    /// The rewrites that were waiting behind it: Try Again lines them up again.
+    @ObservationIgnored private var failedQueue: [PendingRewrite] = []
     var status: GeneratorStatus { generator.currentStatus }
     private var generateTask: Task<Void, Never>?
     /// One write at a time across songs (set by `AppSession`; nil = no waiting).
@@ -76,6 +91,9 @@ final class ProjectViewModel {
     /// Asks a compact layout (the iPhone) to present Talk, without putting the keyboard up: the
     /// tutorial's Talk step, whose starter chip should stay in view.
     var opensTalk = false
+    /// Asks the song's page to open the export sheet: Export… in the library, or Try Again after
+    /// an export failed. The page takes it with `onExportRequest`.
+    var opensExport = false
     /// While the tutorial "writes" this (ready-made) song: how much of it the stage shows, 0...1.
     var notesRevealed: Double?
 
@@ -90,6 +108,14 @@ final class ProjectViewModel {
     /// Called just before the song starts playing, so the Radio can step aside (one audio owner
     /// at a time; set by `AppSession`).
     @ObservationIgnored var onWillPlay: (() -> Void)?
+    /// Where the song is: its page is open, it is in the mini player, or neither (left while it
+    /// was being written). Playback only starts by itself where there are controls for it.
+    enum Place { case front, miniPlayer, away }
+    /// Set by `AppSession`.
+    @ObservationIgnored var place: () -> Place = { .front }
+    /// Called when everything asked for is written (a take, an extend or rewrites, with nothing
+    /// of this song left in line), so the session can say so when the song isn't in front.
+    @ObservationIgnored var onWritten: (() -> Void)?
     /// Called when a change to a track's notes in the piano roll is finished (a click, or the
     /// end of a drag): the tutorial's note step moves on.
     @ObservationIgnored var onNoteEdit: (() -> Void)?
@@ -113,6 +139,7 @@ final class ProjectViewModel {
         if isPianoRollOpen { closeEditor() }
         queue?.leave(project.id)
         generateTask?.cancel()
+        cancelExport()
     }
 
     // MARK: Derived state
@@ -155,9 +182,29 @@ final class ProjectViewModel {
     /// version list stays put until the roll closes); otherwise they move the version pointer.
     var canUndo: Bool { isPianoRollOpen ? canUndoNoteEdit : canUndoVersion }
     var canRedo: Bool { isPianoRollOpen ? canRedoNoteEdit : canRedoVersion }
-    var canUndoVersion: Bool { (currentIndex ?? 0) > 0 }
-    var canRedoVersion: Bool { (currentIndex ?? -1) < project.versions.count - 1 }
+    var canUndoVersion: Bool { undoVersionIndex != nil }
+    var canRedoVersion: Bool { redoVersionIndex != nil }
+
+    /// The versions Undo stepped back from, latest last: Redo returns along them.
+    private var undonePath: [Version.ID] = []
+
+    /// Where Undo goes from the version at `index`: the one it was made from, or the one before
+    /// it for songs saved before that was recorded.
+    private func origin(of index: Int) -> Int? {
+        if let id = project.versions[index].madeFrom,
+           let made = project.versions[..<index].firstIndex(where: { $0.id == id }) { return made }
+        return index > 0 ? index - 1 : nil
+    }
+    private var undoVersionIndex: Int? { currentIndex.flatMap(origin) }
+    /// Where Redo goes: back along the path just undone, otherwise (the song was reopened since)
+    /// to the newest version made from this one.
+    private var redoVersionIndex: Int? {
+        guard let current = currentIndex else { return project.versions.isEmpty ? nil : 0 }
+        if let last = undonePath.last, let i = project.versions.firstIndex(where: { $0.id == last }), origin(of: i) == current { return i }
+        return project.versions.indices.last { $0 > current && origin(of: $0) == current }
+    }
     var isGeneratorBusy: Bool { isQueued || { if case .idle = phase { false } else { if case .failed = phase { false } else { true } } }() }
+    var hasFailed: Bool { if case .failed = phase { true } else { false } }
     var isGenerating: Bool { if case .generating = phase { true } else { false } }
     /// A long new take, as far as it is written: shown and played while the rest is written
     /// (it becomes a version only once it is whole). nil otherwise.
@@ -213,7 +260,7 @@ final class ProjectViewModel {
 
     /// Writes a new take: right away, or when the song being written now is done.
     func generate() {
-        guard canGenerate, !isGeneratorBusy || canQueueTake else { return }
+        guard !isDiscarded, canGenerate, !isGeneratorBusy || canQueueTake else { return }
         guard let queue else { startGenerate(entry: nil); return }
         queue.request(project.id) { [weak self] entry in self?.startGenerate(entry: entry) }
     }
@@ -246,7 +293,7 @@ final class ProjectViewModel {
                         appendVersion(kind: kept.isEmpty ? .newTake(seed: snapshot.seed)
                                                          : .takeAroundLocked(seed: snapshot.seed, kept: kept),
                                       changed: Set(snapshot.trackIDs).subtracting(locked), snapshot: snapshot)
-                        if resume { play() }
+                        if resume, place() != .away { play() }
                     }
                 }
                 // Stop ends the stream without an error: a take still part-written goes away.
@@ -254,16 +301,14 @@ final class ProjectViewModel {
                 dropWritingTake()
                 phase = .idle
                 startNextRewrite()   // rewrites asked for while this take was written work on the new one
+                announceWritten()
             } catch is CancellationError {
                 queuedRewrites = []
                 dropWritingTake()
                 phase = .idle
             } catch {
-                queuedRewrites = []
                 dropWritingTake()
-                phase = .failed(message: L("That take didn't finish."),
-                                detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
-                                trackScope: nil)
+                fail(.take, L("That take didn't finish."), error)
             }
         }
     }
@@ -288,22 +333,26 @@ final class ProjectViewModel {
         return snapshot
     }
 
-    /// The start of a long take plays from 0:00 as soon as it lands; each longer part swaps in
-    /// under the playhead.
+    private func announceWritten() { if !isGeneratorBusy { onWritten?() } }
+
+    /// The start of a long take plays from 0:00 as soon as it lands, if the song is in front;
+    /// each longer part swaps in under the playhead.
     private func showWritingTake(_ snapshot: SongSnapshot) {
-        let first = writingTake == nil
+        let first = writingTake == nil, place = place()
+        // Playing in the mini player: the take it plays carries on until the new one is whole.
+        if first, isPlaying, place != .front { return }
         writingTake = snapshot
         if listeningVersionID != nil { listeningVersionID = nil }
         if first {
             if isPianoRollOpen { closeEditor() }
             loadIntoAudio(snapshot)
             seek(to: 0)
-            play()
+            if place == .front { play() }
         } else {
             let resume = waitingForMore
             waitingForMore = false
             loadIntoAudio(snapshot, resumeIfPlaying: true)
-            if resume { play() }
+            if resume, place != .away { play() }
         }
     }
 
@@ -330,7 +379,7 @@ final class ProjectViewModel {
 
     /// Continues the current song for `seconds` more, every track at once; a new version.
     func extend(by seconds: Double = ProjectViewModel.extendStep) {
-        guard canExtend else { return }
+        guard !isDiscarded, canExtend else { return }
         if isPianoRollOpen { closeEditor() }
         guard let snapshot = project.currentSnapshot, let source = project.currentVersionID else { return }
         let seed = UInt32.random(in: 0...UInt32.max)
@@ -344,14 +393,14 @@ final class ProjectViewModel {
                     noteLength: Dictionary(uniqueKeysWithValues: ids.map { ($0, noteLength(for: $0)) }),
                     music: project.music)
                 appendVersion(kind: .extend(to: longer.lengthSeconds), changed: Set(ids),
-                              snapshot: merging(longer, extending: snapshot, of: source))
+                              snapshot: merging(longer, extending: snapshot, of: source),
+                              madeFrom: versionToWriteInto(snapshot, of: source))
                 phase = .idle
+                announceWritten()
             } catch is CancellationError {
                 phase = .idle
             } catch {
-                phase = .failed(message: L("The song couldn't be extended."),
-                                detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
-                                trackScope: nil)
+                fail(.extend(by: seconds), L("The song couldn't be extended."), error)
             }
         }
     }
@@ -396,6 +445,7 @@ final class ProjectViewModel {
     }
 
     func rewrite(_ track: TrackID, range: ClosedRange<Double>? = nil) {
+        guard !isDiscarded else { return }
         if isGeneratorBusy {
             let pending = PendingRewrite(track: track, range: range)
             if canQueueRewrite, rewritingTrack != track || rewritingRange != range, !queuedRewrites.contains(pending) {
@@ -421,26 +471,25 @@ final class ProjectViewModel {
                 if isPianoRollOpen { commitEditingSession() }   // another track's edits stay a version of their own
                 var newSnapshot = merging(notes, of: track, range: range, writtenFor: snapshot, of: source)
                 newSnapshot.detectedKey = detectedKey
+                let made = versionToWriteInto(snapshot, of: source)
                 if let range {
                     appendVersion(kind: .rewriteSection(track, start: range.lowerBound, end: range.upperBound),
-                                  changed: [track], snapshot: newSnapshot)
+                                  changed: [track], snapshot: newSnapshot, madeFrom: made)
                     sectionSelection = SectionSelection(track: track, range: range)   // keep it, to try again
                 } else {
-                    appendVersion(kind: .rewrite(track), changed: [track], snapshot: newSnapshot)
+                    appendVersion(kind: .rewrite(track), changed: [track], snapshot: newSnapshot, madeFrom: made)
                 }
                 rewritingRange = nil
                 phase = .idle
                 startNextRewrite()
+                announceWritten()
             } catch is CancellationError {
                 rewritingRange = nil
                 queuedRewrites = []
                 phase = .idle
             } catch {
                 rewritingRange = nil
-                queuedRewrites = []
-                phase = .failed(message: L("The \(track.inlineTitle) didn't finish rewriting."),
-                                detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
-                                trackScope: track)
+                fail(.rewrite(track, range), L("The \(track.inlineTitle) didn't finish rewriting."), error)
             }
         }
     }
@@ -448,10 +497,15 @@ final class ProjectViewModel {
     /// The song a finished rewrite or extend goes into: the current one, with whatever changed
     /// while it was written. If Undo or Redo has moved to a song the notes weren't written for
     /// (another take, another length), it is the version they were written for, as it is now.
-    private func songToWriteInto(_ written: SongSnapshot, of source: Version.ID) -> SongSnapshot {
+    private func versionToWriteInto(_ written: SongSnapshot, of source: Version.ID) -> Version.ID {
         if let now = project.currentSnapshot, now.seed == written.seed, now.style == written.style,
-           now.lengthSeconds == written.lengthSeconds, now.trackIDs == written.trackIDs { return now }
-        return project.versions.first { $0.id == source }?.snapshot ?? written
+           now.lengthSeconds == written.lengthSeconds, now.trackIDs == written.trackIDs,
+           let current = project.currentVersionID { return current }
+        return source
+    }
+    private func songToWriteInto(_ written: SongSnapshot, of source: Version.ID) -> SongSnapshot {
+        let id = versionToWriteInto(written, of: source)
+        return project.versions.first { $0.id == id }?.snapshot ?? written
     }
 
     /// Puts only the rewritten notes into the song as it is now, so its mix and other tracks stay.
@@ -492,6 +546,38 @@ final class ProjectViewModel {
     func cancelRewrite() { cancelGenerate() }
     func dismissError() { if case .failed = phase { phase = .idle } }
 
+    private func fail(_ action: FailedAction, _ message: String, _ error: Error) {
+        let track: TrackID? = if case .rewrite(let id, _) = action { id } else { nil }
+        let failure = GenerationPhase.failed(message: message,
+                                             detail: (error as? API.ServerError)?.message ?? error.localizedDescription,
+                                             trackScope: track)
+        failedAction = action
+        switch action {
+        case .play, .export:
+            failedQueue = []
+            if isGenerating || rewritingTrack != nil { heldFailure = failure; return }
+        case .take, .extend, .rewrite:
+            failedQueue = queuedRewrites
+            queuedRewrites = []
+        }
+        phase = failure
+    }
+
+    /// Try Again: does what failed once more. An export asks for the export sheet.
+    func retry() {
+        guard hasFailed else { return }
+        let waiting = failedQueue
+        dismissError()
+        switch failedAction {
+        case .take: generate()
+        case .extend(let seconds): extend(by: seconds)
+        case .rewrite(let track, let range): rewrite(track, range: range)
+        case .play: play()
+        case .export: opensExport = true
+        }
+        if isGeneratorBusy { queuedRewrites = waiting }
+    }
+
     /// First generate for a new style (or the project's first ever) gets that style's default
     /// instruments and effects; later generates keep whatever the user has set up.
     private func carryOverMixIfSameStyle(onto fresh: SongSnapshot, from source: SongSnapshot? = nil) -> SongSnapshot {
@@ -512,9 +598,12 @@ final class ProjectViewModel {
         return result
     }
 
-    private func appendVersion(kind: VersionKind, changed: Set<TrackID>, snapshot: SongSnapshot) {
+    /// `source` is the version it was made from; nil: the current one.
+    private func appendVersion(kind: VersionKind, changed: Set<TrackID>, snapshot: SongSnapshot, madeFrom source: Version.ID? = nil) {
         let number = (project.versions.map(\.number).max() ?? 0) + 1
-        let version = Version(number: number, createdAt: .now, kind: kind, changedTracks: changed, snapshot: snapshot)
+        let version = Version(number: number, createdAt: .now, kind: kind, changedTracks: changed, snapshot: snapshot,
+                              madeFrom: source ?? project.currentVersionID)
+        undonePath = []
         project.versions.append(version)
         project.currentVersionID = version.id
         // The Length setting is for the next take: only a take or an extend moves it, not an edit.
@@ -538,8 +627,9 @@ final class ProjectViewModel {
     func redo() { isPianoRollOpen ? redoNoteEdit() : redoVersion() }
 
     func undoVersion() {
-        guard !isPianoRollOpen, let i = currentIndex, i > 0 else { return }
-        project.currentVersionID = project.versions[i - 1].id
+        guard !isPianoRollOpen, let undone = project.currentVersionID, let target = undoVersionIndex else { return }
+        undonePath.append(undone)
+        project.currentVersionID = project.versions[target].id
         listeningVersionID = nil
         sectionSelection = nil
         persist()
@@ -547,8 +637,9 @@ final class ProjectViewModel {
     }
 
     func redoVersion() {
-        guard !isPianoRollOpen, let i = currentIndex, i < project.versions.count - 1 else { return }
-        project.currentVersionID = project.versions[i + 1].id
+        guard !isPianoRollOpen, let target = redoVersionIndex else { return }
+        if undonePath.last == project.versions[target].id { undonePath.removeLast() } else { undonePath = [] }
+        project.currentVersionID = project.versions[target].id
         listeningVersionID = nil
         sectionSelection = nil
         persist()
@@ -759,6 +850,7 @@ final class ProjectViewModel {
         restored.coverImage = project.coverImage
         restored.modifiedAt = .now
         let versionChanged = restored.currentVersionID != project.currentVersionID
+        if versionChanged { undonePath = [] }
         let oldStyle = project.style
         project = restored
         if project.style != oldStyle { generator.prepare(style: project.style) }
@@ -862,15 +954,7 @@ final class ProjectViewModel {
     }
 
     private func pushMixToAudio() {
-        guard let snapshot = displayedSnapshot else { return }
-        let anySolo = snapshot.tracks.contains { $0.isSoloed }
-        for track in snapshot.tracks {
-            let audible = anySolo ? track.isSoloed : !track.isMuted
-            audio.setInstrument(track.id.program(for: track.instrument), for: track.id)
-            audio.setVolume(audible ? track.volume : 0, for: track.id)
-            audio.apply(track.effects, for: track.id)
-        }
-        audio.apply(snapshot.effects)
+        if let snapshot = displayedSnapshot { audio.applyMix(of: snapshot) }
     }
 
     // MARK: Project-level settings
@@ -919,7 +1003,29 @@ final class ProjectViewModel {
         persist()
     }
 
-    private func persist() { store.update(project) }
+    private func persist() {
+        guard !isDiscarded else { return }
+        store.update(project)
+    }
+
+    // MARK: Changes made in the library
+
+    /// Takes over what the library changed while the song is live: its name, its folder and
+    /// whether it is deleted. Otherwise the next save here would put the old ones back.
+    func adoptLibraryChanges(from stored: Project) {
+        project.name = stored.name
+        project.folderID = stored.folderID
+        project.deletedAt = stored.deletedAt
+        project.modifiedAt = stored.modifiedAt
+    }
+
+    /// The song was deleted: this view model stops for good and saves nothing more, even if a
+    /// write it cancelled still answers. Opening the song again makes a new one from the library.
+    func discard() {
+        teardown()
+        isDiscarded = true
+    }
+    @ObservationIgnored private var isDiscarded = false
 
     // MARK: Pictures (not versioned)
 
@@ -1218,7 +1324,7 @@ final class ProjectViewModel {
                 MainActor.assumeIsolated { self?.tick() }
             }
         } catch {
-            phase = .failed(message: L("Couldn't start audio."), detail: error.localizedDescription, trackScope: nil)
+            fail(.play, L("Couldn't start audio."), error)
         }
     }
 
@@ -1226,6 +1332,7 @@ final class ProjectViewModel {
         audio.stop()
         ticker?.invalidate(); ticker = nil
         isPlaying = false
+        waitingForMore = false   // paused at the end of what is written: the next part stays quiet
     }
 
     func seek(to time: Double) {
@@ -1254,7 +1361,7 @@ final class ProjectViewModel {
     /// The version Redo would step forward to, or the note edit it would bring back.
     var redoTitle: String? {
         if isPianoRollOpen { return noteRedoTitle }
-        return canRedoVersion ? currentIndex.map { project.versions[$0 + 1].kind.title } : nil
+        return redoVersionIndex.map { project.versions[$0].kind.title }
     }
 
     func nudgePlayhead(by seconds: Double) { seek(to: min(max(position + seconds, 0), duration)) }
@@ -1355,9 +1462,36 @@ final class ProjectViewModel {
 
     /// Fades and loop folding, set in the export sheets (see ExportOptionsSection).
     var exportOptions = ExportOptions()
+    /// The export sheet's choices, kept for the next export (and for Try Again).
+    var exportFormat: ExportFormat = .m4a
+    var exportRange: ExportRange = .whole
     private(set) var isExporting = false
     private(set) var exportProgress: Double = 0
     private(set) var exportResult: (url: URL, seconds: Double, bytes: Int64)?
+
+    @ObservationIgnored private var exportTask: Task<Void, Never>?
+    /// The export running now: one that was cancelled reports nothing more.
+    @ObservationIgnored private var exportID: UUID?
+
+    /// The export sheet opened, or Export Another: back to the form.
+    func beginExport() {
+        guard !isExporting else { return }
+        exportResult = nil
+        if !canExport(range: exportRange) { exportRange = .whole }
+    }
+
+    /// Renders the sheet's choices to `url`, until it is done or `cancelExport()`.
+    func startExport(to url: URL) {
+        cancelExport()
+        exportTask = Task { await export(format: exportFormat, range: exportRange, to: url) }
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
+        exportTask = nil
+        exportID = nil
+        isExporting = false
+    }
 
     func canExport(range: ExportRange) -> Bool { range == .whole || loopRange != nil }
 
@@ -1387,34 +1521,36 @@ final class ProjectViewModel {
         try audio.export(to: url, format: .wav, tail: 0)
     }
 
+    /// Renders the current version to a file. It has an audio engine of its own, so the song can
+    /// play on and the window answers meanwhile.
     func export(format: ExportFormat, range: ExportRange, to url: URL) async {
         guard let snapshot = project.currentSnapshot else { return }
+        let id = UUID()
+        exportID = id
         isExporting = true
         exportProgress = 0
         exportResult = nil
-        let wasPlaying = isPlaying
         let bounds: ClosedRange<Double>? = range == .loop ? loopRange : nil
+        let job = SongExport(snapshot: snapshot, name: project.name, format: format, range: bounds,
+                             options: exportOptions, url: url)
         do {
-            if format == .midi {
-                try audio.midiData().write(to: url)
-            } else if format == .stems {
-                let folder = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("stems-\(UUID().uuidString)/\(project.name)-stems", isDirectory: true)
-                defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
-                try audio.exportStems(snapshot, to: folder, range: bounds, options: exportOptions)
-                try StemArchive.zip(folder: folder, to: url)
-            } else {
-                try audio.export(to: url, format: format == .wav ? .wav : .m4a, range: bounds, options: exportOptions)
+            try await job.run { [weak self] progress in
+                Task { @MainActor in
+                    guard let self, self.exportID == id else { return }
+                    self.exportProgress = max(self.exportProgress, progress)
+                }
             }
+            guard exportID == id else { return }
             let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
             let seconds = (bounds.map { $0.upperBound - $0.lowerBound }) ?? snapshot.lengthSeconds
+            exportProgress = 1
             exportResult = (url, seconds, size ?? 0)
         } catch {
-            phase = .failed(message: L("Export failed."), detail: error.localizedDescription, trackScope: nil)
+            guard exportID == id else { return }
+            if !(error is CancellationError) { fail(.export, L("Export failed."), error) }
         }
+        exportID = nil
         isExporting = false
-        exportProgress = 1
-        loadIntoAudio(snapshot, resumeIfPlaying: wasPlaying)
     }
 }
 

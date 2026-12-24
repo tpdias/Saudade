@@ -25,7 +25,6 @@ enum PhoneSheet: Identifiable, Hashable {
 /// are sheets; Edit Notes pushes the piano roll.
 struct PhoneProjectView: View {
     @Bindable var model: ProjectViewModel
-    @Binding var exportOnOpen: Bool
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -146,7 +145,6 @@ struct PhoneProjectView: View {
             if case .offline = new { PhoneHaptics.warning() }
         }
         .onAppear {
-            if exportOnOpen { exportOnOpen = false; sheet = .export }
             if let i = CommandLine.arguments.firstIndex(of: "--phone-sheet"), CommandLine.arguments.count > i + 1 {
                 // `--phone-sheet sound|versions|export|track|next` opens a sheet, for screenshot checks.
                 Task {
@@ -167,6 +165,7 @@ struct PhoneProjectView: View {
         .onReceive(NotificationCenter.default.publisher(for: .lfbExport)) { _ in
             if model.project.hasGenerated { sheet = .export }
         }
+        .onExportRequest(model) { sheet = .export }
         .saudadeStyle(model.project.style)
     }
 
@@ -266,10 +265,7 @@ struct PhoneProjectView: View {
             }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) {
-                let project = model.project
-                model.pause()
-                session.selection = .allProjects
-                store.moveToTrash(project)
+                session.delete(model.project.id)
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -461,7 +457,7 @@ struct PhoneStatusLine: View {
                     .accessibilityIdentifier("generating-banner")
                 case .failed(let message, let detail, let scope) where scope == nil:
                     StatusBanner(.failure, Text(message),
-                                 action: .init("Try Again") { model.dismissError(); model.generate() },
+                                 action: .init("Try Again", perform: model.retry),
                                  secondaryAction: detail != nil ? .init("Details", perform: onDetails) : nil)
                 default:
                     listening

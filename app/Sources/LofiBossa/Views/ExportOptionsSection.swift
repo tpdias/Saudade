@@ -1,5 +1,27 @@
 import SwiftUI
 
+extension View {
+    /// Opens the export sheet when the song asks for it (`opensExport`), also when it asked
+    /// before this page was up.
+    func onExportRequest(_ model: ProjectViewModel, perform open: @escaping () -> Void) -> some View {
+        onChange(of: model.opensExport, initial: true) { _, asked in
+            guard asked else { return }
+            model.opensExport = false
+            open()
+        }
+    }
+
+    /// What every export sheet does: starts at the form, closes if the export fails (the banner
+    /// under it says why and has Try Again), and stops the render when it goes away.
+    func exportSheet(of model: ProjectViewModel, dismiss: DismissAction) -> some View {
+        onAppear { model.beginExport() }
+            .onChange(of: model.isExporting) { _, exporting in
+                if !exporting, model.exportResult == nil { dismiss() }
+            }
+            .onDisappear { model.cancelExport() }
+    }
+}
+
 /// Fade in, fade out and "seamless loop" for the audio exports, shared by the Mac, iPad and
 /// iPhone export sheets. It edits `model.exportOptions`; nothing shows for MIDI.
 struct ExportOptionsSection: View {

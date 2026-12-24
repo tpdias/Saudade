@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// App-wide state that sits above the layout switch (`AdaptiveRootView`), so changing layout
 /// (rotating, resizing an iPad window, entering Split View, unfolding an iPhone Duo) never
@@ -100,6 +101,12 @@ final class AppSession {
 
     func open(_ project: Project) { selection = .project(project.id) }
 
+    /// Opens a song with the export sheet up (Export… in the library).
+    func export(_ project: Project) {
+        open(project)
+        if activeModel?.project.hasGenerated == true { activeModel?.opensExport = true }
+    }
+
     /// Shows the New Project flow (style, then the song's settings) as a sheet on every layout.
     var isCreatingProject = false
 
@@ -173,13 +180,102 @@ final class AppSession {
         backgroundModel?.project.id == id && backgroundModel?.isPlaying == true
     }
 
+    /// Pauses everything that can be heard: the open song, the one in the mini player, songs still
+    /// being written, and the Radio. For a call, or headphones coming out.
+    func pauseAll() {
+        activeModel?.pause()
+        backgroundModel?.pause()
+        writingModels.values.forEach { $0.pause() }
+        radioIfCreated?.pause()
+    }
+
     /// Stops and drops the song playing in the background (the mini player's close button, or
     /// something else starting to play).
     func stopBackground() {
         guard let model = backgroundModel else { return }
         backgroundModel = nil
         model.pause()
-        if !model.isGeneratorBusy { model.teardown() }   // a take still being written finishes and saves
+        if model.isGeneratorBusy {
+            writingModels[model.project.id] = model   // a take still being written finishes and saves
+        } else {
+            model.teardown()
+        }
+    }
+
+    // MARK: The library's changes to a song
+
+    // Rename, move, delete and restore go through here, not straight to the store: a song that is
+    // open, playing in the mini player, or still being written has its own copy, which has to change too.
+
+    func rename(_ id: Project.ID, to name: String) {
+        guard let project = stored(id) else { return }
+        store.rename(project, to: name)
+        updateLiveModel(id)
+    }
+
+    /// Puts a song in a folder (nil: back at the top).
+    func move(_ id: Project.ID, to folder: Folder.ID?) {
+        store.move(id, to: folder)
+        updateLiveModel(id)
+    }
+
+    /// Deletes a folder; the songs in it move up to its parent.
+    func deleteFolder(_ id: Folder.ID) {
+        let songs = store.projects.filter { $0.folderID == id }.map(\.id)
+        store.deleteFolder(id)
+        songs.forEach(updateLiveModel)
+    }
+
+    /// Moves a song to Recently Deleted and offers Undo. It stops playing, and a take being
+    /// written or waiting in line is cancelled.
+    func delete(_ id: Project.ID) {
+        guard stored(id) != nil else { return }
+        if let model = liveModel(for: id) {
+            // Before the song goes to the trash: an open piano roll's edits are saved with it.
+            model.discard()
+            if activeModel === model { activeModel = nil }
+            if backgroundModel === model { backgroundModel = nil }
+            writingModels[id] = nil
+        }
+        if let project = stored(id) { store.moveToTrash(project) }
+        if selection == .project(id) { selection = .allProjects }
+        toast = Toast(L("Moved to Recently Deleted"),
+                      action: .init("Undo", identifier: "toast-undo") { [weak self] in self?.restore(id) })
+    }
+
+    /// Brings a song back from Recently Deleted, as it was.
+    func restore(_ id: Project.ID) {
+        guard let project = stored(id), project.deletedAt != nil else { return }
+        store.restoreFromTrash(project)
+        updateLiveModel(id)
+    }
+
+    private func stored(_ id: Project.ID) -> Project? { store.projects.first { $0.id == id } }
+
+    private func updateLiveModel(_ id: Project.ID) {
+        guard let project = stored(id) else { return }
+        liveModel(for: id)?.adoptLibraryChanges(from: project)
+    }
+
+    // MARK: Notices
+
+    /// The message at the bottom of the window, on every layout.
+    var toast: Toast? {
+        didSet { if toast == nil, !waitingToasts.isEmpty { toast = waitingToasts.removeFirst() } }
+    }
+    /// Messages nobody asked for wait for the one showing, so they never take its Undo away.
+    @ObservationIgnored private var waitingToasts: [Toast] = []
+
+    /// A song left while it was being written is done: it says so instead of starting to play.
+    private func wasWritten(_ model: ProjectViewModel) {
+        guard activeModel !== model else { return }
+        let id = model.project.id
+        writingModels[id] = nil   // it is all saved: opening it starts from the library's copy
+        let ready = Toast(L("“\(model.project.name)” is ready"), action: .init("Open", identifier: "toast-open") { [weak self] in
+            guard let self, store.active.contains(where: { $0.id == id }) else { return }
+            selection = .project(id)
+        }, duration: 8)
+        if toast == nil { toast = ready } else { waitingToasts.append(ready) }
     }
 
     /// The app is quitting or leaving the foreground: everything goes to disk now, with the open
@@ -212,6 +308,13 @@ final class AppSession {
             self?.radioIfCreated?.pause()
             if let self, self.backgroundModel !== model { self.stopBackground() }
         }
+        model.place = { [weak self, weak model] in
+            guard let self, let model else { return .away }
+            return activeModel === model ? .front : backgroundModel === model ? .miniPlayer : .away
+        }
+        model.onWritten = { [weak self, weak model] in
+            if let model { self?.wasWritten(model) }
+        }
         return model
     }
 
@@ -230,7 +333,8 @@ final class AppSession {
         }
         if activeModel?.project.id != id {
             park(activeModel)
-            writingModels = writingModels.filter { $0.value.isGeneratorBusy }
+            // (One whose write failed stays, so coming back shows what happened and Try Again.)
+            writingModels = writingModels.filter { $0.value.isGeneratorBusy || $0.value.hasFailed }
             if let model = writingModels.removeValue(forKey: id) {
                 activeModel = model   // still writing: the same progress, not a new view model
             } else if let model = backgroundModel, model.project.id == id {

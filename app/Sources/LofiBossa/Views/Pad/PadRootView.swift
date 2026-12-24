@@ -36,8 +36,10 @@ struct PadRootView: View {
             }
             NavigationStack {
                 detail
+                    .sessionToast(session)
                     .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }
                     .animation(.easeInOut(duration: 0.2), value: session.backgroundModel != nil)
+                    .storeNotices(session.store)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button {

@@ -372,6 +372,7 @@ private struct FolderTile: View {
     let folder: Folder
     let action: () -> Void
     @Environment(ProjectStore.self) private var store
+    @Environment(AppSession.self) private var session
     @State private var isTargeted = false
 
     private var songs: [Project] { store.songs(in: folder.id) }
@@ -414,7 +415,7 @@ private struct FolderTile: View {
             }
         }
         .dropDestination(for: String.self) { items, _ in
-            SidebarDrag.drop(items, on: folder.id, in: store)
+            SidebarDrag.drop(items, on: folder.id, in: session)
         } isTargeted: { isTargeted = $0 }
     }
 

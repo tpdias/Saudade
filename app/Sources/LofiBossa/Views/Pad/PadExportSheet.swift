@@ -9,9 +9,6 @@ struct PadExportSheet: View {
     @Bindable var model: ProjectViewModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var format: ProjectViewModel.ExportFormat = .m4a
-    @State private var range: ProjectViewModel.ExportRange = .whole
-    @State private var task: Task<Void, Never>?
     @State private var saveCopy: URL?
     @State private var savedToFiles = false
     @State private var showVideo = false
@@ -19,9 +16,9 @@ struct PadExportSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
-                if let result = model.exportResult, task == nil {
+                if let result = model.exportResult {
                     finished(result)
-                } else if model.isExporting || task != nil {
+                } else if model.isExporting {
                     exporting
                 } else {
                     form
@@ -39,6 +36,7 @@ struct PadExportSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .exportSheet(of: model, dismiss: dismiss)
         .sheet(isPresented: $showVideo) { VideoSoundtrackSheet(model: model) }
         .fileMover(isPresented: Binding(get: { saveCopy != nil }, set: { if !$0 { saveCopy = nil } }),
                    file: saveCopy) { result in
@@ -50,14 +48,14 @@ struct PadExportSheet: View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Format")
-                Picker("Format", selection: $format) {
+                Picker("Format", selection: $model.exportFormat) {
                     ForEach(ProjectViewModel.ExportFormat.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
             }
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Range")
-                Picker("Range", selection: $range) {
+                Picker("Range", selection: $model.exportRange) {
                     ForEach(ProjectViewModel.ExportRange.allCases) { r in
                         Text(LocalizedStringKey(r.rawValue)).tag(r)
                     }
@@ -68,15 +66,12 @@ struct PadExportSheet: View {
                     Text("No loop range").saudadeFont(.caption).foregroundStyle(Color.ink3)
                 }
             }
-            ExportOptionsSection(model: model, format: format)
+            ExportOptionsSection(model: model, format: model.exportFormat)
             Button("Video Soundtrack…") { showVideo = true }.buttonStyle(.saudadePlain)
             Button {
-                guard let url = model.chooseExportDestination(format: format) else { return }
-                let chosen = model.canExport(range: range) ? range : .whole
-                task = Task {
-                    await model.export(format: format, range: chosen, to: url)
-                    task = nil
-                }
+                guard let url = model.chooseExportDestination(format: model.exportFormat) else { return }
+                savedToFiles = false
+                model.startExport(to: url)
             } label: {
                 Text("Export").frame(maxWidth: .infinity, minHeight: SaudadeSize.Touch.hit)
             }
@@ -113,6 +108,9 @@ struct PadExportSheet: View {
                 }
                 .buttonStyle(.saudadeSecondary)
             }
+            Button("Export Another", action: model.beginExport)
+                .buttonStyle(.saudadePlain)
+                .accessibilityIdentifier("export-another")
         }
     }
 
@@ -130,7 +128,7 @@ struct PadExportSheet: View {
     }
 
     private func cancelAndDismiss() {
-        task?.cancel()
+        model.cancelExport()
         dismiss()
     }
 }
