@@ -600,6 +600,34 @@ final class OnboardingTests: XCTestCase {
         station.pause()
     }
 
+    // MARK: Play and Pause in the note step
+
+    func testPausingTheLoopLeavesTheNoteStepAsItWas() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.toggleLoopPlayback()
+        XCTAssertEqual(onboarding.song?.isPlaying, false, "only on the note step")
+        onboarding.next()
+        let song = try XCTUnwrap(onboarding.song)
+        let was = song.isPlaying, loop = song.loopRange, selected = song.selectedNoteIDs
+        for i in 1...2 {
+            onboarding.toggleLoopPlayback()
+            XCTAssertEqual(song.isPlaying, i == 1 ? !was : was)
+            XCTAssertEqual(onboarding.step, .note)
+            XCTAssertFalse(onboarding.noteMoved)
+            XCTAssertEqual(song.loopRange, loop)
+            XCTAssertTrue(song.isLoopEnabled)
+            XCTAssertEqual(song.selectedNoteIDs, selected, "still the note a drag moves")
+            XCTAssertEqual(song.tutorialNoteID, onboarding.targetNote)
+        }
+        XCTAssertEqual(onboarding.celebrationCount, 0)
+        try moveTheNote(session)
+        XCTAssertTrue(onboarding.noteMoved)
+        onboarding.skip()
+    }
+
     // MARK: Seeing it again
 
     func testSkippingOrFinishingSaysHowToReplay() async throws {

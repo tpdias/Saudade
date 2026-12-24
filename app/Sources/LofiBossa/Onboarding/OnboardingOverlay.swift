@@ -339,6 +339,28 @@ private struct NextUpButtons: View {
     }
 }
 
+/// Stops and starts the note step's loop, without leaving the step.
+private struct LoopPlaybackButton: View {
+    let onboarding: Onboarding
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 14
+
+    var body: some View {
+        let isPlaying = onboarding.song?.isPlaying == true
+        Button { onboarding.toggleLoopPlayback() } label: {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: size, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: size * 2.2, height: size * 2.2)
+                .background(Circle().fill(.white.opacity(0.18)))
+                .modifier(TouchTarget())
+        }
+        .buttonStyle(.plain)
+        .help(isPlaying ? L("Pause the loop") : L("Play the loop"))
+        .accessibilityLabel(isPlaying ? L("Pause the loop") : L("Play the loop"))
+        .accessibilityIdentifier("onboarding-loop")
+    }
+}
+
 private struct OnboardingCard: View {
     let onboarding: Onboarding
     let copy: StepCopy
@@ -446,6 +468,7 @@ private struct OnboardingButtons: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: SaudadeSpace.s12) {
+                if step == .note { LoopPlaybackButton(onboarding: onboarding) }
                 if !isCard { Spacer(minLength: 0) }
                 skip
                 if isCard { Spacer(minLength: 0) }
@@ -454,6 +477,7 @@ private struct OnboardingButtons: View {
             VStack(alignment: .trailing, spacing: SaudadeSpace.s4) {
                 actions
                 skip
+                if step == .note { LoopPlaybackButton(onboarding: onboarding) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }

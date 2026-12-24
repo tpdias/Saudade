@@ -362,6 +362,13 @@ final class Onboarding {
         go(.done)
     }
 
+    /// Play and Pause in the note step's callout. It only starts and stops the loop: the step
+    /// still waits for the note, which stays selected.
+    func toggleLoopPlayback() {
+        guard step == .note else { return }
+        song?.togglePlay()
+    }
+
     // MARK: When there is nothing to point at
 
     /// A card for the note and Talk steps while what they point at isn't on screen.
