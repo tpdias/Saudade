@@ -16,6 +16,11 @@ struct ProjectStageView: View {
         ProjectScreen(model: model, metrics: .mac,
                       onRename: { draftName = model.project.name; renaming = true },
                       onShowLog: showLog)
+            // Take the height the window offers, never demand more. The split view asks for the
+            // minimum height at almost no width, where a banner's message (it wraps, never
+            // truncates) is one letter a line: with a banner up, the screen came out three
+            // windows tall, its title and transport off the edges.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .sheet(isPresented: $showExportSheet) { ExportSheetView(model: model) }
             .alert("Rename Song", isPresented: $renaming) {
                 TextField("Name", text: $draftName)
