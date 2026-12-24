@@ -20,6 +20,7 @@ struct RootView: View {
             SidebarView(selection: $session.selection)
         } detail: {
             detail
+                .sessionToast(session)
                 .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }
                 .animation(.easeInOut(duration: 0.2), value: session.backgroundModel != nil)
         }

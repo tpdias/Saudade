@@ -194,23 +194,27 @@ final class ProjectStore {
         touch(updated)
     }
 
+    // Rename, Recently Deleted and folders change the song as it is stored now, never the copy
+    // passed in: a view may hold one from before the last take was saved. Views go through
+    // `AppSession`, which also tells the song's live view model.
+
     func rename(_ p: Project, to name: String) {
-        var updated = p
-        updated.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? p.name : name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, var updated = projects.first(where: { $0.id == p.id }) else { return }
+        updated.name = name
         update(updated)
     }
 
     /// Moves to Recently Deleted. No confirmation needed for this step; only permanent
     /// deletion asks for confirmation (handled by the caller, in the UI layer).
     func moveToTrash(_ p: Project) {
-        var updated = p
+        guard var updated = projects.first(where: { $0.id == p.id }) else { return }
         updated.deletedAt = .now
         update(updated)
     }
 
     func restoreFromTrash(_ p: Project) {
-        var updated = p
+        guard var updated = projects.first(where: { $0.id == p.id }) else { return }
         updated.deletedAt = nil
         update(updated)
     }
@@ -219,6 +223,7 @@ final class ProjectStore {
         projects.removeAll { $0.id == p.id }
         pending[p.id]?.cancel()
         pending[p.id] = nil
+        unsaved[p.id] = nil
         let dir = root.appendingPathComponent(p.id.uuidString, isDirectory: true)
         try? FileManager.default.removeItem(at: dir)
     }

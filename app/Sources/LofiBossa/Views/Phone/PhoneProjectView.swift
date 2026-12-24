@@ -266,10 +266,7 @@ struct PhoneProjectView: View {
             }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) {
-                let project = model.project
-                model.pause()
-                session.selection = .allProjects
-                store.moveToTrash(project)
+                session.delete(model.project.id)
             }
         } label: {
             Image(systemName: "ellipsis")

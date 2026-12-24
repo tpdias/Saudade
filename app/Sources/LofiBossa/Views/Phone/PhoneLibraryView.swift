@@ -73,7 +73,7 @@ struct PhoneLibraryView: View {
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $draftName)
             Button("Cancel", role: .cancel) {}
-            Button("Rename") { if let p = renaming { store.rename(p, to: draftName) } }
+            Button("Rename") { if let p = renaming { session.rename(p.id, to: draftName) } }
         }
         .alert("Delete Now?", isPresented: Binding(get: { pendingPermanentDelete != nil },
                                                     set: { if !$0 { pendingPermanentDelete = nil } })) {
@@ -179,7 +179,7 @@ struct PhoneLibraryView: View {
 
     private func card(for project: Project) -> some View {
         ProjectCard(project: project, trashDaysLeft: showTrash ? project.trashDaysLeft : nil) {
-            if showTrash { store.restoreFromTrash(project) } else { session.open(project) }
+            if showTrash { session.restore(project.id) } else { session.open(project) }
         }
         .modifier(PhoneCardExtras(isTrash: showTrash, project: project))
         .contextMenu { menu(for: project) }
@@ -233,7 +233,7 @@ struct PhoneLibraryView: View {
 
     @ViewBuilder private func menu(for project: Project) -> some View {
         if showTrash {
-            Button("Recover", systemImage: "arrow.uturn.backward") { store.restoreFromTrash(project) }
+            Button("Recover", systemImage: "arrow.uturn.backward") { session.restore(project.id) }
             Button("Delete Now", systemImage: "trash", role: .destructive) { pendingPermanentDelete = project }
         } else {
             Button("Open", systemImage: "arrow.up.forward.square") { session.open(project) }
@@ -247,7 +247,7 @@ struct PhoneLibraryView: View {
             .disabled(!project.hasGenerated)
             if !store.folders.isEmpty { MoveToFolderMenu(project: project) }
             Divider()
-            Button("Delete", systemImage: "trash", role: .destructive) { store.moveToTrash(project) }
+            Button("Delete", systemImage: "trash", role: .destructive) { session.delete(project.id) }
         }
     }
 }

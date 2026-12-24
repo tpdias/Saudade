@@ -178,6 +178,7 @@ struct ToastView: View {
 
 private struct ToastModifier: ViewModifier {
     @Binding var toast: Toast?
+    var clearance: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -185,7 +186,7 @@ private struct ToastModifier: ViewModifier {
             .overlay(alignment: .bottom) {
                 if let toast {
                     ToastView(toast: toast) { self.toast = nil }
-                        .padding(.bottom, SaudadeSpace.s24)
+                        .padding(.bottom, SaudadeSpace.s24 + clearance)
                         .padding(.horizontal, SaudadeSpace.s16)
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                         .task(id: toast.id) {
@@ -203,8 +204,20 @@ private struct ToastModifier: ViewModifier {
 }
 
 extension View {
-    /// Shows `toast` at the bottom centre for its duration, then clears it.
-    func toast(_ toast: Binding<Toast?>) -> some View { modifier(ToastModifier(toast: toast)) }
+    /// Shows `toast` at the bottom centre for its duration, then clears it. `clearance` lifts it
+    /// over what is at the bottom (a song's transport).
+    func toast(_ toast: Binding<Toast?>, clearance: CGFloat = 0) -> some View {
+        modifier(ToastModifier(toast: toast, clearance: clearance))
+    }
+
+    /// The app's messages (`AppSession.toast`), clear of an open song's transport. A layout whose
+    /// mini player sits inside this view passes `overMiniPlayer`, so the message clears that too.
+    func sessionToast(_ session: AppSession, overMiniPlayer: Bool = false) -> some View {
+        let isSongOpen = if case .project = session.selection { true } else { false }
+        let bar = isSongOpen ? SaudadeSize.transportHeight()
+            : overMiniPlayer && session.backgroundModel != nil ? SaudadeSize.Phone.transport : 0
+        return toast(Binding(get: { session.toast }, set: { session.toast = $0 }), clearance: bar)
+    }
 }
 
 #Preview("Banners") {

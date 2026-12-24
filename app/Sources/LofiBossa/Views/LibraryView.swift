@@ -63,7 +63,7 @@ struct SidebarView: View {
                     .badge(store.active.count)
                     .sidebarRow(SidebarSelection.allProjects, selection: selection)
                     .accessibilityIdentifier("sidebar-library")
-                    .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: nil, in: store) }
+                    .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: nil, in: session) }
                 RadioSidebarLabel()
                     .sidebarRow(SidebarSelection.radio, selection: selection)
                 Label("Recently Deleted", systemImage: "trash")
@@ -156,7 +156,7 @@ struct SidebarView: View {
         .padding(.leading, CGFloat(depth) * 14)
         .sidebarRow(SidebarSelection.folder(folder.id), selection: selection)
         .draggable(SidebarDrag.folder(folder.id))
-        .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: folder.id, in: store) }
+        .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: folder.id, in: session) }
         .contextMenu {
             Button("New Folder Inside") { folderName = ""; prompt = .new(parent: folder.id) }
             Button("Rename…") { folderName = folder.name; prompt = .rename(folder) }
@@ -176,7 +176,7 @@ struct SidebarView: View {
             .contextMenu {
                 MoveToFolderMenu(project: project)
                 if store.folder(project.folderID) != nil {
-                    Button("Remove from Folder") { store.move(project.id, to: nil) }
+                    Button("Remove from Folder") { session.move(project.id, to: nil) }
                 }
             }
     }
@@ -215,7 +215,7 @@ struct SidebarView: View {
     /// The songs and folders in it move up a level; the folder goes.
     private func deleteFolder(_ folder: Folder) {
         if case .folder(let id) = selection, id == folder.id { selection = .allProjects }
-        store.deleteFolder(folder.id)
+        session.deleteFolder(folder.id)
     }
 
     /// iOS lists only take an optional selection; the Mac keeps its non-optional one.
@@ -250,7 +250,6 @@ struct LibraryGridView: View {
     @State private var renaming: Project?
     @State private var draftName = ""
     @State private var pendingPermanentDelete: Project?
-    @State private var toast: Toast?
     @State private var styleFilter: LibraryStyleFilter = .all
     /// A mood picked in Start a Song: the New Project flow opens with it.
     @State private var mood: ScenePreset?
@@ -302,14 +301,13 @@ struct LibraryGridView: View {
         .modifier(HiddenToolbarTitle())
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
         .toolbar { toolbar }
-        .toast($toast)
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $draftName)
                 .accessibilityIdentifier("library-rename-field")
             Button("Cancel", role: .cancel) {}
             Button("Rename") {
                 let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if let p = renaming, !name.isEmpty { store.rename(p, to: name) }
+                if let p = renaming, !name.isEmpty { session.rename(p.id, to: name) }
             }
             .keyboardShortcut(.defaultAction)
         }
@@ -453,7 +451,7 @@ struct LibraryGridView: View {
         .modifier(CardActions(isTrash: isTrash, project: project,
                               onRename: { beginRename(project) },
                               onDuplicate: { store.duplicate(project) },
-                              onDelete: { delete(project) },
+                              onDelete: { session.delete(project.id) },
                               onRecover: { recover(project) },
                               onDeleteNow: { pendingPermanentDelete = project }))
         .accessibilityIdentifier("project-card")
@@ -473,7 +471,7 @@ struct LibraryGridView: View {
             Button("Export…") { onOpen(project) }
             Button("Copy Seed") { copySeed(of: project) }
             Divider()
-            Button("Delete", role: .destructive) { delete(project) }
+            Button("Delete", role: .destructive) { session.delete(project.id) }
         }
     }
 
@@ -508,23 +506,15 @@ struct LibraryGridView: View {
         renaming = project
     }
 
-    private func delete(_ project: Project) {
-        store.moveToTrash(project)
-        toast = Toast(L("Moved to Recently Deleted"),
-                      action: .init("Undo", identifier: "toast-undo") { [store] in
-                          if let p = store.trashed.first(where: { $0.id == project.id }) { store.restoreFromTrash(p) }
-                      })
-    }
-
     private func recover(_ project: Project) {
-        store.restoreFromTrash(project)
-        toast = Toast(L("Recovered “\(project.name)”"))
+        session.restore(project.id)
+        session.toast = Toast(L("Recovered “\(project.name)”"))
     }
 
     private func copySeed(of project: Project) {
         guard let seed = project.current?.snapshot.seed else { return }
         Pasteboard.copy(String(seed))
-        toast = Toast(L("Seed copied"))
+        session.toast = Toast(L("Seed copied"))
     }
 }
 

@@ -3,15 +3,16 @@ import SwiftUI
 /// "Move to ▸": the folders, drawn as their paths, and "No Folder".
 struct MoveToFolderMenu: View {
     @Environment(ProjectStore.self) private var store
+    @Environment(AppSession.self) private var session
     let project: Project
 
     var body: some View {
         Menu("Move to") {
-            Button("No Folder") { store.move(project.id, to: nil) }
+            Button("No Folder") { session.move(project.id, to: nil) }
                 .disabled(store.folder(project.folderID) == nil)
             if !store.folders.isEmpty { Divider() }
             ForEach(Self.flat(store)) { entry in
-                Button(entry.title) { store.move(project.id, to: entry.folder.id) }
+                Button(entry.title) { session.move(project.id, to: entry.folder.id) }
                     .disabled(entry.folder.id == project.folderID)
             }
         }
@@ -50,13 +51,13 @@ enum SidebarDrag {
     static func folder(_ id: Folder.ID) -> String { "folder:\(id.uuidString)" }
 
     /// Drops the dragged item on a folder (nil: the top of the library).
-    @MainActor static func drop(_ items: [String], on folder: Folder.ID?, in store: ProjectStore) -> Bool {
+    @MainActor static func drop(_ items: [String], on folder: Folder.ID?, in session: AppSession) -> Bool {
         var moved = false
         for item in items {
             if item.hasPrefix("song:"), let id = UUID(uuidString: String(item.dropFirst(5))) {
-                store.move(id, to: folder); moved = true
+                session.move(id, to: folder); moved = true
             } else if item.hasPrefix("folder:"), let id = UUID(uuidString: String(item.dropFirst(7))) {
-                store.moveFolder(id, to: folder); moved = true
+                session.store.moveFolder(id, to: folder); moved = true
             }
         }
         return moved

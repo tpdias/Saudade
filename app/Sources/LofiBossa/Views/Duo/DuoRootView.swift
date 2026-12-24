@@ -39,6 +39,7 @@ struct DuoRootView: View {
                 DuoLibraryView(axis: mode == .tabletop ? .horizontal : .vertical)
             }
         }
+        .sessionToast(session, overMiniPlayer: true)
         .background(Color.lfbWindow.ignoresSafeArea())
     }
 }

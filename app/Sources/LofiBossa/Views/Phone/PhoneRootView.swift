@@ -32,6 +32,7 @@ struct PhoneRootView: View {
                 }
         }
         .tint(Color.lofiAccent)
+        .sessionToast(session, overMiniPlayer: true)
         .onAppear { PhoneOrientation.set(.portrait) }
         .onDisappear { PhoneOrientation.set(.all) }   // e.g. an iPad leaving narrow Split View
     }

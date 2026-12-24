@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// App-wide state that sits above the layout switch (`AdaptiveRootView`), so changing layout
 /// (rotating, resizing an iPad window, entering Split View, unfolding an iPhone Duo) never
@@ -179,8 +180,72 @@ final class AppSession {
         guard let model = backgroundModel else { return }
         backgroundModel = nil
         model.pause()
-        if !model.isGeneratorBusy { model.teardown() }   // a take still being written finishes and saves
+        if model.isGeneratorBusy {
+            writingModels[model.project.id] = model   // a take still being written finishes and saves
+        } else {
+            model.teardown()
+        }
     }
+
+    // MARK: The library's changes to a song
+
+    // Rename, move, delete and restore go through here, not straight to the store: a song that is
+    // open, playing in the mini player, or still being written has its own copy, which has to change too.
+
+    func rename(_ id: Project.ID, to name: String) {
+        guard let project = stored(id) else { return }
+        store.rename(project, to: name)
+        updateLiveModel(id)
+    }
+
+    /// Puts a song in a folder (nil: back at the top).
+    func move(_ id: Project.ID, to folder: Folder.ID?) {
+        store.move(id, to: folder)
+        updateLiveModel(id)
+    }
+
+    /// Deletes a folder; the songs in it move up to its parent.
+    func deleteFolder(_ id: Folder.ID) {
+        let songs = store.projects.filter { $0.folderID == id }.map(\.id)
+        store.deleteFolder(id)
+        songs.forEach(updateLiveModel)
+    }
+
+    /// Moves a song to Recently Deleted and offers Undo. It stops playing, and a take being
+    /// written or waiting in line is cancelled.
+    func delete(_ id: Project.ID) {
+        guard stored(id) != nil else { return }
+        if let model = liveModel(for: id) {
+            // Before the song goes to the trash: an open piano roll's edits are saved with it.
+            model.discard()
+            if activeModel === model { activeModel = nil }
+            if backgroundModel === model { backgroundModel = nil }
+            writingModels[id] = nil
+        }
+        if let project = stored(id) { store.moveToTrash(project) }
+        if selection == .project(id) { selection = .allProjects }
+        toast = Toast(L("Moved to Recently Deleted"),
+                      action: .init("Undo", identifier: "toast-undo") { [weak self] in self?.restore(id) })
+    }
+
+    /// Brings a song back from Recently Deleted, as it was.
+    func restore(_ id: Project.ID) {
+        guard let project = stored(id), project.deletedAt != nil else { return }
+        store.restoreFromTrash(project)
+        updateLiveModel(id)
+    }
+
+    private func stored(_ id: Project.ID) -> Project? { store.projects.first { $0.id == id } }
+
+    private func updateLiveModel(_ id: Project.ID) {
+        guard let project = stored(id) else { return }
+        liveModel(for: id)?.adoptLibraryChanges(from: project)
+    }
+
+    // MARK: Notices
+
+    /// The message at the bottom of the window, on every layout.
+    var toast: Toast?
 
     /// The app is quitting or leaving the foreground: everything goes to disk now, with the open
     /// piano roll's edits as a version of their own. The roll stays open, for when the app returns.

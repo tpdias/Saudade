@@ -97,7 +97,7 @@ struct DuoLibraryView: View {
             Button("Duplicate") { selectedID = session.store.duplicate(project).id }
             Button("Copy Seed") { if let s = project.current?.snapshot.seed { Pasteboard.copy(String(s)) } }
             Divider()
-            Button("Delete", role: .destructive) { session.store.moveToTrash(project) }
+            Button("Delete", role: .destructive) { session.delete(project.id) }
         }
     }
 

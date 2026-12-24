@@ -213,7 +213,7 @@ final class ProjectViewModel {
 
     /// Writes a new take: right away, or when the song being written now is done.
     func generate() {
-        guard canGenerate, !isGeneratorBusy || canQueueTake else { return }
+        guard !isDiscarded, canGenerate, !isGeneratorBusy || canQueueTake else { return }
         guard let queue else { startGenerate(entry: nil); return }
         queue.request(project.id) { [weak self] entry in self?.startGenerate(entry: entry) }
     }
@@ -330,7 +330,7 @@ final class ProjectViewModel {
 
     /// Continues the current song for `seconds` more, every track at once; a new version.
     func extend(by seconds: Double = ProjectViewModel.extendStep) {
-        guard canExtend else { return }
+        guard !isDiscarded, canExtend else { return }
         if isPianoRollOpen { closeEditor() }
         guard let snapshot = project.currentSnapshot, let source = project.currentVersionID else { return }
         let seed = UInt32.random(in: 0...UInt32.max)
@@ -396,6 +396,7 @@ final class ProjectViewModel {
     }
 
     func rewrite(_ track: TrackID, range: ClosedRange<Double>? = nil) {
+        guard !isDiscarded else { return }
         if isGeneratorBusy {
             let pending = PendingRewrite(track: track, range: range)
             if canQueueRewrite, rewritingTrack != track || rewritingRange != range, !queuedRewrites.contains(pending) {
@@ -919,7 +920,29 @@ final class ProjectViewModel {
         persist()
     }
 
-    private func persist() { store.update(project) }
+    private func persist() {
+        guard !isDiscarded else { return }
+        store.update(project)
+    }
+
+    // MARK: Changes made in the library
+
+    /// Takes over what the library changed while the song is live: its name, its folder and
+    /// whether it is deleted. Otherwise the next save here would put the old ones back.
+    func adoptLibraryChanges(from stored: Project) {
+        project.name = stored.name
+        project.folderID = stored.folderID
+        project.deletedAt = stored.deletedAt
+        project.modifiedAt = stored.modifiedAt
+    }
+
+    /// The song was deleted: this view model stops for good and saves nothing more, even if a
+    /// write it cancelled still answers. Opening the song again makes a new one from the library.
+    func discard() {
+        teardown()
+        isDiscarded = true
+    }
+    @ObservationIgnored private var isDiscarded = false
 
     // MARK: Pictures (not versioned)
 

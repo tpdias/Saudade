@@ -1,0 +1,207 @@
+import XCTest
+@testable import LofiBossa
+
+/// What the library does to a song that is open, playing in the mini player, waiting in line or
+/// still being written has to reach that song's view model too, or its next save undoes it.
+@MainActor
+final class LiveSongTests: XCTestCase {
+    private var folder: URL!
+    private var store: ProjectStore!
+    private var generator: FakeGeneratorClient!
+    private var session: AppSession!
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-live-\(UUID().uuidString)")
+        store = ProjectStore(root: folder)
+        generator = FakeGeneratorClient()
+        session = AppSession(store: store, generator: generator)
+    }
+
+    override func tearDown() async throws {
+        session.stopBackground()
+        session.selection = .allProjects
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    // MARK: helpers
+
+    private func waitUntilIdle(_ model: ProjectViewModel, line: UInt = #line) async {
+        for _ in 0..<400 where model.isGeneratorBusy { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(model.isGeneratorBusy, "still busy", line: line)
+    }
+
+    /// A song with one take, open.
+    private func openSong(_ name: String) async throws -> ProjectViewModel {
+        var project = store.create(name: name, style: .bossa)
+        project.lengthSeconds = 20
+        store.update(project)
+        session.open(project)
+        let model = try XCTUnwrap(session.activeModel)
+        model.generate()
+        await waitUntilIdle(model)
+        return model
+    }
+
+    private func stored(_ model: ProjectViewModel) throws -> Project {
+        try XCTUnwrap(store.projects.first { $0.id == model.project.id })
+    }
+
+    /// Renames and moves the song in the library, lets it save again, and checks both stayed.
+    private func checkLibraryChangesStay(_ model: ProjectViewModel, line: UInt = #line, save: () async -> Void) async throws {
+        let rain = store.createFolder(name: "Rain")
+        session.rename(model.project.id, to: "  New name ")
+        session.move(model.project.id, to: rain.id)
+        XCTAssertEqual(model.project.name, "New name", line: line)
+        await save()
+        let song = try stored(model)
+        XCTAssertEqual(song.name, "New name", line: line)
+        XCTAssertEqual(song.folderID, rain.id, line: line)
+        session.deleteFolder(rain.id)
+        await save()
+        XCTAssertNil(try stored(model).folderID, line: line)
+    }
+
+    // MARK: rename and move
+
+    func testLibraryChangesStayOnTheOpenSong() async throws {
+        let model = try await openSong("Open")
+        try await checkLibraryChangesStay(model) { model.setVolume(.random(in: 0...1), for: .piano) }
+    }
+
+    func testLibraryChangesStayOnTheSongInTheMiniPlayer() async throws {
+        let model = try await openSong("Playing")
+        model.play()
+        session.selection = .allProjects
+        try await checkLibraryChangesStay(model) { model.setVolume(.random(in: 0...1), for: .piano) }
+    }
+
+    func testLibraryChangesStayOnASongStillBeingWritten() async throws {
+        let model = try await openSong("Writing")
+        generator.delay = .milliseconds(150)
+        model.generate()
+        session.selection = .allProjects
+        let rain = store.createFolder(name: "Rain")
+        session.rename(model.project.id, to: "New name")
+        session.move(model.project.id, to: rain.id)
+        await waitUntilIdle(model)
+        let song = try stored(model)
+        XCTAssertEqual(song.name, "New name")
+        XCTAssertEqual(song.folderID, rain.id)
+        XCTAssertEqual(song.versions.count, 2)
+    }
+
+    /// The mini player's close button leaves a song that is also being written: it is still live.
+    func testASongClosedInTheMiniPlayerWhileWritingIsStillLive() async throws {
+        let model = try await openSong("Closed")
+        generator.delay = .milliseconds(150)
+        model.play()
+        model.generate()
+        session.selection = .allProjects
+        session.stopBackground()
+        XCTAssertTrue(session.liveModel(for: model.project.id) === model)
+        session.rename(model.project.id, to: "New name")
+        await waitUntilIdle(model)
+        XCTAssertEqual(try stored(model).name, "New name")
+    }
+
+    func testRenamingWithAnOldCopyKeepsTheTakeWrittenSince() async throws {
+        let model = try await openSong("Old copy")
+        let old = model.project
+        model.generate()
+        await waitUntilIdle(model)
+        store.rename(old, to: "New name")
+        XCTAssertEqual(try stored(model).versions.count, 2)
+        store.moveToTrash(old)
+        XCTAssertEqual(try stored(model).versions.count, 2)
+    }
+
+    // MARK: delete and Undo
+
+    func testDeletingASongBeingWrittenCancelsItAndUndoBringsItBack() async throws {
+        let model = try await openSong("Writing")
+        let before = try stored(model)
+        generator.delay = .milliseconds(150)
+        model.generate()
+        session.selection = .allProjects
+        session.delete(before.id)
+        XCTAssertNil(session.liveModel(for: before.id))
+        await waitUntilIdle(model)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNotNil(try stored(model).deletedAt, "the deleted song came back")
+
+        try XCTUnwrap(session.toast?.action).perform()   // Undo
+        let song = try stored(model)
+        XCTAssertNil(song.deletedAt)
+        XCTAssertEqual(song.versions, before.versions)
+        XCTAssertEqual(song.currentVersionID, before.currentVersionID)
+        XCTAssertEqual(song.name, "Writing")
+    }
+
+    func testDeletingAQueuedSongLeavesTheLineAndTheNextOneStarts() async throws {
+        let first = try await openSong("First"), queued = try await openSong("Queued"), last = try await openSong("Last")
+        generator.delay = .milliseconds(200)
+        let calls = generator.generateCalls
+        for model in [first, queued, last] {
+            session.open(model.project)
+            session.activeModel?.generate()
+        }
+        session.selection = .allProjects
+        XCTAssertEqual(session.liveModel(for: queued.project.id)?.queuePosition, 1)
+        session.delete(queued.project.id)
+        XCTAssertEqual(session.generationQueue.count(of: queued.project.id), 0)
+        let writing = try XCTUnwrap(session.liveModel(for: last.project.id))
+        await waitUntilIdle(writing)
+        XCTAssertEqual(generator.generateCalls, calls + 2)
+        XCTAssertEqual(try stored(queued).versions.count, 1)
+        XCTAssertEqual(try stored(last).versions.count, 2)
+    }
+
+    func testDeletingTheSongBeingWrittenStartsTheNextInLine() async throws {
+        let first = try await openSong("First"), next = try await openSong("Next")
+        generator.delay = .milliseconds(150)
+        for model in [first, next] { session.open(model.project); session.activeModel?.generate() }
+        session.delete(first.project.id)
+        let writing = try XCTUnwrap(session.activeModel)
+        await waitUntilIdle(writing)
+        XCTAssertEqual(writing.project.versions.count, 2)
+        XCTAssertEqual(try stored(first).versions.count, 1)
+    }
+
+    func testDeletingThePlayingSongStopsIt() async throws {
+        let model = try await openSong("Playing")
+        model.play()
+        session.selection = .allProjects
+        session.delete(model.project.id)
+        XCTAssertFalse(model.isPlaying)
+        XCTAssertNil(session.backgroundModel)
+        model.setVolume(0.3, for: .piano)
+        XCTAssertNotNil(try stored(model).deletedAt)
+    }
+
+    /// Deleting from the song's own More menu (iPhone, Duo), with the piano roll open.
+    func testDeletingTheOpenSongKeepsTheRollsEditsForUndo() async throws {
+        let model = try await openSong("Open")
+        var notes = try XCTUnwrap(model.project.currentSnapshot?.track(.piano).notes)
+        notes[0].pitch += 2
+        model.openEditor(for: .piano)
+        model.updateEditingNotes(notes, for: .piano)
+        session.delete(model.project.id)
+        XCTAssertEqual(session.selection, .allProjects)
+        XCTAssertNil(session.activeModel)
+        try XCTUnwrap(session.toast?.action).perform()
+        let song = try stored(model)
+        XCTAssertNil(song.deletedAt)
+        XCTAssertEqual(song.versions.count, 2)
+        XCTAssertEqual(song.currentSnapshot?.track(.piano).notes, notes)
+    }
+
+    /// A deleted song's Talk (or anything else still holding it) can't start another take.
+    func testADeletedSongWritesNothingMore() async throws {
+        let model = try await openSong("Gone")
+        let calls = generator.generateCalls
+        session.delete(model.project.id)
+        model.generate(); model.extend(); model.rewrite(.bass)
+        XCTAssertFalse(model.isGeneratorBusy)
+        XCTAssertEqual(generator.generateCalls, calls)
+    }
+}
