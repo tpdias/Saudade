@@ -245,6 +245,59 @@ final class SongSafetyTests: XCTestCase {
         XCTAssertEqual(versions.map { $0.snapshot.track(.piano).notes }, [first, second, edited])
     }
 
+    // MARK: 3. Leaving with the piano roll open
+
+    /// Edits the piano with the roll left open, leaves with `leave`, and checks what is on disk.
+    private func checkBothTakesAreSaved(_ leave: () -> Void, line: UInt = #line) throws {
+        let before = notes(.piano), edited = movedUp(before)
+        model.openEditor(for: .piano)
+        model.updateEditingNotes(edited, for: .piano)
+        leave()
+        store.flushPendingSaves()
+        let saved = try savedVersions().map { tune($0.snapshot.track(.piano).notes) }
+        XCTAssertEqual(saved, [tune(before), tune(edited)], line: line)
+    }
+
+    func testTeardownKeepsTheTakeFromBeforeTheEdits() throws {
+        try checkBothTakesAreSaved { model.teardown() }
+    }
+
+    func testGoingBackToTheLibraryKeepsTheTakeFromBeforeTheEdits() throws {
+        try checkBothTakesAreSaved { session.selection = .allProjects }
+    }
+
+    func testLeavingWhileItPlaysKeepsTheTakeFromBeforeTheEdits() throws {
+        model.play()
+        try checkBothTakesAreSaved { session.selection = .allProjects }
+        XCTAssertTrue(session.backgroundModel === model)
+        session.stopBackground()
+    }
+
+    func testLeavingWhileAnotherTrackIsWrittenKeepsTheTakeFromBeforeTheEdits() async throws {
+        generator.delay = .milliseconds(300)
+        model.rewrite(.bass)
+        try checkBothTakesAreSaved { session.selection = .allProjects }
+        await waitUntilIdle()
+    }
+
+    func testQuittingKeepsTheTakeFromBeforeTheEdits() throws {
+        try checkBothTakesAreSaved { session.saveEverything() }
+    }
+
+    /// iOS saves on every trip to the background: the roll stays open, and nothing is added twice.
+    func testTheRollStaysOpenAfterSavingInTheBackground() throws {
+        let before = notes(.piano), edited = movedUp(before), again = movedUp(edited, 1)
+        model.openEditor(for: .piano)
+        model.updateEditingNotes(edited, for: .piano)
+        session.saveEverything()
+        session.saveEverything()
+        XCTAssertTrue(model.isPianoRollOpen)
+        XCTAssertTrue(model.canUndoNoteEdit)
+        model.updateEditingNotes(again, for: .piano)
+        model.closeEditor()
+        XCTAssertEqual(versions.map { $0.snapshot.track(.piano).notes }, [before, edited, again])
+    }
+
     // MARK: 4. The length of the next take
 
     func testOnlyNewTakesAndExtendsChangeTheNextLength() async {

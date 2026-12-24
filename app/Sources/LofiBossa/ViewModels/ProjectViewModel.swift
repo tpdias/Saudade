@@ -106,9 +106,11 @@ final class ProjectViewModel {
     /// Called by the owner (RootView) before dropping its reference, since a class that is
     /// both `@MainActor` and `@Observable` can't touch its own main-actor state from a plain
     /// `deinit` (deinit runs nonisolated). Stops the playback timer so it does not keep firing
-    /// after the view model that scheduled it is gone.
+    /// after the view model that scheduled it is gone. An open piano roll closes, so its edits
+    /// and the take from before them are both kept.
     func teardown() {
         pause()
+        if isPianoRollOpen { closeEditor() }
         queue?.leave(project.id)
         generateTask?.cancel()
     }
@@ -984,8 +986,9 @@ final class ProjectViewModel {
         resetNoteUndo()
     }
 
-    /// Makes the open roll's edits so far a version. The roll stays open, with its undo steps.
-    private func commitEditingSession() {
+    /// Makes the open roll's edits so far a version (nothing without any). The roll stays open,
+    /// with its undo steps.
+    func commitEditingSession() {
         guard let track = editingTrack, let before = editingSnapshotBeforeSession,
               let after = project.currentSnapshot, before.track(track).notes != after.track(track).notes else { return }
         // The notes were edited in place on the current version's snapshot as the user worked;

@@ -116,7 +116,7 @@ struct LoFiBossaApp: App {
                     // After the load, so a library with songs in it never gets the tutorial.
                     session.onboarding.startIfFirstLaunch(session)
                     #if os(macOS)
-                    delegate.store = store   // so Cmd-Q can flush any edit still waiting to autosave
+                    delegate.session = session   // so Cmd-Q can save an open piano roll and any edit still waiting to autosave
                     #else
                     // .playback, background audio, pause on calls and headphone unplug (HANDOFF §8)
                     AudioSessionController.shared.activate { [session] in
@@ -130,7 +130,7 @@ struct LoFiBossaApp: App {
         .defaultSize(width: 1180, height: 760)
         #else
         // iOS can suspend or end the app at any time once it leaves the foreground.
-        .onChange(of: scenePhase) { _, phase in if phase == .background { store.flushPendingSaves() } }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { session.saveEverything() } }
         #endif
         .commands { AppCommands() }
     }
@@ -151,7 +151,7 @@ extension Notification.Name {
 /// Run from `swift run` there is no app bundle, so ask for a normal Dock app and focus it.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var store: ProjectStore?
+    var session: AppSession?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -236,7 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationWillTerminate(_ notification: Notification) {
-        store?.flushPendingSaves()
+        session?.saveEverything()
     }
 }
 

@@ -142,6 +142,7 @@ struct DuoNavBar: View {
             } label: { Label("Generation Options", systemImage: "slider.horizontal.3") }
             Divider()
             Button(role: .destructive) {
+                if model.isPianoRollOpen { model.closeEditor() }   // before the copy: its version goes to the trash too
                 let project = model.project
                 session.selection = .allProjects
                 session.store.moveToTrash(project)
