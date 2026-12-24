@@ -829,9 +829,9 @@ struct PianoRollView: View {
                     }
                 }
                 .onEnded { _ in
+                    model.endNoteGesture()   // loads the change, which would cut off a note already sounding
                     if let id = stemID, let n = notes.first(where: { $0.id == id }) { audition(n.pitch, n.velocity) }
                     stemID = nil
-                    model.endNoteGesture()
                 }
         )
         .help("Drag a stem up or down to change how hard that note is played")
