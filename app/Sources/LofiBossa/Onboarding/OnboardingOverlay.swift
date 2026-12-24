@@ -66,19 +66,19 @@ private struct StepCopy {
         switch step {
         case .welcome:
             return StepCopy(title: "Make a song",
-                            body: "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Here's how it works.",
+                            body: "Saudade writes **piano, guitar, bass and drums**, right on this device.",
                             action: "Start")
         case .newSong:
             return StepCopy(title: "New song",
-                            body: "Every song starts here: from a **mood**, a **photo** or a **few words**.",
+                            body: "Start from a **mood**, a **picture** or a **few words**.",
                             action: "New Song", target: .newSong)
         case .mood:
             return StepCopy(title: "Pick a mood",
-                            body: "Each mood sets the **tempo, key and sound**. Let's start with **Rainy study**.",
+                            body: "It sets the **tempo, key and sound**. Start with **Rainy study**.",
                             action: "Rainy Study", target: .moods, passesTouches: true)
         case .generate:
             return StepCopy(title: "Generate",
-                            body: "These are the song's settings. Tap **?** next to any of them to learn more.",
+                            body: "These are the song's settings. Tap a **?** to learn more.",
                             action: "Generate", target: .generate, passesTouches: true)
         case .writing:
             return StepCopy(title: "Your first song",
@@ -87,19 +87,19 @@ private struct StepCopy {
         case .note:
             if onboarding.noteMoved {
                 return StepCopy(title: "Nice!",
-                                body: "Hear it in the loop. Press **Next** when you're ready.",
+                                body: "Hear it in the loop, then press **Next**.",
                                 target: .note)
             }
             return StepCopy(title: "Change a note",
-                            body: "Drag this note **up or down**. The loop plays it back so you hear the change.",
+                            body: "Drag this note **up or down** and hear it in the loop.",
                             target: .note,
-                            spokenBody: "Find the highlighted piano note, then swipe up or down on it to move it. The loop plays it back so you hear the change.",
+                            spokenBody: "Find the highlighted piano note, then swipe up or down on it. You hear it in the loop.",
                             actionEnabled: false, actionHint: "Move the note first")
         case .talk:
             switch onboarding.talkResult {
             case .changed(.now)?:
                 return StepCopy(title: "Your song changed",
-                                body: "Ask for more any time, in your own words. Press **Next** to finish.",
+                                body: "Ask for more any time. Press **Next** to finish.",
                                 target: .talk)
             case .changed(.nextTake)?:
                 return StepCopy(title: "Your change is in",
@@ -126,7 +126,7 @@ private struct StepCopy {
             }
             if onboarding.talkSent { return nil }   // the reply is coming: nothing in its way
             return StepCopy(title: "Ask for a change",
-                            body: "Say it in your own words, or tap **Softer drums**. You hear it at once.",
+                            body: "Use your own words, or tap **Softer drums**.",
                             target: .talk,
                             actionEnabled: false, actionHint: "Ask for a change first")
         case .done:
@@ -146,11 +146,11 @@ private struct StepCopy {
         case .openTalk:
             // Next stays on once a reply has been heard.
             StepCopy(title: "Ask for a change",
-                     body: "Open **Talk** and say it in your own words, or tap **Softer drums**.",
+                     body: "Open **Talk**, then use your own words or tap **Softer drums**.",
                      action: onboarding.talkHeard ? "Next" : nil, opensTalk: true)
         case .openFlat:
             StepCopy(title: "Open your phone flat",
-                     body: "This step needs the whole screen. **Flatten the phone** to go on.",
+                     body: "This step needs the whole screen.",
                      action: nil)
         }
     }
