@@ -252,7 +252,8 @@ struct PhonePianoRollView: View {
     private func pitch(_ y: CGFloat) -> Int {
         min(max(Int((topPitch - Double(y / rowH)).rounded(.up)), Self.lowPitch), Self.highPitch)
     }
-    private func snapped(_ t: Double) -> Double { snap > 0 ? max((t / snap).rounded() * snap, 0) : max(t, 0) }
+
+    private func snapped(_ t: Double) -> Double { NoteSnap(step: snap).nearest(t) }
 
     private var tickStep: Double { [0.5, 1, 2, 4, 5, 10, 15, 30].first { CGFloat($0) * pps >= 56 } ?? 30 }
 
@@ -498,15 +499,10 @@ struct PhonePianoRollView: View {
     }
 
     private func applyMove(_ translation: CGSize) {
-        guard let id = dragAnchor, let anchor = dragOriginals[id] else { return }
-        let dt = snapped(anchor.start + Double(translation.width / pps)) - anchor.start
-        let dp = -Int((translation.height / rowH).rounded())
-        var updated = notes
-        for i in updated.indices {
-            guard let o = dragOriginals[updated[i].id] else { continue }
-            updated[i].start = min(max(o.start + dt, 0), max(duration - 0.05, 0))
-            updated[i].pitch = min(max(o.pitch + dp, Self.lowPitch), Self.highPitch)
-        }
+        guard let id = dragAnchor else { return }
+        let updated = NoteEditing.dragging(notes, from: dragOriginals, anchor: id, by: Double(translation.width / pps),
+                                           semitones: -Int((translation.height / rowH).rounded()),
+                                           snap: NoteSnap(step: snap), songLength: duration)
         model.updateEditingNotes(updated, for: track)
         if snap > 0, let moved = updated.first(where: { $0.id == id }), moved.start != lastSnapStart {
             if lastSnapStart != nil { PhoneHaptics.selection() }   // snapping to the next step
@@ -519,13 +515,8 @@ struct PhonePianoRollView: View {
     }
 
     private func applyResize(_ dx: CGFloat) {
-        var updated = notes
-        for i in updated.indices {
-            guard let o = dragOriginals[updated[i].id] else { continue }
-            let end = snapped(o.start + o.duration + Double(dx / pps))
-            updated[i].duration = max(end - o.start, max(snap, 0.05))
-        }
-        model.updateEditingNotes(updated, for: track)
+        model.updateEditingNotes(NoteEditing.stretching(notes, from: dragOriginals, by: Double(dx / pps),
+                                                        snap: NoteSnap(step: snap), songLength: duration), for: track)
     }
 
     // MARK: Loudness lane
@@ -606,12 +597,9 @@ struct PhonePianoRollView: View {
 
     private func transposeSelection(by semitones: Int) {
         guard !selected.isEmpty else { return }
-        var updated = notes
-        for i in updated.indices where model.selectedNoteIDs.contains(updated[i].id) {
-            updated[i].pitch = min(max(updated[i].pitch + semitones, Self.lowPitch), Self.highPitch)
-        }
-        model.updateEditingNotes(updated, for: track)
-        if let n = updated.first(where: { model.selectedNoteIDs.contains($0.id) }) { audition(n.pitch, n.velocity) }
+        let originals = Dictionary(uniqueKeysWithValues: selected.map { ($0.id, $0) })
+        model.updateEditingNotes(NoteEditing.shifting(notes, from: originals, by: 0, semitones: semitones, songLength: duration), for: track)
+        if let n = selected.first { audition(n.pitch, n.velocity) }
     }
 
     private func audition(_ pitch: Int, _ velocity: Int = 90) {

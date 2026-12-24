@@ -93,6 +93,84 @@ enum NoteEditing {
     }
 }
 
+// MARK: - Piano-roll edits: drawing, moving and stretching
+
+/// The piano roll's snap points: `step` seconds apart (0 = off), counted from `origin` (the
+/// song's first beat when snapping to beats).
+struct NoteSnap: Equatable {
+    var step: Double
+    var origin = 0.0
+
+    /// `t` moved to the nearest snap point, never before 0:00.
+    func nearest(_ t: Double) -> Double {
+        guard step > 0 else { return max(t, 0) }
+        return max(origin + ((t - origin) / step).rounded() * step, 0)
+    }
+
+    /// The snap points on either side of `t`: the cell a click lands in. The first cell starts at
+    /// 0:00 even when the first beat comes later.
+    func cell(at t: Double) -> ClosedRange<Double> {
+        guard step > 0 else { return max(t, 0)...max(t, 0) }
+        let index = ((t - origin) / step + 1e-6).rounded(.down)
+        let start = max(origin + index * step, 0)
+        return start...max(origin + (index + 1) * step, start)
+    }
+}
+
+/// Both rolls edit through these. A drag always works from the notes as they were when it began
+/// (`originals`), so the whole distance is applied once rather than piling up on every step.
+extension NoteEditing {
+    /// The shortest note drawing or stretching makes.
+    static let shortestDrawn = 0.05
+
+    /// Moves the notes in `originals` together. The shared distance is limited where the first of
+    /// them reaches an edge (0:00, the song's end, the lowest or highest key), so a chord keeps
+    /// its intervals and a phrase its rhythm.
+    static func shifting(_ notes: [Note], from originals: [Note.ID: Note], by seconds: Double, semitones: Int,
+                         songLength: Double) -> [Note] {
+        let group = originals.values
+        guard let first = group.map(\.start).min(), let end = group.map({ $0.start + $0.duration }).max(),
+              let lowest = group.map(\.pitch).min(), let highest = group.map(\.pitch).max() else { return notes }
+        let dt = min(max(seconds, min(-first, 0)), max(songLength - end, 0))
+        let dp = min(max(semitones, min(lowestPitch - lowest, 0)), max(highestPitch - highest, 0))
+        return notes.map { n in
+            guard let original = originals[n.id] else { return n }
+            var m = n
+            m.start = original.start + dt
+            m.pitch = original.pitch + dp
+            return m
+        }
+    }
+
+    /// Drags the notes in `originals` by `seconds`, with the start of the one held (`anchor`) on
+    /// a snap point.
+    static func dragging(_ notes: [Note], from originals: [Note.ID: Note], anchor: Note.ID, by seconds: Double,
+                         semitones: Int, snap: NoteSnap, songLength: Double) -> [Note] {
+        guard let held = originals[anchor] else { return notes }
+        return shifting(notes, from: originals, by: snap.nearest(held.start + seconds) - held.start,
+                        semitones: semitones, songLength: songLength)
+    }
+
+    /// Stretches the notes in `originals` by `seconds`: the end of each goes to a snap point after
+    /// its start, or to the end of the song.
+    static func stretching(_ notes: [Note], from originals: [Note.ID: Note], by seconds: Double, snap: NoteSnap,
+                           songLength: Double) -> [Note] {
+        notes.map { n in
+            guard let original = originals[n.id] else { return n }
+            var m = n
+            m.duration = original.duration
+            guard seconds != 0 else { return m }
+            var end = snap.nearest(original.start + original.duration + seconds)
+            if end < original.start + shortestDrawn {
+                end = original.start + shortestDrawn
+                if snap.step > 0 { end = snap.cell(at: end).upperBound }
+            }
+            m.duration = max(min(end, songLength) - original.start, shortestDrawn)
+            return m
+        }
+    }
+}
+
 // MARK: - Single-note edits and spoken descriptions (VoiceOver rotor and custom actions)
 
 extension NoteEditing {

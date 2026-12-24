@@ -113,11 +113,8 @@ struct PianoRollView: View {
     private func yToPitch(_ y: CGFloat) -> Int {
         min(max(Self.highPitch - Int(y / Self.rowHeight), Self.lowPitch), Self.highPitch)
     }
-    private func snapTime(_ t: Double) -> Double {
-        guard snapStep > 0 else { return max(t, 0) }
-        if snapsToBeat, let grid { return max(grid.snap(t, step: snapStep), 0) }
-        return max((t / snapStep).rounded() * snapStep, 0)
-    }
+    private var snap: NoteSnap { NoteSnap(step: snapStep, origin: snapsToBeat ? grid?.offset ?? 0 : 0) }
+    private func snapTime(_ t: Double) -> Double { snap.nearest(t) }
     private var effectiveSnap: Double { snapStep == 0 ? 0.05 : snapStep }
 
     // MARK: Body
@@ -615,25 +612,20 @@ struct PianoRollView: View {
     /// Always works from the notes as they were when the drag began, so the total drag distance
     /// is applied once rather than piling up on every update.
     private func applyDrag(_ mode: DragMode, translation: CGSize) {
-        var updated = notes
+        guard let anchorID = dragAnchorID else { return }
+        let seconds = xToTime(translation.width)
+        let updated: [Note]
         switch mode {
         case .move:
-            guard let anchorID = dragAnchorID, let anchor = dragOriginals[anchorID] else { return }
-            let dt = snapTime(anchor.start + xToTime(translation.width)) - anchor.start
-            let dPitch = -Int((translation.height / Self.rowHeight).rounded())
-            for i in updated.indices {
-                guard let original = dragOriginals[updated[i].id] else { continue }
-                updated[i].start = min(max(original.start + dt, 0), max(duration - 0.05, 0))
-                updated[i].pitch = min(max(original.pitch + dPitch, Self.lowPitch), Self.highPitch)
-            }
+            updated = NoteEditing.dragging(notes, from: dragOriginals, anchor: anchorID, by: seconds,
+                                           semitones: -Int((translation.height / Self.rowHeight).rounded()),
+                                           snap: snap, songLength: duration)
             if let moved = updated.first(where: { $0.id == anchorID }), moved.pitch != lastAuditionPitch {
                 lastAuditionPitch = moved.pitch
                 audition(moved.pitch, moved.velocity)
             }
         case .resize:
-            guard let anchorID = dragAnchorID, let original = dragOriginals[anchorID] else { return }
-            let newDuration = max(snapTime(original.duration + xToTime(translation.width)), 0.05)
-            if let i = updated.firstIndex(where: { $0.id == anchorID }) { updated[i].duration = newDuration }
+            updated = NoteEditing.stretching(notes, from: dragOriginals, by: seconds, snap: snap, songLength: duration)
         }
         model.updateEditingNotes(updated, for: track)
     }
@@ -675,22 +667,19 @@ struct PianoRollView: View {
     }
 
     private func nudgeSelection(by dt: Double) {
-        guard !model.selectedNoteIDs.isEmpty else { return }
-        var updated = notes
-        for i in updated.indices where model.selectedNoteIDs.contains(updated[i].id) {
-            updated[i].start = min(max(updated[i].start + dt, 0), max(duration - 0.05, 0))
-        }
-        model.updateEditingNotes(updated, for: track)
+        shiftSelection(by: dt, semitones: 0)
     }
 
     private func transposeSelection(by semitones: Int) {
         guard !model.selectedNoteIDs.isEmpty else { return }
-        var updated = notes
-        for i in updated.indices where model.selectedNoteIDs.contains(updated[i].id) {
-            updated[i].pitch = min(max(updated[i].pitch + semitones, Self.lowPitch), Self.highPitch)
-        }
-        model.updateEditingNotes(updated, for: track)
-        if let first = updated.first(where: { model.selectedNoteIDs.contains($0.id) }) { audition(first.pitch, first.velocity) }
+        shiftSelection(by: 0, semitones: semitones)
+        if let first = selectedNotes.first { audition(first.pitch, first.velocity) }
+    }
+
+    private func shiftSelection(by seconds: Double, semitones: Int) {
+        let originals = Dictionary(uniqueKeysWithValues: selectedNotes.map { ($0.id, $0) })
+        model.updateEditingNotes(NoteEditing.shifting(notes, from: originals, by: seconds, semitones: semitones, songLength: duration),
+                                 for: track)
     }
 
     private func deleteSelection() {
@@ -710,7 +699,7 @@ struct PianoRollView: View {
     /// Pastes the copied notes at the playhead (snapped); the pasted notes become the selection.
     private func pasteAtPlayhead() {
         guard !noteClipboard.isEmpty else { return }
-        let at = snapTime(model.position)
+        let at = snap.nearest(model.position)
         let pasted: [Note] = noteClipboard.compactMap { n in
             var c = n; c.id = UUID(); c.start += at
             return c.start < duration ? c : nil

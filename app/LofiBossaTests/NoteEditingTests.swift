@@ -130,6 +130,96 @@ final class NoteEditingTests: XCTestCase {
     }
 }
 
+/// Drawing, moving and stretching in the piano rolls.
+final class RollEditingTests: XCTestCase {
+    /// Snapping to beats at 120 BPM in a song whose first beat is at 0.3 s.
+    private let beats = NoteSnap(step: 0.5, origin: 0.3)
+
+    private func note(_ start: Double, _ duration: Double = 0.5, pitch: Int = 60) -> Note {
+        Note(pitch: pitch, start: start, duration: duration, velocity: 90)
+    }
+    private func originals(_ notes: [Note]) -> [Note.ID: Note] { Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) }) }
+    private func ends(_ notes: [Note]) -> [Double] { notes.map { $0.start + $0.duration } }
+    private func assertEqual(_ a: [Double], _ b: [Double], _ message: String = "", line: UInt = #line) {
+        XCTAssertEqual(a.count, b.count, message, line: line)
+        for (x, y) in zip(a, b) { XCTAssertEqual(x, y, accuracy: 1e-6, message, line: line) }
+    }
+
+    // MARK: stretching
+
+    func testStretchingSnapsTheEndNotTheLength() {
+        let n = note(0.8, 0.5)                                    // beat 2 to beat 3
+        let longer = NoteEditing.stretching([n], from: originals([n]), by: 0.45, snap: beats, songLength: 20)
+        assertEqual(longer.map(\.duration), [1.0], "one more beat, whatever the first beat's offset")
+        let shorter = NoteEditing.stretching(longer, from: originals(longer), by: -0.55, snap: beats, songLength: 20)
+        assertEqual(shorter.map(\.duration), [0.5])
+    }
+
+    func testStretchingANoteBetweenSnapPointsPutsItsEndOnOne() {
+        let n = note(1.0, 0.2)
+        let result = NoteEditing.stretching([n], from: originals([n]), by: 0.5, snap: beats, songLength: 20)
+        assertEqual(ends(result), [1.8])
+    }
+
+    func testStretchingStopsAtTheEndOfTheSong() {
+        let n = note(9, 0.5)
+        for snap in [NoteSnap(step: 0), NoteSnap(step: 0.25), beats] {
+            let result = NoteEditing.stretching([n], from: originals([n]), by: 30, snap: snap, songLength: 10)
+            assertEqual(ends(result), [10])
+        }
+    }
+
+    func testStretchingTheSelectionStretchesEveryNoteInIt() {
+        let chord = [note(0.8, pitch: 60), note(0.8, pitch: 64), note(1.3, pitch: 67)], other = note(0.8, pitch: 72)
+        let result = NoteEditing.stretching(chord + [other], from: originals(chord), by: 0.5, snap: beats, songLength: 20)
+        assertEqual(result.map(\.duration), [1, 1, 1, 0.5])
+    }
+
+    func testShrinkingToNothingLeavesOneCell() {
+        let onGrid = note(0.8, 2), offGrid = note(1.0, 2)
+        let result = NoteEditing.stretching([onGrid, offGrid], from: originals([onGrid, offGrid]), by: -9, snap: beats, songLength: 20)
+        assertEqual(ends(result), [1.3, 1.3])
+        let free = NoteEditing.stretching([onGrid], from: originals([onGrid]), by: -9, snap: NoteSnap(step: 0), songLength: 20)
+        assertEqual(free.map(\.duration), [NoteEditing.shortestDrawn])
+    }
+
+    // MARK: moving
+
+    func testAChordKeepsItsIntervalsAtTheTopAndBottom() {
+        let chord = [note(1, pitch: 100), note(1, pitch: 104), note(1, pitch: 107)]
+        let up = NoteEditing.shifting(chord, from: originals(chord), by: 0, semitones: 12, songLength: 20)
+        XCTAssertEqual(up.map(\.pitch), [101, 105, 108])
+        let down = NoteEditing.shifting(chord, from: originals(chord), by: 0, semitones: -200, songLength: 20)
+        XCTAssertEqual(down.map(\.pitch), [21, 25, 28])
+    }
+
+    func testAPhraseKeepsItsRhythmAtTheStartAndEnd() {
+        let phrase = [note(0.5), note(1), note(2)]
+        let early = NoteEditing.dragging(phrase, from: originals(phrase), anchor: phrase[2].id, by: -5, semitones: 0,
+                                         snap: NoteSnap(step: 0.25), songLength: 10)
+        assertEqual(early.map(\.start), [0, 0.5, 1.5])
+        let late = NoteEditing.dragging(phrase, from: originals(phrase), anchor: phrase[0].id, by: 50, semitones: 0,
+                                        snap: NoteSnap(step: 0.25), songLength: 10)
+        assertEqual(late.map(\.start), [8, 8.5, 9.5])
+        XCTAssertEqual(late.map(\.duration), [0.5, 0.5, 0.5])
+    }
+
+    func testDraggingSnapsTheHeldNoteAndLeavesTheOthersAlone() {
+        let held = note(1.0), follows = note(1.1), other = note(3)
+        let result = NoteEditing.dragging([held, follows, other], from: originals([held, follows]), anchor: held.id, by: 0.7,
+                                          semitones: 2, snap: beats, songLength: 20)
+        assertEqual(result.map(\.start), [1.8, 1.9, 3])
+        XCTAssertEqual(result.map(\.pitch), [62, 62, 60])
+    }
+
+    func testANoteAlreadyRingingPastTheEndIsNotPulledBack() {
+        let n = note(9.8, 1)
+        let result = NoteEditing.shifting([n], from: originals([n]), by: 1, semitones: 1, songLength: 10)
+        assertEqual(result.map(\.start), [9.8])
+        XCTAssertEqual(result[0].pitch, 61)
+    }
+}
+
 final class NoteAccessibilityTests: XCTestCase {
     private let grid = BeatGrid(bpm: 120)   // a beat is 0.5 s, a bar 2 s
 
