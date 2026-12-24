@@ -41,6 +41,22 @@ private struct SoundTab: View {
             VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionHead("Song")
+                    VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                        HStack {
+                            Text("Style").saudadeFont(.body).foregroundStyle(Color.ink)
+                            Spacer(minLength: SaudadeSpace.s8)
+                            SaudadePicker(selection: Binding(get: { model.project.style }, set: { model.setStyle($0) }),
+                                          options: Array(MusicStyle.allCases)) { Text($0.shortTitle) }
+                                .frame(maxWidth: 160)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityLabel("Style")
+                                .accessibilityIdentifier("style-picker")
+                        }
+                        Text("Applies to the next take.").saudadeFont(.caption).foregroundStyle(Color.ink3)
+                    }
+                    .help("The style of the next take. The takes you have stay as they are.")
+                    .padding(.vertical, SaudadeSpace.s4)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
                     ValueSlider(title: "Length",
                                 value: Binding(get: { model.project.lengthSeconds }, set: { model.setLength($0) }),
                                 range: 15...180, step: 15, format: formatTimecode,

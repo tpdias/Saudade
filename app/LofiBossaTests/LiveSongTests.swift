@@ -334,4 +334,18 @@ final class LiveSongTests: XCTestCase {
         await waitUntilIdle(model)
         XCTAssertFalse(model.isPlaying)
     }
+
+    // MARK: the style, in the inspector
+
+    func testTheStyleAppliesToTheNextTakeOnly() async throws {
+        let model = try await openSong("Song")   // bossa
+        let before = model.project.currentSnapshot
+        model.setStyle(.lofi)
+        XCTAssertEqual(model.project.currentSnapshot, before)
+        XCTAssertEqual(model.project.versions.count, 1)
+        model.generate()
+        await waitUntilIdle(model)
+        XCTAssertEqual(model.project.currentSnapshot?.style, .lofi)
+        XCTAssertEqual(model.project.versions.first?.snapshot.style, .bossa)
+    }
 }
