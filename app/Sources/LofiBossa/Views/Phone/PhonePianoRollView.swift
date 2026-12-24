@@ -582,13 +582,10 @@ struct PhonePianoRollView: View {
     }
 
     private func duplicateSelection() {
-        let chosen = selected
-        guard let first = chosen.map(\.start).min(), let last = chosen.map({ $0.start + $0.duration }).max() else { return }
-        let shift = max(last - first, snap > 0 ? snap : 0.25)
-        let copies: [Note] = chosen.compactMap { n in
-            var c = n; c.id = UUID(); c.start += shift
-            return c.start < duration ? c : nil
-        }
+        addCopies(NoteEditing.duplicates(of: selected, step: snap > 0 ? snap : 0.25, songLength: duration))
+    }
+
+    private func addCopies(_ copies: [Note]) {
         guard !copies.isEmpty else { return }
         model.updateEditingNotes(NoteEditing.sorted(notes + copies), for: track)
         model.selectedNoteIDs = Set(copies.map(\.id))

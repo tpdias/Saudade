@@ -698,33 +698,21 @@ struct PianoRollView: View {
     }
 
     private func copySelection() {
-        let chosen = selectedNotes
-        guard let first = chosen.map(\.start).min() else { return }
-        noteClipboard = chosen.map { var n = $0; n.start -= first; return n }
+        guard !selectedNotes.isEmpty else { return }
+        noteClipboard = NoteEditing.clip(of: selectedNotes)
     }
 
     /// Pastes the copied notes at the playhead (snapped); the pasted notes become the selection.
     private func pasteAtPlayhead() {
-        guard !noteClipboard.isEmpty else { return }
-        let at = snap.nearest(model.position)
-        let pasted: [Note] = noteClipboard.compactMap { n in
-            var c = n; c.id = UUID(); c.start += at
-            return c.start < duration ? c : nil
-        }
-        guard !pasted.isEmpty else { return }
-        model.updateEditingNotes(NoteEditing.sorted(notes + pasted), for: track)
-        model.selectedNoteIDs = Set(pasted.map(\.id))
+        addCopies(NoteEditing.copies(of: noteClipboard, at: snap.nearest(model.position), songLength: duration))
     }
 
     /// A copy of the selection right after it (the same distance as the selection is long).
     private func duplicateSelection() {
-        let chosen = selectedNotes
-        guard let first = chosen.map(\.start).min(), let last = chosen.map({ $0.start + $0.duration }).max() else { return }
-        let shift = max(last - first, effectiveSnap)
-        let copies: [Note] = chosen.compactMap { n in
-            var c = n; c.id = UUID(); c.start += shift
-            return c.start < duration ? c : nil
-        }
+        addCopies(NoteEditing.duplicates(of: selectedNotes, step: effectiveSnap, songLength: duration))
+    }
+
+    private func addCopies(_ copies: [Note]) {
         guard !copies.isEmpty else { return }
         model.updateEditingNotes(NoteEditing.sorted(notes + copies), for: track)
         model.selectedNoteIDs = Set(copies.map(\.id))

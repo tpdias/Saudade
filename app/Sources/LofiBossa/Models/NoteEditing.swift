@@ -181,6 +181,36 @@ extension NoteEditing {
     }
 }
 
+// MARK: - Copy, paste and duplicate in the piano rolls (keyboard and touch)
+
+/// Notes are added to what is there, not written over it (that is what sections do). A copy that
+/// would ring past the end of the song is trimmed to it; one that would start there is dropped.
+extension NoteEditing {
+    /// The chosen notes with the first one starting at 0, ready to paste anywhere.
+    static func clip(of chosen: [Note]) -> [Note] {
+        guard let first = chosen.map(\.start).min() else { return [] }
+        return chosen.map { var n = $0; n.start -= first; return n }
+    }
+
+    /// New notes for a clip put at `time`.
+    static func copies(of clip: [Note], at time: Double, songLength: Double) -> [Note] {
+        clip.compactMap { n in
+            var c = n
+            c.id = UUID()
+            c.start += time
+            guard c.start < songLength else { return nil }
+            c.duration = min(c.duration, songLength - c.start)
+            return c
+        }
+    }
+
+    /// New notes right after the chosen ones: as far along as they are long, at least `step`.
+    static func duplicates(of chosen: [Note], step: Double, songLength: Double) -> [Note] {
+        guard let first = chosen.map(\.start).min(), let last = chosen.map({ $0.start + $0.duration }).max() else { return [] }
+        return copies(of: chosen, at: max(last - first, step), songLength: songLength)
+    }
+}
+
 // MARK: - Single-note edits and spoken descriptions (VoiceOver rotor and custom actions)
 
 extension NoteEditing {

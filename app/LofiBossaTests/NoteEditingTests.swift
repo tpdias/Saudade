@@ -248,6 +248,49 @@ final class RollEditingTests: XCTestCase {
     }
 }
 
+/// Copy, paste and duplicate in the piano rolls, by keyboard and by touch.
+final class RollCopyTests: XCTestCase {
+    private func note(_ start: Double, _ duration: Double = 0.5, pitch: Int = 60) -> Note {
+        Note(pitch: pitch, start: start, duration: duration, velocity: 90)
+    }
+
+    func testAClipStartsAtItsFirstNoteAndKeepsTheRhythm() {
+        let clip = NoteEditing.clip(of: [note(5, pitch: 64), note(4), note(6)])
+        XCTAssertEqual(clip.map(\.start), [1, 0, 2])
+        XCTAssertEqual(clip.map(\.pitch), [64, 60, 60])
+        XCTAssertTrue(NoteEditing.clip(of: []).isEmpty)
+    }
+
+    func testPastedNotesAreNewOnesAtThePlayhead() {
+        let clip = NoteEditing.clip(of: [note(4), note(5)])
+        let copies = NoteEditing.copies(of: clip, at: 10, songLength: 20)
+        XCTAssertEqual(copies.map(\.start), [10, 11])
+        XCTAssertEqual(copies.map(\.duration), [0.5, 0.5])
+        XCTAssertTrue(Set(copies.map(\.id)).isDisjoint(with: clip.map(\.id)))
+    }
+
+    func testAPastedNoteIsTrimmedToTheSongAndOnlyLaterOnesAreDropped() {
+        let clip = [note(0, 4), note(1.5, 1), note(2), note(3)]
+        let copies = NoteEditing.copies(of: clip, at: 8, songLength: 10)
+        XCTAssertEqual(copies.map(\.start), [8, 9.5], "a note starting at the end is not in the song")
+        XCTAssertEqual(copies.map(\.duration), [2, 0.5])
+    }
+
+    func testADuplicateIsTrimmedToTheSong() {
+        let copies = NoteEditing.duplicates(of: [note(6, 1), note(7, 2)], step: 0.25, songLength: 10)
+        XCTAssertEqual(copies.map(\.start), [9], "three seconds on; the second would start at the end")
+        XCTAssertEqual(copies.map(\.duration), [1])
+        let long = NoteEditing.duplicates(of: [note(4, 4)], step: 0.25, songLength: 10)
+        XCTAssertEqual(long.map(\.start), [8])
+        XCTAssertEqual(long.map(\.duration), [2])
+    }
+
+    func testAShortNotesDuplicateIsOneStepOn() {
+        XCTAssertEqual(NoteEditing.duplicates(of: [note(1, 0.1)], step: 0.5, songLength: 10).map(\.start), [1.5])
+        XCTAssertTrue(NoteEditing.duplicates(of: [], step: 0.5, songLength: 10).isEmpty)
+    }
+}
+
 final class NoteAccessibilityTests: XCTestCase {
     private let grid = BeatGrid(bpm: 120)   // a beat is 0.5 s, a bar 2 s
 
