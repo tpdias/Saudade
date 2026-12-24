@@ -91,7 +91,8 @@ final class ProjectViewModel {
     /// Asks a compact layout (the iPhone) to present Talk, without putting the keyboard up: the
     /// tutorial's Talk step, whose starter chip should stay in view.
     var opensTalk = false
-    /// Asks the song's page to open the export sheet: Try Again after an export failed. The page takes it with `onExportRequest`.
+    /// Asks the song's page to open the export sheet: Export… in the library, or Try Again after
+    /// an export failed. The page takes it with `onExportRequest`.
     var opensExport = false
     /// While the tutorial "writes" this (ready-made) song: how much of it the stage shows, 0...1.
     var notesRevealed: Double?
@@ -138,6 +139,7 @@ final class ProjectViewModel {
         if isPianoRollOpen { closeEditor() }
         queue?.leave(project.id)
         generateTask?.cancel()
+        cancelExport()
     }
 
     // MARK: Derived state
@@ -920,15 +922,7 @@ final class ProjectViewModel {
     }
 
     private func pushMixToAudio() {
-        guard let snapshot = displayedSnapshot else { return }
-        let anySolo = snapshot.tracks.contains { $0.isSoloed }
-        for track in snapshot.tracks {
-            let audible = anySolo ? track.isSoloed : !track.isMuted
-            audio.setInstrument(track.id.program(for: track.instrument), for: track.id)
-            audio.setVolume(audible ? track.volume : 0, for: track.id)
-            audio.apply(track.effects, for: track.id)
-        }
-        audio.apply(snapshot.effects)
+        if let snapshot = displayedSnapshot { audio.applyMix(of: snapshot) }
     }
 
     // MARK: Project-level settings
@@ -1435,9 +1429,36 @@ final class ProjectViewModel {
 
     /// Fades and loop folding, set in the export sheets (see ExportOptionsSection).
     var exportOptions = ExportOptions()
+    /// The export sheet's choices, kept for the next export (and for Try Again).
+    var exportFormat: ExportFormat = .m4a
+    var exportRange: ExportRange = .whole
     private(set) var isExporting = false
     private(set) var exportProgress: Double = 0
     private(set) var exportResult: (url: URL, seconds: Double, bytes: Int64)?
+
+    @ObservationIgnored private var exportTask: Task<Void, Never>?
+    /// The export running now: one that was cancelled reports nothing more.
+    @ObservationIgnored private var exportID: UUID?
+
+    /// The export sheet opened, or Export Another: back to the form.
+    func beginExport() {
+        guard !isExporting else { return }
+        exportResult = nil
+        if !canExport(range: exportRange) { exportRange = .whole }
+    }
+
+    /// Renders the sheet's choices to `url`, until it is done or `cancelExport()`.
+    func startExport(to url: URL) {
+        cancelExport()
+        exportTask = Task { await export(format: exportFormat, range: exportRange, to: url) }
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
+        exportTask = nil
+        exportID = nil
+        isExporting = false
+    }
 
     func canExport(range: ExportRange) -> Bool { range == .whole || loopRange != nil }
 
@@ -1467,34 +1488,36 @@ final class ProjectViewModel {
         try audio.export(to: url, format: .wav, tail: 0)
     }
 
+    /// Renders the current version to a file. It has an audio engine of its own, so the song can
+    /// play on and the window answers meanwhile.
     func export(format: ExportFormat, range: ExportRange, to url: URL) async {
         guard let snapshot = project.currentSnapshot else { return }
+        let id = UUID()
+        exportID = id
         isExporting = true
         exportProgress = 0
         exportResult = nil
-        let wasPlaying = isPlaying
         let bounds: ClosedRange<Double>? = range == .loop ? loopRange : nil
+        let job = SongExport(snapshot: snapshot, name: project.name, format: format, range: bounds,
+                             options: exportOptions, url: url)
         do {
-            if format == .midi {
-                try audio.midiData().write(to: url)
-            } else if format == .stems {
-                let folder = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("stems-\(UUID().uuidString)/\(project.name)-stems", isDirectory: true)
-                defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
-                try audio.exportStems(snapshot, to: folder, range: bounds, options: exportOptions)
-                try StemArchive.zip(folder: folder, to: url)
-            } else {
-                try audio.export(to: url, format: format == .wav ? .wav : .m4a, range: bounds, options: exportOptions)
+            try await job.run { [weak self] progress in
+                Task { @MainActor in
+                    guard let self, self.exportID == id else { return }
+                    self.exportProgress = max(self.exportProgress, progress)
+                }
             }
+            guard exportID == id else { return }
             let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
             let seconds = (bounds.map { $0.upperBound - $0.lowerBound }) ?? snapshot.lengthSeconds
+            exportProgress = 1
             exportResult = (url, seconds, size ?? 0)
         } catch {
-            fail(.export, L("Export failed."), error)
+            guard exportID == id else { return }
+            if !(error is CancellationError) { fail(.export, L("Export failed."), error) }
         }
+        exportID = nil
         isExporting = false
-        exportProgress = 1
-        loadIntoAudio(snapshot, resumeIfPlaying: wasPlaying)
     }
 }
 

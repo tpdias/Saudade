@@ -6,8 +6,6 @@ struct ExportSheetView: View {
     @Bindable var model: ProjectViewModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var format: ProjectViewModel.ExportFormat = .m4a
-    @State private var range: ProjectViewModel.ExportRange = .whole
     @State private var showVideo = false
 
     var body: some View {
@@ -23,6 +21,7 @@ struct ExportSheetView: View {
         .padding(SaudadeSpace.s24)
         .frame(width: 420)
         .background(Color.surface)
+        .exportSheet(of: model, dismiss: dismiss)
         .sheet(isPresented: $showVideo) { VideoSoundtrackSheet(model: model) }
     }
 
@@ -32,19 +31,19 @@ struct ExportSheetView: View {
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Format")
-                SaudadePicker(selection: $format, options: Array(ProjectViewModel.ExportFormat.allCases)) { Text($0.rawValue) }
+                SaudadePicker(selection: $model.exportFormat, options: Array(ProjectViewModel.ExportFormat.allCases)) { Text($0.rawValue) }
                 .accessibilityLabel("Format")
-                .help(format.note)
+                .help(model.exportFormat.note)
             }
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Range")
-                SaudadePicker(selection: $range, options: Array(ProjectViewModel.ExportRange.allCases),
+                SaudadePicker(selection: $model.exportRange, options: Array(ProjectViewModel.ExportRange.allCases),
                               isDisabled: { !model.canExport(range: $0) }) { Text(LocalizedStringKey($0.rawValue)) }
                 .accessibilityLabel("Range")
             }
 
-            ExportOptionsSection(model: model, format: format)
+            ExportOptionsSection(model: model, format: model.exportFormat)
 
             HStack(spacing: SaudadeSpace.s8) {
                 Button("Video Soundtrack…") { showVideo = true }.buttonStyle(.saudadePlain)
@@ -52,8 +51,8 @@ struct ExportSheetView: View {
                 Button("Cancel") { dismiss() }
                     .buttonStyle(.saudadeSecondary).keyboardShortcut(.cancelAction)
                 Button("Export") {
-                    guard let url = model.chooseExportDestination(format: format) else { return }
-                    Task { await model.export(format: format, range: range, to: url) }
+                    guard let url = model.chooseExportDestination(format: model.exportFormat) else { return }
+                    model.startExport(to: url)
                 }
                 .buttonStyle(.saudadePrimary).keyboardShortcut(.defaultAction)
                 .accessibilityHint("Chooses where to save, then renders the audio")
@@ -70,7 +69,9 @@ struct ExportSheetView: View {
             Text("\(Int(model.exportProgress * 100))%").saudadeFont(.meta).foregroundStyle(Color.ink2)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.saudadeSecondary).keyboardShortcut(.cancelAction)
+                Button("Cancel") { model.cancelExport(); dismiss() }
+                    .buttonStyle(.saudadeSecondary).keyboardShortcut(.cancelAction)
+                    .accessibilityHint("Stops the export")
             }
         }
     }
@@ -83,6 +84,9 @@ struct ExportSheetView: View {
             Text("\(formatTimecode(result.seconds)) · \(formatBytes(result.bytes))")
                 .saudadeFont(.meta).foregroundStyle(Color.ink2)
             HStack(spacing: SaudadeSpace.s8) {
+                Button("Export Another", action: model.beginExport)
+                    .buttonStyle(.saudadePlain)
+                    .accessibilityIdentifier("export-another")
                 Spacer()
                 #if os(macOS)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([result.url]) }

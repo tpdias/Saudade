@@ -101,6 +101,12 @@ final class AppSession {
 
     func open(_ project: Project) { selection = .project(project.id) }
 
+    /// Opens a song with the export sheet up (Export… in the library).
+    func export(_ project: Project) {
+        open(project)
+        if activeModel?.project.hasGenerated == true { activeModel?.opensExport = true }
+    }
+
     /// Shows the New Project flow (style, then the song's settings) as a sheet on every layout.
     var isCreatingProject = false
 

@@ -9,18 +9,16 @@ import SwiftUI
 /// the open project, playback or a generation in progress.
 struct PhoneRootView: View {
     @Environment(AppSession.self) private var session
-    /// Set by the library's "Export…" so the project opens with the Export sheet up.
-    @State private var exportOnOpen = false
 
     var body: some View {
         NavigationStack {
-            PhoneLibraryView(exportOnOpen: $exportOnOpen)
+            PhoneLibraryView()
                 .navigationDestination(for: PhoneFolderRoute.self) { route in
-                    PhoneLibraryView(exportOnOpen: $exportOnOpen, folderID: route.id)
+                    PhoneLibraryView(folderID: route.id)
                 }
                 .navigationDestination(isPresented: projectIsOpen) {
                     if let model = session.activeModel {
-                        PhoneProjectView(model: model, exportOnOpen: $exportOnOpen)
+                        PhoneProjectView(model: model)
                     .environment(\.noteReveal, model.notesRevealed)
                             .id(model.project.id)
                     } else {

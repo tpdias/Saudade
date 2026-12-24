@@ -10,6 +10,16 @@ extension View {
             open()
         }
     }
+
+    /// What every export sheet does: starts at the form, closes if the export fails (the banner
+    /// under it says why and has Try Again), and stops the render when it goes away.
+    func exportSheet(of model: ProjectViewModel, dismiss: DismissAction) -> some View {
+        onAppear { model.beginExport() }
+            .onChange(of: model.isExporting) { _, exporting in
+                if !exporting, model.exportResult == nil { dismiss() }
+            }
+            .onDisappear { model.cancelExport() }
+    }
 }
 
 /// Fade in, fade out and "seamless loop" for the audio exports, shared by the Mac, iPad and

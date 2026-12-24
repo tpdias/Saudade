@@ -13,7 +13,6 @@ import SwiftUI
 struct PhoneLibraryView: View {
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
-    @Binding var exportOnOpen: Bool
     /// A folder's page; nil for the library home.
     var folderID: Folder.ID? = nil
 
@@ -239,7 +238,7 @@ struct PhoneLibraryView: View {
             Button("Open", systemImage: "arrow.up.forward.square") { session.open(project) }
             Button("Rename", systemImage: "pencil") { draftName = project.name; renaming = project }
             Button("Duplicate", systemImage: "plus.square.on.square") { store.duplicate(project) }
-            Button("Export…", systemImage: "square.and.arrow.up") { exportOnOpen = true; session.open(project) }
+            Button("Export…", systemImage: "square.and.arrow.up") { session.export(project) }
                 .disabled(!project.hasGenerated)
             Button("Copy Seed", systemImage: "doc.on.doc") {
                 if let seed = project.current?.snapshot.seed { Pasteboard.copy(String(seed)) }

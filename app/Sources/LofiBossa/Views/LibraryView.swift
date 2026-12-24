@@ -468,7 +468,8 @@ struct LibraryGridView: View {
             MoveToFolderMenu(project: project)
             Button("Duplicate") { store.duplicate(project) }
             Divider()
-            Button("Export…") { onOpen(project) }
+            Button("Export…") { session.export(project) }
+                .disabled(!project.hasGenerated)
             Button("Copy Seed") { copySeed(of: project) }
             Divider()
             Button("Delete", role: .destructive) { session.delete(project.id) }

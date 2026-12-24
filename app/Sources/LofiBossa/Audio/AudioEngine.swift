@@ -229,6 +229,19 @@ final class AudioEngine {
         background.level = vinylGate ? backgroundLevel : 0
     }
 
+    /// The song's whole mix: every track's instrument, volume (muted and soloed as set) and
+    /// effects, then the master effects.
+    func applyMix(of snapshot: SongSnapshot) {
+        let anySolo = snapshot.tracks.contains { $0.isSoloed }
+        for track in snapshot.tracks {
+            let audible = anySolo ? track.isSoloed : !track.isMuted
+            setInstrument(track.id.program(for: track.instrument), for: track.id)
+            setVolume(audible ? track.volume : 0, for: track.id)
+            apply(track.effects, for: track.id)
+        }
+        apply(snapshot.effects)
+    }
+
     // MARK: Song and transport
 
     func load(_ snapshot: SongSnapshot) {
@@ -374,10 +387,13 @@ final class AudioEngine {
 
     /// Renders `range` (default: the whole song) through the current mix and effects, faster
     /// than real time. `options` adds fades or folds the tail into the head for a seamless loop.
+    /// `restartsLiveEngine` and `onProgress` are `renderPCM`'s.
     func export(to url: URL, format: ExportFormat, range: ClosedRange<Double>? = nil, tail: Double = 2.5,
-                options: ExportOptions = ExportOptions()) throws {
+                options: ExportOptions = ExportOptions(), restartsLiveEngine: Bool = true,
+                onProgress: ((Double) throws -> Void)? = nil) throws {
         guard sequencer != nil else { return }
-        let pcm = try renderPCM(range: range, tail: tail, includeVinyl: true, options: options)
+        let pcm = try renderPCM(range: range, tail: tail, includeVinyl: true, options: options,
+                                restartsLiveEngine: restartsLiveEngine, onProgress: onProgress)
         try Self.write(pcm, to: url, format: format)
     }
 
@@ -389,16 +405,21 @@ final class AudioEngine {
     @discardableResult
     func exportStems(_ snapshot: SongSnapshot, to folder: URL, format: ExportFormat = .wav,
                      range: ClosedRange<Double>? = nil, tail: Double = 2.5,
-                     options: ExportOptions = ExportOptions()) throws -> [URL] {
+                     options: ExportOptions = ExportOptions(), restartsLiveEngine: Bool = true,
+                     onProgress: ((Double) throws -> Void)? = nil) throws -> [URL] {
         guard sequencer != nil else { return [] }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let saved = samplers.mapValues { $0.volume }
         defer { for (id, volume) in saved { samplers[id]?.volume = volume } }
         var written: [URL] = []
         let ext = format == .wav ? "wav" : "m4a"
+        let stems = Double(snapshot.tracks.filter { !$0.notes.isEmpty }.count)
         for (index, track) in snapshot.tracks.enumerated() where !track.notes.isEmpty {
             for (id, sampler) in samplers { sampler.volume = id == track.id ? Float(track.volume) : 0 }
-            let pcm = try renderPCM(range: range, tail: tail, includeVinyl: false, options: options)
+            let done = Double(written.count)
+            let pcm = try renderPCM(range: range, tail: tail, includeVinyl: false, options: options,
+                                    restartsLiveEngine: restartsLiveEngine,
+                                    onProgress: onProgress.map { report in { try report((done + $0) / stems) } })
             let url = folder.appendingPathComponent("\(index + 1)-\(track.id.title).\(ext)")
             try Self.write(pcm, to: url, format: format)
             written.append(url)
@@ -412,9 +433,11 @@ final class AudioEngine {
     /// Renders the loaded song offline and returns it as one array per channel, with the options
     /// applied. The result is `range` long (plus `tail`, unless the options fold it away).
     /// Exports use it, and so does the Radio's private render engine, which passes
-    /// `restartsLiveEngine: false` because nothing ever plays live through it.
+    /// `restartsLiveEngine: false` because nothing ever plays live through it. `onProgress` gets
+    /// 0...1 as it goes; throwing from it stops the render.
     func renderPCM(range: ClosedRange<Double>? = nil, tail: Double, includeVinyl: Bool,
-                   options: ExportOptions = ExportOptions(), restartsLiveEngine: Bool = true) throws -> [[Float]] {
+                   options: ExportOptions = ExportOptions(), restartsLiveEngine: Bool = true,
+                   onProgress: ((Double) throws -> Void)? = nil) throws -> [[Float]] {
         guard let sequencer else { return [] }
         stop()
         vinylGate = includeVinyl   // the file should have the vinyl, even though nothing plays live
@@ -463,6 +486,7 @@ final class AudioEngine {
             case .error: throw CocoaError(.fileWriteUnknown)
             default: break
             }
+            try onProgress?(Double(engine.manualRenderingSampleTime) / Double(max(total, 1)))
         }
         return ExportProcessing.finish(channels, bodyFrames: bodyFrames, sampleRate: Self.renderRate, options: options)
     }

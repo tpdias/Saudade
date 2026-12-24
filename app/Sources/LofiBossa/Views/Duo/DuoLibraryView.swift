@@ -135,12 +135,7 @@ struct DuoLibraryView: View {
                         .buttonStyle(DuoIconButtonStyle(solid: true))
                         .accessibilityLabel("Duplicate")
                     Button {
-                        session.open(project)
-                        // The project page has to be on screen to hear the request.
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(300))
-                            NotificationCenter.default.post(name: .lfbExport, object: nil)
-                        }
+                        session.export(project)
                     } label: { Image(systemName: "square.and.arrow.up") }
                         .buttonStyle(DuoIconButtonStyle(solid: true))
                         .disabled(project.current == nil)

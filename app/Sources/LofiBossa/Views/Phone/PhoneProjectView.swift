@@ -25,7 +25,6 @@ enum PhoneSheet: Identifiable, Hashable {
 /// are sheets; Edit Notes pushes the piano roll.
 struct PhoneProjectView: View {
     @Bindable var model: ProjectViewModel
-    @Binding var exportOnOpen: Bool
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -146,7 +145,6 @@ struct PhoneProjectView: View {
             if case .offline = new { PhoneHaptics.warning() }
         }
         .onAppear {
-            if exportOnOpen { exportOnOpen = false; sheet = .export }
             if let i = CommandLine.arguments.firstIndex(of: "--phone-sheet"), CommandLine.arguments.count > i + 1 {
                 // `--phone-sheet sound|versions|export|track|next` opens a sheet, for screenshot checks.
                 Task {
