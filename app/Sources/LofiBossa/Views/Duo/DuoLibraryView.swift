@@ -8,11 +8,13 @@ import SwiftUI
 struct DuoLibraryView: View {
     var axis: FoldInfo.Axis = .vertical
     @Environment(AppSession.self) private var session
+    /// The order picked in the library's other layouts (the closed Duo's menu).
+    @AppStorage(LibraryGridView.Sort.key) private var sort: LibraryGridView.Sort = .lastEdited
     @State private var query = ""
     @State private var selectedID: Project.ID?
 
     private var projects: [Project] {
-        let base = session.store.active.sorted { $0.modifiedAt > $1.modifiedAt }
+        let base = sort.sorted(session.store.active)
         return query.isEmpty ? base : base.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 

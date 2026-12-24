@@ -209,9 +209,20 @@ struct LibraryGridView: View {
     enum Sort: String, CaseIterable, Identifiable {
         case lastEdited = "Last Edited", name = "Name", created = "Created"
         var id: String { rawValue }
+
+        /// Where the choice is kept: one for every layout, and between launches (by `rawValue`).
+        static let key = "library.sort"
+
+        func sorted(_ projects: [Project]) -> [Project] {
+            switch self {
+            case .lastEdited: projects.sorted { $0.modifiedAt > $1.modifiedAt }
+            case .name: projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            case .created: projects.sorted { $0.createdAt > $1.createdAt }
+            }
+        }
     }
 
-    @AppStorage("library.sort") private var sort: Sort = .lastEdited
+    @AppStorage(Sort.key) private var sort: Sort = .lastEdited
     @State private var query = ""
     @State private var renaming: Project?
     @State private var draftName = ""
@@ -231,11 +242,7 @@ struct LibraryGridView: View {
         let base = isTrash ? store.trashed : (folderID == nil ? store.active : store.songs(in: folderID))
         let styled = isTrash ? base : base.filter(styleFilter.includes)
         let filtered = query.isEmpty ? styled : styled.filter { $0.name.localizedCaseInsensitiveContains(query) }
-        switch sort {
-        case .lastEdited: return filtered.sorted { $0.modifiedAt > $1.modifiedAt }
-        case .name: return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case .created: return filtered.sorted { $0.createdAt > $1.createdAt }
-        }
+        return sort.sorted(filtered)
     }
 
     private var folder: Folder? { store.folder(folderID) }

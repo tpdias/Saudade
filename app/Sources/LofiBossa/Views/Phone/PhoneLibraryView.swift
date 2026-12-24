@@ -17,7 +17,7 @@ struct PhoneLibraryView: View {
     /// A folder's page; nil for the library home.
     var folderID: Folder.ID? = nil
 
-    @State private var sort: LibraryGridView.Sort = .lastEdited
+    @AppStorage(LibraryGridView.Sort.key) private var sort: LibraryGridView.Sort = .lastEdited
     @State private var styleFilter: LibraryStyleFilter = .all
     @State private var showTrash = false
     @State private var query = ""
@@ -38,11 +38,7 @@ struct PhoneLibraryView: View {
         let filtered = base
             .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
             .filter { showTrash || styleFilter.includes($0) }
-        switch sort {
-        case .lastEdited: return filtered.sorted { $0.modifiedAt > $1.modifiedAt }
-        case .name: return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case .created: return filtered.sorted { $0.createdAt > $1.createdAt }
-        }
+        return sort.sorted(filtered)
     }
 
     /// The song "Pick up where you left off" offers: the last one edited.
@@ -233,9 +229,7 @@ struct PhoneLibraryView: View {
         if folderID == nil {
             ToolbarItem(placement: .topBarLeading) {
                 Menu {
-                    Picker("Sort By", selection: $sort) {
-                        ForEach(LibraryGridView.Sort.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
-                    }
+                    sortPicker
                     Divider()
                     Button("New Folder…", systemImage: "folder.badge.plus") { ask(.new(parent: nil), name: "") }
                         .accessibilityIdentifier("library-new-folder")
@@ -250,6 +244,8 @@ struct PhoneLibraryView: View {
         } else if let folder {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    sortPicker
+                    Divider()
                     FolderMenuItems(folder: folder, onPrompt: ask, onDelete: { pendingFolderDelete = folder })
                 } label: {
                     Image(systemName: "ellipsis")
@@ -262,6 +258,12 @@ struct PhoneLibraryView: View {
             Button { showTrash = false; session.newProject() } label: { Image(systemName: "plus") }
                 .accessibilityLabel("New Project")
                 .accessibilityIdentifier("new-project")
+        }
+    }
+
+    private var sortPicker: some View {
+        Picker("Sort By", selection: $sort) {
+            ForEach(LibraryGridView.Sort.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
         }
     }
 
