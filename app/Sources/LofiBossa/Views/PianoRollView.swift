@@ -494,6 +494,7 @@ struct PianoRollView: View {
     }
 
     private func hitTest(_ point: CGPoint) -> (note: Note, nearRightEdge: Bool)? {
+        if let n = tutorialGrab(at: point) { return (n, false) }
         for n in notes.reversed() {
             let r = noteRect(n)
             if r.insetBy(dx: -1, dy: 0).contains(point) {
@@ -593,7 +594,7 @@ struct PianoRollView: View {
         model.beginNoteGesture()
         if !model.selectedNoteIDs.contains(hit.id) { model.selectedNoteIDs = [hit.id] }
         var anchor = hit.id
-        if optionHeld && !resize {
+        if optionHeld && !resize && hit.id != model.tutorialNoteID {
             // ⌥-drag: drag copies, leave the originals where they are
             var updated = notes
             var copies: [Note] = []
@@ -787,10 +788,18 @@ struct PianoRollView: View {
         scrollTo(y: max(pitchToY(middle) - viewH / 2, 0))
     }
 
+    /// The tutorial's note, when `point` (on the surface) is in its highlight: a drag from there
+    /// only moves it.
+    private func tutorialGrab(at point: CGPoint) -> Note? {
+        guard let id = model.tutorialNoteID, let n = notes.first(where: { $0.id == id }) else { return nil }
+        return TutorialHighlight.contains(point, noteRect: noteRect(n)) ? n : nil
+    }
+
     /// What the tutorial's note step points at: the note's place on screen, a little larger.
     @ViewBuilder private var tutorialTarget: some View {
         if let id = model.tutorialNoteID, let n = notes.first(where: { $0.id == id }) {
-            let r = noteRect(n).offsetBy(dx: -scroll.x, dy: -scroll.y).insetBy(dx: -4, dy: -3)
+            let r = noteRect(n).offsetBy(dx: -scroll.x, dy: -scroll.y)
+                .insetBy(dx: -TutorialHighlight.noteMargin.width, dy: -TutorialHighlight.noteMargin.height)
             if r.maxX > 0, r.maxY > 0 {
                 Color.clear
                     .frame(width: r.width, height: r.height)
@@ -947,6 +956,7 @@ extension PianoRollView {
     /// Like `hitTest`, with a bigger target for a fingertip: a few points around each note, and the
     /// last 14 points (at most half the note) resize.
     fileprivate func touchHitTest(_ point: CGPoint) -> (note: Note, nearRightEdge: Bool)? {
+        if let n = tutorialGrab(at: point) { return (n, false) }
         if let exact = hitTest(point) {
             let r = noteRect(exact.note)
             return (exact.note, point.x > r.maxX - min(14, r.width / 2))
@@ -1021,6 +1031,10 @@ extension PianoRollView {
     }
 
     fileprivate func marqueePress(_ r: UIGestureRecognizer, at p: CGPoint) {
+        // Held first, then dragged: from the tutorial's highlight that still moves its note.
+        if model.tutorialNoteID != nil, touchMode == .notes || (r.state == .began && tutorialGrab(at: onSurface(p)) != nil) {
+            return fingerPan(r, at: p)
+        }
         switch r.state {
         case .began:
             focused = true

@@ -87,6 +87,8 @@ final class Onboarding {
 
     @ObservationIgnored private weak var session: AppSession?
     @ObservationIgnored private var timer: Task<Void, Never>?
+    /// The note step's note as it was: the step is done when its pitch has changed.
+    @ObservationIgnored private var originalNote: Note?
 
     init() {
         var draft = ProjectDraft()
@@ -209,6 +211,7 @@ final class Onboarding {
         let notes = snapshot.track(Self.noteTrack).notes
         let target = Self.targetNote(in: notes)
         targetNote = target?.id
+        originalNote = target
         // No note to drag (never for the bundled song): Next works at once, so nobody is stuck.
         noteMoved = target == nil
         if let target {
@@ -243,11 +246,20 @@ final class Onboarding {
         #endif
     }
 
-    /// A note was changed in the roll: celebrate, and turn on Next. The loop keeps playing the
-    /// change; the user moves on when they've heard it.
+    /// A note was changed in the roll. Once it is the highlighted one, at another pitch:
+    /// celebrate, and turn on Next. The loop keeps playing the change; the user moves on when
+    /// they've heard it.
     private func noteEdited() {
-        guard step == .note else { return }
-        song?.onNoteEdit = nil
+        guard step == .note, !noteMoved, let song, let originalNote,
+              let notes = song.project.currentSnapshot?.track(Self.noteTrack).notes else { return }
+        guard let now = notes.first(where: { $0.id == originalNote.id }) else {
+            // Deleted: back it comes, or the step could never be done.
+            song.updateEditingNotes(NoteEditing.sorted(notes + [originalNote]), for: Self.noteTrack)
+            song.selectedNoteIDs = [originalNote.id]
+            return
+        }
+        guard now.pitch != originalNote.pitch else { return }
+        song.onNoteEdit = nil
         noteMoved = true
         celebrate(.note)
     }
@@ -332,6 +344,7 @@ final class Onboarding {
         timer = nil
         song = nil
         targetNote = nil
+        originalNote = nil
         writingProgress = 0
         talkSent = false
         noteMoved = false
@@ -361,6 +374,18 @@ final class Onboarding {
             if target >= .talk { self.toTalk() }
             if target == .done { self.go(.done) }
         }
+    }
+}
+
+/// The note step's highlight: how far it reaches around the note, and what counts as inside it.
+/// While it shows, a drag that starts in it moves that note (never resizes it or scrolls).
+enum TutorialHighlight {
+    /// The target around the note, and the ring's distance from the target.
+    static let noteMargin = CGSize(width: 4, height: 3)
+    static let ringPad: CGFloat = 6
+
+    static func contains(_ point: CGPoint, noteRect: CGRect) -> Bool {
+        noteRect.insetBy(dx: -noteMargin.width - ringPad, dy: -noteMargin.height - ringPad).contains(point)
     }
 }
 

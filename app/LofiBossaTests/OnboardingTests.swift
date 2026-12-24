@@ -210,6 +210,41 @@ final class OnboardingTests: XCTestCase {
         onboarding.skip()
     }
 
+    /// Only a new pitch on the highlighted note is the step done: not its length, not another note.
+    func testTheNoteStepNeedsTheHighlightedNotesPitchToChange() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.next()
+        let song = try XCTUnwrap(onboarding.song)
+        func notes() throws -> [Note] { try XCTUnwrap(song.project.currentSnapshot).track(.piano).notes }
+        func edit(_ change: (inout [Note], Int) -> Void) throws {
+            var n = try notes()
+            change(&n, try XCTUnwrap(n.firstIndex { $0.id == onboarding.targetNote }))
+            song.updateEditingNotes(n, for: .piano)
+        }
+        try edit { $0[$1].duration += 0.5 }
+        XCTAssertFalse(onboarding.noteMoved, "a resize")
+        try edit { $0[$1 == 0 ? 1 : 0].pitch += 1 }
+        XCTAssertFalse(onboarding.noteMoved, "another note")
+        try edit { $0.remove(at: $1) }
+        XCTAssertFalse(onboarding.noteMoved)
+        XCTAssertTrue(try notes().contains { $0.id == onboarding.targetNote }, "deleted, it comes back")
+        XCTAssertEqual(onboarding.celebrationCount, 0)
+        try edit { $0[$1].pitch += 1 }
+        XCTAssertTrue(onboarding.noteMoved)
+        XCTAssertEqual(onboarding.celebrationCount, 1)
+        onboarding.skip()
+    }
+
+    func testTheWholeHighlightIsTheNotes() {
+        let note = CGRect(x: 100, y: 50, width: 12, height: 20)
+        XCTAssertTrue(TutorialHighlight.contains(CGPoint(x: 111, y: 60), noteRect: note), "its right end, where a drag resizes")
+        XCTAssertTrue(TutorialHighlight.contains(CGPoint(x: 121, y: 60), noteRect: note), "the ring around it")
+        XCTAssertFalse(TutorialHighlight.contains(CGPoint(x: 123, y: 60), noteRect: note))
+    }
+
     /// The done card promises Generate New Take only once the model can write: a cold first
     /// launch is still loading it when the tutorial ends.
     func testTheDoneCardFollowsTheModel() {

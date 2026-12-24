@@ -424,7 +424,7 @@ private struct CoachMark: View {
     /// The words' own height (title and body), measured, to know when they must scroll.
     @State private var wordsHeight: CGFloat = 0
 
-    private let pad: CGFloat = 6           // highlight around the target
+    private let pad = TutorialHighlight.ringPad   // highlight around the target
     private let arrow = CGSize(width: 18, height: 9)
     private let gap: CGFloat = 6           // highlight to arrow tip
     private let width: CGFloat = 280
