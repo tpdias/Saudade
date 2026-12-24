@@ -410,10 +410,9 @@ struct LibraryGridView: View {
     }
 
     private var styleFilterPicker: some View {
-        SaudadePicker(selection: $styleFilter, options: Array(LibraryStyleFilter.allCases)) { Text($0.title) }
+        SaudadePicker("Style", selection: $styleFilter, options: Array(LibraryStyleFilter.allCases)) { Text($0.title) }
             .fixedSize()
-            .accessibilityLabel("Style")
-        .accessibilityIdentifier("library-style-filter")
+            .accessibilityIdentifier("library-style-filter")
     }
 
     private var countLine: String {

@@ -478,9 +478,8 @@ struct NewProjectSongStep: View {
             }
             .help("Shorter songs are written faster")
             SettingRow("Style") {
-                SaudadePicker(selection: $draft.style, options: Array(MusicStyle.allCases)) { Text($0.title) }
-                    .accessibilityLabel("Style")
-                .accessibilityIdentifier("new-project-style")
+                SaudadePicker("Style", selection: $draft.style, options: Array(MusicStyle.allCases)) { Text($0.title) }
+                    .accessibilityIdentifier("new-project-style")
             }
             }
             .disabled(locked)
@@ -547,12 +546,11 @@ struct NewProjectSongStep: View {
     private var seed: some View {
         SettingsGroup("Seed", locked: locked, help: "The same seed and settings write the same song, so a take can be made again",
                       about: "The same seed and settings write the same song. Keep New Each Time for a fresh take on every Generate, or fix the seed to make a take again.") {
-            SaudadePicker(selection: Binding(
+            SaudadePicker("Seed", selection: Binding(
                 get: { draft.seed == nil },
                 set: { draft.seed = $0 ? nil : (draft.seed ?? UInt32.random(in: 1...999_999)) }), options: [true, false]) {
                 $0 ? Text("New Each Time") : Text("Fixed")
             }
-            .accessibilityLabel("Seed")
             .fixedSize()
             .help("New Each Time rolls a seed on every Generate. Each take shows its seed.")
             .accessibilityIdentifier("new-project-seed-mode")

@@ -31,16 +31,14 @@ struct ExportSheetView: View {
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Format")
-                SaudadePicker(selection: $model.exportFormat, options: Array(ProjectViewModel.ExportFormat.allCases)) { Text($0.rawValue) }
-                .accessibilityLabel("Format")
+                SaudadePicker("Format", selection: $model.exportFormat, options: Array(ProjectViewModel.ExportFormat.allCases)) { Text($0.rawValue) }
                 .help(model.exportFormat.note)
             }
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 SectionHead("Range")
-                SaudadePicker(selection: $model.exportRange, options: Array(ProjectViewModel.ExportRange.allCases),
+                SaudadePicker("Range", selection: $model.exportRange, options: Array(ProjectViewModel.ExportRange.allCases),
                               isDisabled: { !model.canExport(range: $0) }) { Text(LocalizedStringKey($0.rawValue)) }
-                .accessibilityLabel("Range")
             }
 
             ExportOptionsSection(model: model, format: model.exportFormat)
