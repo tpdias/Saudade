@@ -241,7 +241,7 @@ struct LibraryGridView: View {
     private var projects: [Project] {
         let base = isTrash ? store.trashed : (folderID == nil ? store.active : store.songs(in: folderID))
         let styled = isTrash ? base : base.filter(styleFilter.includes)
-        let filtered = query.isEmpty ? styled : styled.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let filtered = styled.filter { SongSearch.matches($0, query) }
         return sort.sorted(filtered)
     }
 
@@ -395,8 +395,8 @@ struct LibraryGridView: View {
 
     @ViewBuilder private var emptyState: some View {
         if !query.isEmpty {
-            EmptyStateView(title: Text("Nothing called “\(query)”"),
-                           message: Text("Check the spelling, or search for a style."),
+            EmptyStateView(title: Text("Nothing found for “\(query)”"),
+                           message: Text("Search for a name, a style, a key or a mood."),
                            glyph: .system("magnifyingglass"))
         } else if styleFilter != .all && !isTrash {
             EmptyStateView(title: styleFilter == .lofi ? "No Lo-Fi songs here" : "No Bossa songs here",

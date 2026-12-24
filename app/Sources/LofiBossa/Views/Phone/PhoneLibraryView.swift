@@ -36,7 +36,7 @@ struct PhoneLibraryView: View {
     private var projects: [Project] {
         let base = showTrash ? store.trashed : (folderID.map { store.songs(in: $0) } ?? store.active)
         let filtered = base
-            .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            .filter { SongSearch.matches($0, query) }
             .filter { showTrash || styleFilter.includes($0) }
         return sort.sorted(filtered)
     }
@@ -210,8 +210,8 @@ struct PhoneLibraryView: View {
                            message: "Songs you delete stay here for 30 days, then they're gone.",
                            glyph: .system("trash"))
         } else if !query.isEmpty {
-            EmptyStateView(title: Text("Nothing called “\(query)”"),
-                           message: Text("Check the spelling, or search for a style."),
+            EmptyStateView(title: Text("Nothing found for “\(query)”"),
+                           message: Text("Search for a name, a style, a key or a mood."),
                            glyph: .system("magnifyingglass"))
         } else if styleFilter != .all {
             EmptyStateView(title: Text("No \(Text(styleFilter.title)) songs here"),

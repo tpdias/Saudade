@@ -31,4 +31,93 @@ final class LibraryListTests: XCTestCase {
         let again = AppStorage(wrappedValue: LibraryGridView.Sort.lastEdited, LibraryGridView.Sort.key, store: defaults)
         XCTAssertEqual(again.wrappedValue, .name)
     }
+
+    // MARK: search
+
+    private let english = Locale(identifier: "en_US")
+
+    private func song(_ name: String, style: MusicStyle = .lofi, key: String? = nil) -> Project {
+        var p = Project(name: name)
+        p.style = style
+        p.key = key
+        return p
+    }
+
+    func testSearchFindsTheNameAsBefore() {
+        let s = song("Café at Dawn")
+        for query in ["", "  ", "dawn", "cafe", "É AT", "awn"] { XCTAssertTrue(SongSearch.matches(s, query, locale: english), query) }
+        XCTAssertFalse(SongSearch.matches(s, "dusk", locale: english))
+        XCTAssertFalse(SongSearch.matches(s, "-", locale: english))
+    }
+
+    func testSearchFindsTheStyleHoweverItIsTyped() {
+        let lofi = song("One"), bossa = song("Two", style: .bossa)
+        for query in ["lofi", "Lo-Fi", "lo fi", "LOFI"] {
+            XCTAssertTrue(SongSearch.matches(lofi, query, locale: english), query)
+            XCTAssertFalse(SongSearch.matches(bossa, query, locale: english), query)
+        }
+        for query in ["bossa", "nova", "Bossa Nova"] { XCTAssertTrue(SongSearch.matches(bossa, query, locale: english), query) }
+        XCTAssertFalse(SongSearch.matches(bossa, "ova", locale: english), "only the start of a word")
+    }
+
+    func testSearchFindsTheKeyAsTheReaderSeesIt() {
+        let s = song("One", key: "C# minor")
+        for query in ["c# minor", "C♯", "minor", "c#min"] { XCTAssertTrue(SongSearch.matches(s, query, locale: english), query) }
+        XCTAssertFalse(SongSearch.matches(s, "C minor", locale: english))
+        XCTAssertFalse(SongSearch.matches(s, "major", locale: english))
+        let la = song("One", key: "A minor")
+        XCTAssertTrue(SongSearch.matches(la, "la men", locale: Locale(identifier: "pt_BR")))
+        XCTAssertTrue(SongSearch.matches(la, "moll", locale: Locale(identifier: "de_DE")))
+        XCTAssertTrue(SongSearch.matches(la, "小调", locale: Locale(identifier: "zh_Hans")))
+        XCTAssertFalse(SongSearch.matches(la, "la menor", locale: english))
+    }
+
+    func testSearchFindsTheKeyTheSongWasHeardIn() {
+        var s = song("One")
+        var snapshot = SongSnapshot.empty(style: .lofi, length: 20)
+        snapshot.detectedKey = "G major"
+        let version = Version(number: 1, createdAt: .now, kind: .newTake(seed: 1), changedTracks: [], snapshot: snapshot)
+        s.versions = [version]
+        s.currentVersionID = version.id
+        XCTAssertTrue(SongSearch.matches(s, "g major", locale: english))
+        s.key = "D minor"   // the one chosen is the one shown
+        XCTAssertFalse(SongSearch.matches(s, "g major", locale: english))
+    }
+
+    func testSearchFindsTheMoodASongWasStartedFrom() throws {
+        let rainy = ScenePreset.all[0], name = localizedName(rainy.name)
+        var draft = ProjectDraft()
+        draft.apply(rainy)
+        draft.name = "One"
+        draft.tempo = 90   // changed since: still that mood
+        var s = Project(name: "")
+        draft.apply(to: &s)
+        XCTAssertTrue(SongSearch.matches(s, name))
+        XCTAssertFalse(SongSearch.matches(s, localizedName(ScenePreset.all[4].name)))
+        let decoded = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(s))
+        XCTAssertEqual(decoded.songMood, rainy)
+    }
+
+    func testAnOlderSongIsFoundByTheMoodItStillMatches() {
+        var draft = ProjectDraft()
+        draft.apply(ScenePreset.all[3])
+        var s = Project(name: "One")
+        draft.apply(to: &s)
+        s.mood = nil   // saved before moods were kept
+        XCTAssertEqual(s.songMood, ScenePreset.all[3])
+        s.tempo = 100
+        XCTAssertNil(s.songMood)
+        XCTAssertNil(Project(name: "Plain").songMood)
+    }
+
+    func testAMoodAppliedToAnOpenSongIsKeptUntilTheStyleChanges() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-mood-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProjectStore(root: folder)
+        let model = ProjectViewModel(project: store.create(name: "One", style: .bossa), store: store, generator: FakeGeneratorClient())
+        model.apply(ScenePreset.all[0])
+        XCTAssertEqual(store.projects.first?.songMood, ScenePreset.all[0])
+        model.setStyle(.bossa)
+        XCTAssertNil(store.projects.first?.songMood)
+    }
 }

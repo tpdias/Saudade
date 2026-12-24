@@ -997,10 +997,12 @@ final class ProjectViewModel {
         if style != project.style {
             generator.prepare(style: style)
             project.startingEffects = nil   // it was the other style's mix
+            project.mood = nil
         }
         project.style = style
         persist()
     }
+    func setMood(_ mood: ScenePreset) { project.mood = mood.name; persist() }
     func setModel(_ model: NoteModel) { project.model = model; persist() }
     func setLength(_ seconds: Double) { project.lengthSeconds = seconds; persist() }
     func setBusyness(_ value: Double) { project.busyness = min(max(value, 0), 1); persist() }

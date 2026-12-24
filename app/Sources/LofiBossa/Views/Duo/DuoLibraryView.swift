@@ -15,7 +15,7 @@ struct DuoLibraryView: View {
 
     private var projects: [Project] {
         let base = sort.sorted(session.store.active)
-        return query.isEmpty ? base : base.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        return base.filter { SongSearch.matches($0, query) }
     }
 
     private var selected: Project? {
