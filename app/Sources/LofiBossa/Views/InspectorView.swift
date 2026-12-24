@@ -6,10 +6,9 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SaudadePicker(selection: $model.inspectorTab, options: InspectorTab.allCases) {
+            SaudadePicker("Inspector", selection: $model.inspectorTab, options: InspectorTab.allCases) {
                 Text(LocalizedStringKey($0.rawValue))
             }
-            .accessibilityLabel("Inspector")
             .padding(SaudadeSpace.s16)
             switch model.inspectorTab {
             case .sound: SoundTab(model: model)
@@ -45,11 +44,9 @@ private struct SoundTab: View {
                         HStack {
                             Text("Style").saudadeFont(.body).foregroundStyle(Color.ink)
                             Spacer(minLength: SaudadeSpace.s8)
-                            SaudadePicker(selection: Binding(get: { model.project.style }, set: { model.setStyle($0) }),
+                            SaudadePicker("Style", selection: Binding(get: { model.project.style }, set: { model.setStyle($0) }),
                                           options: Array(MusicStyle.allCases)) { Text($0.shortTitle) }
                                 .frame(maxWidth: 160)
-                                .accessibilityElement(children: .contain)
-                                .accessibilityLabel("Style")
                                 .accessibilityIdentifier("style-picker")
                         }
                         Text("Applies to the next take.").saudadeFont(.caption).foregroundStyle(Color.ink3)

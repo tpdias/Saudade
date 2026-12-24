@@ -163,7 +163,7 @@ struct StageIconButtonStyle: ButtonStyle {
                 .frame(width: size, height: size)
                 .background(shape.fill(isOn ? style.stageGlow.opacity(0.16)
                                        : Color.sgInk.opacity(configuration.isPressed ? 0.12 : (hovered ? 0.06 : 0))))
-                .contentShape(shape)
+                .saudadeHitTarget(shape)
                 .opacity(isEnabled ? 1 : 0.4)
                 .saudadeFocusRing(isFocused, in: shape, onStage: true)
                 .focusEffectDisabled()

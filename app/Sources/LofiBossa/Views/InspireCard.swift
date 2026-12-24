@@ -307,9 +307,7 @@ private struct IdeaResult: View {
             HStack(spacing: SaudadeSpace.s12) {
                 if hasPicture {
                     Toggle("Use the picture as the cover", isOn: $keepPicture)
-                        #if os(macOS)
-                        .toggleStyle(.checkbox)
-                        #endif
+                        .checkboxToggleStyle()
                         .saudadeFont(.label)
                 }
                 Spacer(minLength: 0)

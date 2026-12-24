@@ -207,10 +207,10 @@ struct PianoRollView: View {
             Text(track.title).saudadeFont(.headline).foregroundStyle(Color.ink)
                 .lineLimit(1).fixedSize()   // never one letter a line in a narrow window
 
-            SaudadePicker(selection: $tool, options: [Tool.select, Tool.draw]) {
-                Image(systemName: $0 == .select ? "cursorarrow" : "pencil.tip")
+            SaudadePicker("Tool", selection: $tool, options: [Tool.select, Tool.draw],
+                          symbol: { $0 == .select ? "cursorarrow" : "pencil.tip" }) {
+                $0 == .select ? Text("Select") : Text("Draw")
             }
-            .accessibilityLabel("Tool")
             .fixedSize()
             .help("Select (V) or draw (P)")
 
@@ -267,9 +267,13 @@ struct PianoRollView: View {
                         editing ? model.beginNoteGesture() : model.endNoteGesture()
                     }
                     .frame(minWidth: 36, maxWidth: 90)
+                    .accessibilityLabel("Loudness of the selected notes")
                 }
+                .help("Loudness of the selected notes")
                 Button(role: .destructive, action: deleteSelection) { Image(systemName: "trash") }
                     .buttonStyle(.plain)
+                    .help("Delete the selected notes (⌫)")
+                    .accessibilityLabel("Delete selected notes")
             }
 
             Button("Done") { model.closeEditor() }.buttonStyle(.saudadePrimary).controlSize(.small).fixedSize()
@@ -361,7 +365,7 @@ struct PianoRollView: View {
                              with: .color(Color.black.opacity(0.08)))
                 }
                 if pitch % 12 == 0 {
-                    ctx.draw(Text(verbatim: NoteName.localized(pitch: pitch)).font(.system(size: 9)).foregroundStyle(.secondary),
+                    ctx.draw(Text(verbatim: NoteName.localized(pitch: pitch)).font(.saudade(.ruler)).foregroundStyle(Color.ink2),
                              at: CGPoint(x: size.width - 4, y: y + Self.rowHeight / 2), anchor: .trailing)
                 }
             }

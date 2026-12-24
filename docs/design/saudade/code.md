@@ -130,8 +130,7 @@ lane.saudadeFocusRing(isFocused, in: Rectangle(), onStage: true)         // on t
 
 `Legacy.swift` maps every old name onto the new tokens so current screens already show the new
 palette. When a screen is redesigned, replace its `lfb…` colours, `LFBSpace`/`LFBRadius`/
-`LFBSize`, `.lfb…` fonts, `\.lfbTheme`, `LFBPrimaryButtonStyle`/`LFBChipStyle`/
-`LFBIconButtonStyle` and `lfbDepth`, and delete what's no longer used. Two aliases are only
+`LFBSize`, `.lfb…` fonts, `\.lfbTheme` and `lfbDepth`, and delete what's no longer used. Two aliases are only
 approximate: `Color.lfbAccent` (and `lfbAccentWash`, `lfbOnAccent`, `lfbAccentText`) is always
 the Lo-Fi accent, and `Color.lfbPiano` etc. are the stage colours, which are low-contrast on the
 light canvas.
@@ -186,8 +185,6 @@ SaudadeWordmark(style: .displayM) // "Saudade" in Fraunces
 ```
 
 `SaudadeAction(title, glyph:, identifier:, perform:)` is the one button type behind EmptyState,
-StatusBanner and Toast. The project banners in `Banner.swift` (`GeneratingBanner`,
-`StartingBanner`, `OfflineBanner`, `GenerationErrorBanner`) are built on `StatusBanner`;
+StatusBanner and Toast. The project banners in `Banner.swift` (`OfflineBanner`, `GenerationErrorBanner`) are built on `StatusBanner`;
 `GeneratorStatusPill` draws nothing when the generator is ready and only "Starting…" / "Offline"
-otherwise. `StyleArt` (the old painted scenes) stays for Radio's cover until Radio moves to
-`SleeveArt`.
+otherwise.
