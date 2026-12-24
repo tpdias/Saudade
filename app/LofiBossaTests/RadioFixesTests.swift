@@ -117,6 +117,81 @@ final class RadioFixesTests: XCTestCase {
         let count = await repeats(.balanced, RadioConditions(thermalState: .serious), work: 0.25)
         XCTAssertEqual(count, 0)
     }
+
+    // MARK: 3. Sound that stops underneath
+
+    func testAFailedResumeStaysPaused() async throws {
+        let (station, output) = makeStation(FakeGeneratorClient())
+        station.start()
+        await pump(station, until: { station.state == .playing }, "tuned in")
+        station.pause()
+        output.playFailure = FakeGeneratorClient.Failure()
+        station.resume()
+        XCTAssertEqual(station.state, .paused)
+        XCTAssertNotNil(station.soundProblem)
+        output.playFailure = nil
+        station.resume()
+        XCTAssertEqual(station.state, .playing)
+        XCTAssertNil(station.soundProblem)
+        output.onStop?(FakeGeneratorClient.Failure())   // an output change it couldn't recover from
+        XCTAssertEqual(station.state, .paused)
+        XCTAssertNotNil(station.soundProblem)
+        station.stop()
+        XCTAssertNil(station.soundProblem)
+    }
+
+    func testAFirstPlayThatFailsIsPausedAndPlayTriesAgain() async throws {
+        let (station, output) = makeStation(FakeGeneratorClient())
+        output.playFailure = FakeGeneratorClient.Failure()
+        station.start()
+        await pump(station, until: { station.state != .tuningIn }, "it gave up tuning in")
+        XCTAssertEqual(station.state, .paused)
+        XCTAssertNotNil(station.soundProblem)
+        output.playFailure = nil
+        station.resume()
+        XCTAssertEqual(station.state, .playing)
+        XCTAssertTrue(output.isPlaying)
+        station.stop()
+    }
+
+    func testPausingAndADeviceChangeKeepsTheMusicForPlay() async throws {
+        let player = RadioPlayer()
+        let quiet = [Float](repeating: 0.001, count: Int(player.sampleRate))
+        player.schedule(RadioSegment(channels: [quiet, quiet], marks: []))
+        try player.play()
+        try await Task.sleep(for: .milliseconds(300))
+        player.pause()
+        let before = player.playedSeconds
+        AudioGraphLock.run { player.engine.stop() }
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: player.engine)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(player.playedSeconds, before, "it stays paused")
+        XCTAssertFalse(player.engine.isRunning)
+        XCTAssertEqual(player.secondsInMemory, 1, accuracy: 0.01)
+        try player.play()
+        for _ in 0..<200 where player.secondsInMemory > 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(player.secondsInMemory, 0)
+        player.stop()
+    }
+
+    /// What an audio device change does: the engine stops by itself and says so.
+    func testThePlayerCarriesOnAfterADeviceChange() async throws {
+        let player = RadioPlayer()
+        let rate = player.sampleRate
+        let quiet = [Float](repeating: 0.001, count: Int(1.0 * rate))
+        for _ in 0..<2 { player.schedule(RadioSegment(channels: [quiet, quiet], marks: [])) }
+        try player.play()
+        try await Task.sleep(for: .milliseconds(500))
+        let before = player.playedSeconds
+        XCTAssertGreaterThan(before, 0.1)
+        AudioGraphLock.run { player.engine.stop() }
+        NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: player.engine)
+        XCTAssertLessThan(player.playedSeconds, 1)
+        for _ in 0..<300 where player.secondsInMemory > 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(player.secondsInMemory, 0, "what was left was played")
+        XCTAssertEqual(player.playedSeconds, 2, accuracy: 0.5, "the clock carries on from where it was")
+        player.stop()
+    }
 }
 
 /// A model on the Radio's own clock: a job takes `work` seconds at full speed for each second of

@@ -32,6 +32,7 @@ final class RadioTests: XCTestCase {
             zip(segments, segmentEnds).filter { $0.1 > playedSeconds }.reduce(0) { $0 + $1.0.seconds(at: sampleRate) }
         }
         var playFailure: Error?
+        var onStop: ((Error?) -> Void)?
         func play() throws {
             if let playFailure { throw playFailure }
             isPlaying = true

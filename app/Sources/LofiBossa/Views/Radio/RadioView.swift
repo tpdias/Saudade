@@ -374,7 +374,7 @@ struct RadioTransport: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .accessibilityIdentifier("radio-status")
-            if let error = station.lastError, station.state == .tuningIn || station.state == .fallingBehind {
+            if let error = problem {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .saudadeFont(.caption)
                     .foregroundStyle(Color.stageInk2)
@@ -382,6 +382,14 @@ struct RadioTransport: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var problem: String? {
+        switch station.state {
+        case .paused: station.soundProblem
+        case .tuningIn, .fallingBehind: station.lastError
+        case .idle, .playing: nil
+        }
     }
 
     private var status: String {

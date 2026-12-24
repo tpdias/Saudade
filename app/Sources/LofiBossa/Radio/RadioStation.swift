@@ -74,6 +74,8 @@ final class RadioStation {
     private(set) var songsWritten = 0
     private(set) var fillerCount = 0
     private(set) var lastError: String?
+    /// Why it is Paused when nobody paused it: the sound couldn't start. nil once it plays again.
+    private(set) var soundProblem: String?
     /// The songs finished so far, oldest first (the last 50).
     private(set) var songLog: [RadioSongSummary] = []
     /// The last songs heard, newest first, whole (their notes, to save one later). At most
@@ -168,6 +170,7 @@ final class RadioStation {
         nameRNG = SeededGenerator(seed: seed &+ 0x5A0D)
         mixer = RadioMixer(sampleRate: renderer.sampleRate, crossfade: timing.crossfade)
         pacing = settings.budget.effective(under: conditions())
+        self.output.onStop = { [weak self] in self?.soundStopped($0) }
     }
 
     // MARK: Transport
@@ -180,6 +183,7 @@ final class RadioStation {
         releaseTask = nil
         state = .tuningIn
         lastError = nil
+        soundProblem = nil
         output.setBackground(settings.background)
         if let song = demo(settings.style), song.style == settings.style {
             queueDemo(song)
@@ -235,12 +239,21 @@ final class RadioStation {
 
     func resume() {
         guard state == .paused else { return }
-        if scheduledSeconds > 0 {
-            try? output.play()
+        soundProblem = nil
+        guard scheduledSeconds > 0 else { state = .tuningIn; return }
+        do {
+            try output.play()
             state = .playing
-        } else {
-            state = .tuningIn
+        } catch {
+            soundStopped(error)
         }
+    }
+
+    /// The sound couldn't start, or stopped by itself: Paused, saying so, until Play is pressed.
+    private func soundStopped(_ error: Error?) {
+        guard state != .idle else { return }
+        state = .paused
+        if error != nil { soundProblem = L("Couldn't start the sound. Press Play to try again.") }
     }
 
     /// Stops everything and forgets what was written; the next `start` begins with a new intro.
@@ -269,6 +282,7 @@ final class RadioStation {
         secondsAhead = 0
         isRetuning = false
         quickStartNext = false
+        soundProblem = nil
         demoSongID = nil
         earlyRender?.pcm.cancel()
         earlyRender = nil
@@ -535,7 +549,7 @@ final class RadioStation {
                 try output.play()
                 state = .playing
             } catch {
-                lastError = error.localizedDescription
+                soundStopped(error)
             }
         }
     }
