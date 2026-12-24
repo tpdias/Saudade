@@ -15,19 +15,22 @@ struct AdaptiveRootView: View {
 
     var body: some View {
         LayoutModeReader { mode in
-            switch mode {
-            #if os(macOS)
-            default:
-                RootView()
-            #else
-            case .regular:
-                PadRootView()
-            case .compact:
-                PhoneRootView()
-            case .twoPage, .tabletop:
-                DuoRootView(mode: mode)
-            #endif
+            Group {
+                switch mode {
+                #if os(macOS)
+                default:
+                    RootView()
+                #else
+                case .regular:
+                    PadRootView()
+                case .compact:
+                    PhoneRootView()
+                case .twoPage, .tabletop:
+                    DuoRootView(mode: mode)
+                #endif
+                }
             }
+            .onChange(of: mode, initial: true) { _, now in session.onboarding.layout = now }
         }
         .environment(\.saudadeStyle, SaudadeStyle(session.activeModel?.project.style))
         .environment(\.noteClock, NoteClock { [weak session] in

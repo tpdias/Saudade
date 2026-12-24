@@ -57,6 +57,8 @@ private struct StepCopy {
     /// The app under the scrim still takes taps (the settings' ? buttons): the locked controls
     /// stay disabled, so only help, the target and Cancel react.
     var passesTouches = false
+    /// The card asks to open Talk again: **Open Talk** does it.
+    var opensTalk = false
 
     @MainActor
     static func of(_ onboarding: Onboarding) -> StepCopy? {
@@ -140,6 +142,22 @@ private struct StepCopy {
             }
         }
     }
+
+    /// The note and Talk steps while there is nothing on screen to point at.
+    @MainActor
+    static func of(_ standIn: Onboarding.StandIn, _ onboarding: Onboarding) -> StepCopy {
+        switch standIn {
+        case .openTalk:
+            // Next stays on once a reply has been heard.
+            StepCopy(title: "Ask for a change",
+                     body: "Open **Talk** and say it in your own words, or tap **Softer drums**.",
+                     action: onboarding.talkHeard ? "Next" : nil, opensTalk: true)
+        case .openFlat:
+            StepCopy(title: "Open your phone flat",
+                     body: "This step needs the whole screen. **Flatten the phone** to go on.",
+                     action: nil)
+        }
+    }
 }
 
 extension Onboarding.Step {
@@ -167,13 +185,21 @@ private struct OnboardingLayer: View {
 
     var body: some View {
         GeometryReader { geo in
-            if let step = onboarding.step, let copy = StepCopy.of(onboarding) {
+            if let step = onboarding.step {
+                let copy = StepCopy.of(onboarding)
+                let onScreen = switch step {
+                case .note: anchors[.note] != nil
+                case .talk: anchors[.talk] != nil
+                default: true
+                }
                 Group {
-                    if let target = copy.target, let anchor = anchors[target] {
+                    if let copy, let target = copy.target, let anchor = anchors[target] {
                         CoachMark(onboarding: onboarding, copy: copy, step: step, target: geo[anchor],
                                   alsoOpen: step == .talk ? anchors[.talkField].map { geo[$0] } : nil, container: geo.size)
-                    } else if cards && copy.target != .moods && copy.target != .generate
-                                && !(copy.target == .talk && Onboarding.talksInASheet) {
+                    } else if cards, let standIn = onboarding.standIn(targetOnScreen: onScreen) {
+                        OnboardingCard(onboarding: onboarding, copy: .of(standIn, onboarding), step: step,
+                                       compact: geo.size.width < 560)
+                    } else if cards, let copy, copy.target != .moods && copy.target != .generate, !onboarding.talkIsElsewhere {
                         // The cards, and a pointing step whose target isn't on screen (the +
                         // on a narrow window). On an iPhone, Talk is a sheet with its own host.
                         OnboardingCard(onboarding: onboarding, copy: copy, step: step, compact: geo.size.width < 560)
@@ -399,12 +425,18 @@ private struct OnboardingButtons: View {
     }
 
     @ViewBuilder private var actions: some View {
+        if copy.opensTalk {
+            Button("Open Talk") { onboarding.openTalk() }
+                .buttonStyle(OnboardingNextStyle())
+                .keyboardShortcut(isCard ? .defaultAction : nil)
+                .accessibilityIdentifier("onboarding-open-talk")
+        }
         if let action = copy.action {
             Button(action) { onboarding.next() }
                 .buttonStyle(OnboardingNextStyle())
                 .disabled(!copy.actionEnabled)
                 .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
-                .keyboardShortcut(isCard ? .defaultAction : nil)
+                .keyboardShortcut(isCard && !copy.opensTalk ? .defaultAction : nil)
                 .accessibilityIdentifier("onboarding-next")
         }
     }

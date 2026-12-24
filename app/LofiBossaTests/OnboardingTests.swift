@@ -345,6 +345,53 @@ final class OnboardingTests: XCTestCase {
         XCTAssertFalse(TutorialHighlight.contains(CGPoint(x: 123, y: 60), noteRect: note))
     }
 
+    /// The tutorial never leaves the screen while it runs: with nothing to point at, a card asks
+    /// for what's missing.
+    func testACardStandsInWhenTheTargetIsGone() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.next()
+        XCTAssertNil(onboarding.standIn(targetOnScreen: false), "the note step keeps its own words")
+        onboarding.layout = .tabletop
+        XCTAssertEqual(onboarding.standIn(targetOnScreen: false), .openFlat)
+        XCTAssertNil(onboarding.standIn(targetOnScreen: true))
+        try moveTheNote(session)
+        XCTAssertNil(onboarding.standIn(targetOnScreen: false), "done: Next is all that's left")
+        onboarding.next()
+        XCTAssertEqual(onboarding.standIn(targetOnScreen: false), .openFlat)
+
+        onboarding.layout = .compact
+        XCTAssertTrue(onboarding.talkIsElsewhere, "the sheet is on its way")
+        XCTAssertNil(onboarding.standIn(targetOnScreen: false))
+        onboarding.talkSheetChanged(isOpen: true)
+        XCTAssertTrue(onboarding.talkIsElsewhere)
+        XCTAssertNil(onboarding.standIn(targetOnScreen: false), "the sheet draws the step")
+        onboarding.talkSheetChanged(isOpen: false)
+        XCTAssertEqual(onboarding.standIn(targetOnScreen: false), .openTalk, "swiped away")
+        let song = try XCTUnwrap(onboarding.song)
+        song.opensTalk = false
+        onboarding.openTalk()
+        XCTAssertTrue(song.opensTalk)
+        XCTAssertNil(onboarding.standIn(targetOnScreen: false))
+        await waitUntil({ onboarding.standIn(targetOnScreen: false) == .openTalk })   // it never opened
+        onboarding.skip()
+        XCTAssertNil(onboarding.step)
+    }
+
+    func testReplayRestartsATutorialStillRunning() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let song = try toTalk(session)
+        session.onboarding.replay(session)
+        XCTAssertEqual(session.onboarding.step, .welcome)
+        XCTAssertNil(session.onboarding.song)
+        XCTAssertFalse(session.onboarding.talkHeard)
+        XCTAssertNil(song.chat.onTurnAdded)
+        XCTAssertNil(song.tutorialNoteID)
+        session.onboarding.skip()
+    }
+
     func testShortcutsWaitForTheTutorial() {
         let session = AppSession(store: store, generator: FakeGeneratorClient())
         let onboarding = session.onboarding
