@@ -655,6 +655,32 @@ final class ProjectViewModelTests: XCTestCase {
         }
     }
 
+    func testPickingAnInstrumentWhileStoppedPlaysOneNoteOfIt() async throws {
+        await generate(seed: 1)
+        var mix = model.project.currentSnapshot!.effects
+        mix.vinyl = 0; mix.reverb = 0
+        mix.background = BackgroundSound()
+        model.setEffects(mix)
+        let current = try XCTUnwrap(model.project.currentSnapshot).track(.piano).instrument
+        let other = try XCTUnwrap(TrackID.piano.instruments.first { $0.name != current }).name
+        let same = await peak(during: 0.4) { model.setInstrument(current, for: .piano) }
+        XCTAssertLessThan(same, 0.003, "the same instrument again plays nothing")
+        let level = await peak(during: 0.5) { model.setInstrument(other, for: .piano) }
+        XCTAssertGreaterThan(level, 0.005, "the new instrument is heard")
+        XCTAssertFalse(model.isPlaying)
+        try? await Task.sleep(for: .milliseconds(600))
+        let song = await peak(during: 1.5) { model.play() }
+        model.pause()
+        XCTAssertGreaterThan(song, 0.003, "and the song still plays after it")
+    }
+
+    func testTheInstrumentPreviewUsesTheMiddleOfThePart() {
+        let notes = [40, 72, 60].map { Note(pitch: $0, start: 0, duration: 1, velocity: 90) }
+        XCTAssertEqual(ProjectViewModel.instrumentPreviewPitch(for: .piano, notes: notes), 60)
+        XCTAssertEqual(ProjectViewModel.instrumentPreviewPitch(for: .bass, notes: []), 40)
+        XCTAssertEqual(ProjectViewModel.instrumentPreviewPitch(for: .drums, notes: notes), 38)
+    }
+
     // MARK: adding and removing tracks
 
     func testAddingATrackMakesTwoVersionsAndTheModelWritesIt() async {
