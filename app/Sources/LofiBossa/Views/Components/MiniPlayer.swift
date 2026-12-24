@@ -13,10 +13,24 @@ struct MiniPlayer: View {
         }
     }
 
+    /// The line under the song's name.
+    static func status(isPlaying: Bool, style: MusicStyle) -> String {
+        switch (isPlaying, style) {
+        case (true, .lofi): L("Playing · Lo-Fi")
+        case (true, .bossa): L("Playing · Bossa Nova")
+        case (false, .lofi): L("Paused · Lo-Fi")
+        case (false, .bossa): L("Paused · Bossa Nova")
+        }
+    }
+
     private struct Bar: View {
         let model: ProjectViewModel
         let open: () -> Void
         let close: () -> Void
+
+        /// 44 pt buttons for a finger; the paddings give back what they add, so the glyphs and the
+        /// bar's height stay where they were.
+        private let touch = SaudadePlatform.current.isTouch
 
         private var progress: Double { model.duration > 0 ? min(max(model.position / model.duration, 0), 1) : 0 }
 
@@ -30,10 +44,11 @@ struct MiniPlayer: View {
                         }
                 }
                 .frame(height: 2)
-                HStack(spacing: SaudadeSpace.s12) {
+                HStack(spacing: touch ? SaudadeSpace.s4 : SaudadeSpace.s12) {
                     Button(action: model.togglePlay) {
                         Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                            .frame(width: 28, height: 28)
+                            .frame(width: touch ? SaudadeSize.Touch.hit : 28, height: touch ? SaudadeSize.Touch.hit : 28)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
@@ -44,11 +59,11 @@ struct MiniPlayer: View {
                             Text(model.project.name)
                                 .saudadeFont(.label)
                                 .lineLimit(1)
-                            Text(model.project.style == .lofi ? "Playing · Lo-Fi" : "Playing · Bossa Nova")
+                            Text(verbatim: MiniPlayer.status(isPlaying: model.isPlaying, style: model.project.style))
                                 .saudadeFont(.meta)
                                 .foregroundStyle(Color.stageInk2)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: touch ? SaudadeSize.Touch.hit : nil, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -56,7 +71,9 @@ struct MiniPlayer: View {
                     .accessibilityIdentifier("mini-player-open")
 
                     Button(action: close) {
-                        Image(systemName: "xmark").frame(width: 24, height: 24)
+                        Image(systemName: "xmark")
+                            .frame(width: touch ? SaudadeSize.Touch.hit : 24, height: touch ? SaudadeSize.Touch.hit : 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.stageInk2)
@@ -64,8 +81,9 @@ struct MiniPlayer: View {
                     .accessibilityIdentifier("mini-player-close")
                 }
                 .foregroundStyle(Color.stageInk)
-                .padding(.horizontal, SaudadeSpace.contentInset)
-                .padding(.vertical, SaudadeSpace.s8)
+                .padding(.leading, SaudadeSpace.contentInset - (touch ? 8 : 0))
+                .padding(.trailing, SaudadeSpace.contentInset - (touch ? 10 : 0))
+                .padding(.vertical, touch ? SaudadeSpace.s4 : SaudadeSpace.s8)
                 .background(Color.stage)
             }
             .environment(\.colorScheme, .dark)
