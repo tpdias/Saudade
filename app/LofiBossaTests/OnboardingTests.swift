@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import LofiBossa
 
@@ -455,6 +456,29 @@ final class OnboardingTests: XCTestCase {
         onboarding.skip()
     }
 
+    /// Stepping back and forward through a deletion (Undo, Redo) never leaves the step without its note.
+    func testUndoAndRedoKeepTheTutorialsNote() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.next()
+        let song = try XCTUnwrap(onboarding.song)
+        func hasNote() throws -> Bool {
+            try XCTUnwrap(song.project.currentSnapshot).track(.piano).notes.contains { $0.id == onboarding.targetNote }
+        }
+        song.updateEditingNotes([], for: .piano)   // Select All, Delete
+        XCTAssertTrue(try hasNote(), "put back")
+        var steps = 0
+        while song.canUndoNoteEdit, steps < 10 { song.undoNoteEdit(); steps += 1; XCTAssertTrue(try hasNote(), "undo \(steps)") }
+        XCTAssertEqual(steps, 2)
+        steps = 0
+        while song.canRedoNoteEdit, steps < 10 { song.redoNoteEdit(); steps += 1; XCTAssertTrue(try hasNote(), "redo \(steps)") }
+        XCTAssertEqual(steps, 2)
+        XCTAssertFalse(onboarding.noteMoved)
+        onboarding.skip()
+    }
+
     func testNoShortcutWritesMusicUnderTheTutorial() async throws {
         let fake = FakeGeneratorClient()
         let session = AppSession(store: store, generator: fake)
@@ -521,6 +545,266 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(R(.loadingModel), .loading)
         XCTAssertEqual(R(.offline(reason: "no model")), .unavailable)
         XCTAssertEqual(R(nil), .unavailable)
+    }
+
+    // MARK: The last card
+
+    /// Walks the tutorial to its last card.
+    private func toDone(_ session: AppSession) async throws -> ProjectViewModel {
+        let song = try toTalk(session)
+        await song.chat.send("Softer drums")
+        await waitUntil({ session.onboarding.talkHeard })
+        session.onboarding.next()
+        XCTAssertEqual(session.onboarding.step, .done)
+        return song
+    }
+
+    func testTheLastCardOffersOnlyWhatWorks() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let song = try await toDone(session)
+        XCTAssertEqual(session.onboarding.nextUp, [.newSong, .radio, .newTake])
+        XCTAssertEqual(session.onboarding.nextUp.first, .newSong)
+        for id in TrackID.allCases where song.project.currentSnapshot?.hasTrack(id) == true { song.setLocked(true, for: id) }
+        XCTAssertFalse(session.onboarding.nextUp.contains(.newTake), "every track is locked")
+        for id in TrackID.allCases where song.project.currentSnapshot?.hasTrack(id) == true { song.setLocked(false, for: id) }
+        XCTAssertTrue(session.onboarding.nextUp.contains(.newTake))
+        fake.currentStatus = .starting
+        XCTAssertEqual(session.onboarding.nextUp, [.newSong, .radio], "the model is still loading")
+        session.onboarding.skip()
+    }
+
+    func testWithoutTheModelTheLastCardOffersOnlyTheRadio() async throws {
+        let fake = FakeGeneratorClient()
+        fake.currentStatus = .offline(reason: "no model")
+        let session = AppSession(store: store, generator: fake)
+        let song = try await toDone(session)
+        XCTAssertEqual(session.onboarding.nextUp, [.radio])
+        session.onboarding.finish(with: .newTake)
+        XCTAssertEqual(session.onboarding.step, .done, "not offered: nothing happens")
+        XCTAssertFalse(song.isGeneratorBusy)
+        session.onboarding.skip()
+    }
+
+    func testNewTakeOnTheLastCardWritesOneOfThisSong() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let song = try await toDone(session)
+        let versions = song.project.versions.count
+        session.onboarding.finish(with: .newTake)
+        XCTAssertNil(session.onboarding.step)
+        XCTAssertTrue(Onboarding.isDone)
+        XCTAssertTrue(song.isGenerating)
+        await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertEqual(fake.generateCalls, 1)
+        XCTAssertEqual(song.project.versions.count, versions + 1, "the changed song stays in Versions")
+    }
+
+    func testNewSongOnTheLastCardOpensTheNewSongSheet() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        _ = try await toDone(session)
+        session.onboarding.finish(with: .newSong)
+        XCTAssertNil(session.onboarding.step)
+        XCTAssertTrue(session.isCreatingProject)
+        XCTAssertEqual(store.active.count, 1, "the tutorial's song is kept")
+    }
+
+    func testRadioOnTheLastCardStartsTheRadio() async throws {
+        let fake = FakeGeneratorClient()
+        let station = RadioStation(generator: fake, settings: RadioSettings(mood: ScenePreset.all[0], budget: .eco),
+                                   output: RadioTests.ManualOutput(sampleRate: 100), renderer: RadioTests.FakeRenderer(), seed: 7)
+        let session = AppSession(store: store, generator: fake, radio: station)
+        let song = try await toDone(session)
+        session.onboarding.finish(with: .radio)
+        XCTAssertNil(session.onboarding.step)
+        XCTAssertEqual(session.selection, .radio)
+        XCTAssertNotEqual(station.state, .idle)
+        XCTAssertFalse(song.isPlaying, "one thing plays at a time")
+        station.pause()
+    }
+
+    // MARK: Play and Pause in the note step
+
+    func testPausingTheLoopLeavesTheNoteStepAsItWas() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.toggleLoopPlayback()
+        XCTAssertEqual(onboarding.song?.isPlaying, false, "only on the note step")
+        onboarding.next()
+        let song = try XCTUnwrap(onboarding.song)
+        let was = song.isPlaying, loop = song.loopRange, selected = song.selectedNoteIDs
+        for i in 1...2 {
+            onboarding.toggleLoopPlayback()
+            XCTAssertEqual(song.isPlaying, i == 1 ? !was : was)
+            XCTAssertEqual(onboarding.step, .note)
+            XCTAssertFalse(onboarding.noteMoved)
+            XCTAssertEqual(song.loopRange, loop)
+            XCTAssertTrue(song.isLoopEnabled)
+            XCTAssertEqual(song.selectedNoteIDs, selected, "still the note a drag moves")
+            XCTAssertEqual(song.tutorialNoteID, onboarding.targetNote)
+        }
+        XCTAssertEqual(onboarding.celebrationCount, 0)
+        try moveTheNote(session)
+        XCTAssertTrue(onboarding.noteMoved)
+        onboarding.skip()
+    }
+
+    // MARK: Seeing it again
+
+    func testSkippingOrFinishingSaysHowToReplay() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        session.onboarding.startIfFirstLaunch(session)
+        XCTAssertNil(session.toast)
+        session.onboarding.skip()
+        XCTAssertEqual(session.toast?.message, Onboarding.replayHint)
+        session.toast = nil
+        XCTAssertNil(session.toast, "once")
+        session.onboarding.replay(session)
+        XCTAssertNil(session.toast)
+        session.onboarding.skip()
+
+        // Never over a message with an Undo: it waits.
+        let other = AppSession(store: store, generator: FakeGeneratorClient())
+        other.onboarding.replay(other)
+        other.toast = Toast("Moved to Recently Deleted", action: .init("Undo", identifier: "toast-undo") {})
+        other.onboarding.skip()
+        XCTAssertEqual(other.toast?.action?.identifier, "toast-undo")
+        other.toast = nil
+        XCTAssertEqual(other.toast?.message, Onboarding.replayHint)
+    }
+
+    func testReplayFromTheMenuWaitsForANewSongSheet() {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        session.newProject()
+        XCTAssertFalse(session.canReplayTutorial)
+        session.replayTutorial()
+        XCTAssertNil(session.onboarding.step)
+        XCTAssertTrue(session.isCreatingProject, "what was being filled in stays")
+        session.isCreatingProject = false
+        session.replayTutorial()
+        XCTAssertEqual(session.onboarding.step, .welcome)
+        session.onboarding.skip()
+    }
+
+    /// Replayed while a song plays: that one stops when the tutorial's starts.
+    func testTheTutorialsSongStopsTheOneInTheMiniPlayer() throws {
+        let kept = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        session.togglePlayInBackground(kept)
+        let playing = try XCTUnwrap(session.backgroundModel)
+        try XCTSkipUnless(playing.isPlaying, "no audio here")
+        session.onboarding.replay(session)
+        session.onboarding.next()
+        session.onboarding.newSongOpened()
+        session.onboarding.generate(name: "Again")
+        session.onboarding.next()
+        XCTAssertEqual(session.onboarding.step, .note)
+        XCTAssertNil(session.backgroundModel)
+        XCTAssertFalse(playing.isPlaying)
+        session.onboarding.skip()
+    }
+
+    // MARK: Writing music under the tutorial
+
+    /// Every button that writes calls one of these, on every layout.
+    func testNoButtonWritesMusicUnderTheTutorial() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let song = try toTalk(session)
+        XCTAssertNotNil(song.writingBlocker)
+        let versions = song.project.versions.count
+        song.generate()
+        song.extend()
+        song.rewrite(.bass)
+        song.addTracks([.lead])
+        song.selectSection(track: .bass, from: 0, to: 4)
+        song.rewriteSection()
+        XCTAssertFalse(song.isGeneratorBusy)
+        XCTAssertEqual(song.project.versions.count, versions, "no empty track either")
+        XCTAssertEqual(fake.generateCalls + fake.extendCalls.count + fake.rewriteCalls.count, 0)
+        session.onboarding.skip()
+        XCTAssertNil(song.writingBlocker)
+        song.rewrite(.bass)
+        XCTAssertEqual(song.rewritingTrack, .bass, "back after the tutorial")
+        await waitUntil({ !song.isGeneratorBusy })
+    }
+
+    /// What was asked for before a replay is still written, all of it.
+    func testRewritesInLineCarryOnUnderAReplay() async throws {
+        let fake = FakeGeneratorClient()
+        fake.delay = .milliseconds(100)
+        let project = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
+        let session = AppSession(store: store, generator: fake)
+        session.open(project)
+        let song = try XCTUnwrap(session.activeModel)
+        song.rewrite(.bass)
+        song.rewrite(.guitar)
+        session.onboarding.replay(session)
+        await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertEqual(fake.rewriteCalls.map(\.track), [.bass, .guitar])
+        session.onboarding.skip()
+    }
+
+    /// Try Again under the tutorial keeps the failure, so it can be used afterwards.
+    func testTryAgainWaitsForTheTutorial() async throws {
+        let fake = FakeGeneratorClient()
+        fake.failure = FakeGeneratorClient.Failure()
+        let project = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
+        let session = AppSession(store: store, generator: fake)
+        session.open(project)
+        let song = try XCTUnwrap(session.activeModel)
+        song.rewrite(.bass)
+        await waitUntil({ song.hasFailed })
+        fake.failure = nil
+        session.onboarding.replay(session)
+        song.retry()
+        XCTAssertTrue(song.hasFailed)
+        session.onboarding.skip()
+        song.retry()
+        XCTAssertEqual(song.rewritingTrack, .bass)
+        await waitUntil({ !song.isGeneratorBusy })
+    }
+
+    /// The Talk step asks for a request in the person's own words: one that writes is written.
+    func testWhatIsAskedForInTalkIsWritten() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let onboarding = session.onboarding
+        let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .newTake)]))
+        await song.chat.send("hmm")
+        await waitUntil({ onboarding.talkResult == .waiting })
+        XCTAssertFalse(song.isGeneratorBusy, "it asks first")
+        fake.delay = .milliseconds(1000)
+        song.chat.confirm(try XCTUnwrap(song.chat.turns.last?.id))
+        XCTAssertTrue(song.isGenerating)
+        await waitUntil({ onboarding.talkResult == .changed(.whenWritten) })
+        XCTAssertNotNil(song.writingBlocker, "only what Talk was asked for")
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .done)
+        XCTAssertFalse(onboarding.nextUp.contains(.newTake), "one is being written")
+        await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertTrue(onboarding.nextUp.contains(.newTake))
+        XCTAssertEqual(fake.generateCalls, 1)
+        onboarding.skip()
+    }
+
+    func testTalkSaysSoWhenTheModelCannotWrite() async throws {
+        let fake = FakeGeneratorClient()
+        fake.currentStatus = .offline(reason: "no model")
+        let session = AppSession(store: store, generator: fake)
+        let onboarding = session.onboarding
+        let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .newTake)]))
+        let before = onboarding.celebrationCount
+        await song.chat.send("hmm")
+        await waitUntil({ onboarding.talkHeard })
+        XCTAssertEqual(onboarding.talkResult, .nothing)
+        XCTAssertNil(song.chat.turns.last?.outcome.confirmation, "it doesn't ask for what it can't do")
+        XCTAssertEqual(song.chat.turns.last?.outcome.applied.map(\.kind), [.skipped])
+        XCTAssertEqual(onboarding.celebrationCount, before)
+        XCTAssertFalse(song.isGeneratorBusy)
+        onboarding.skip()
     }
 
     func testTheChimeIsTheSongsHomeChord() {

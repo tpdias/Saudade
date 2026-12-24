@@ -26,7 +26,8 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 final class ProjectViewModel {
     private(set) var project: Project
     let generator: any GeneratorClient
-    private let audio = AudioEngine()
+    /// (Readable for the tests, which stop its engine the way the system does.)
+    @ObservationIgnored private(set) var audio = AudioEngine()
     /// The mixed output, for tests that listen to what the app plays.
     var audioOutput: AVAudioNode { audio.outputNode }
     private let store: ProjectStore
@@ -57,8 +58,41 @@ final class ProjectViewModel {
     var isQueued: Bool { queuedTakes > 0 }
     /// 1 = next up, while queued.
     var queuePosition: Int? { queue?.position(of: project.id) }
-    /// Generate can line up another take while this song is writing or already waiting.
-    var canQueueTake: Bool { queue != nil && canGenerate && (isGenerating || isQueued) }
+    /// Generate can line up another take while this song's take is being written or waits. Not
+    /// during an extend: that isn't in the line, so the take would start on top of it.
+    var canQueueTake: Bool {
+        queue != nil && canGenerate && (isQueued || (isGenerating && queue?.running?.project == project.id))
+    }
+    /// A take (or an extend) is being written or waits: Generate becomes Queue, beside Stop.
+    var isTakeUnderWay: Bool { isGenerating || isQueued }
+    /// Whether the button that asks for a take, now or in line, does anything.
+    var canAskForTake: Bool { writingBlocker == nil && status.acceptsJobs && canGenerate && (!isGeneratorBusy || canQueueTake) }
+    /// What the library says about the song while the model has work for it; nil when it has none
+    /// (done, failed, stopped).
+    enum WritingState: Equatable {
+        case writing
+        /// Waiting for other songs; 1 = next up.
+        case inLine(Int?)
+
+        /// On a card or row.
+        var label: String {
+            switch self {
+            case .writing: L("Writing…")
+            case .inLine(let n): n.map { L("#\($0) in line") } ?? L("In line")
+            }
+        }
+        /// For VoiceOver.
+        var spoken: String {
+            switch self {
+            case .writing: L("Being written")
+            case .inLine(let n): n.map { L("Waiting in line, number \($0)") } ?? L("Waiting in line")
+            }
+        }
+    }
+    var writingState: WritingState? {
+        if isGenerating || rewritingTrack != nil { return .writing }
+        return isQueued ? .inLine(queuePosition) : nil
+    }
     private var rewriteAttempts: [TrackID: Int] = [:]
 
     // Transport
@@ -116,6 +150,8 @@ final class ProjectViewModel {
     /// Called when everything asked for is written (a take, an extend or rewrites, with nothing
     /// of this song left in line), so the session can say so when the song isn't in front.
     @ObservationIgnored var onWritten: (() -> Void)?
+    /// Called when writing failed, with nothing of this song left in line.
+    @ObservationIgnored var onWriteFailed: (() -> Void)?
     /// Called when a change to a track's notes in the piano roll is finished (a click, or the
     /// end of a drag): the tutorial's note step moves on.
     @ObservationIgnored var onNoteEdit: (() -> Void)?
@@ -126,6 +162,7 @@ final class ProjectViewModel {
         self.project = project
         self.store = store
         self.generator = generator
+        listenToAudio()
         if let snapshot = project.currentSnapshot { loadIntoAudio(snapshot) }
     }
 
@@ -258,9 +295,26 @@ final class ProjectViewModel {
         return !snapshot.tracks.allSatisfy(\.isLocked)
     }
 
+    /// Whether the tutorial is showing. Set by `AppSession`.
+    @ObservationIgnored var isTutorialOn: () -> Bool = { false }
+    @ObservationIgnored private var isAskedInTalk = false
+
+    /// Why the buttons that write music are off under the tutorial, in words to show beside
+    /// them; nil when they work. What is already being written, or waiting in line, carries on.
+    var writingBlocker: String? {
+        isTutorialOn() && !isAskedInTalk ? L("This works after the tutorial.") : nil
+    }
+
+    /// Runs what the person asked for in Talk: the tutorial's Talk step invites it, so it may write.
+    func askedInTalk(_ change: () -> Void) {
+        isAskedInTalk = true
+        defer { isAskedInTalk = false }
+        change()
+    }
+
     /// Writes a new take: right away, or when the song being written now is done.
     func generate() {
-        guard !isDiscarded, canGenerate, !isGeneratorBusy || canQueueTake else { return }
+        guard !isDiscarded, writingBlocker == nil, canGenerate, !isGeneratorBusy || canQueueTake else { return }
         guard let queue else { startGenerate(entry: nil); return }
         queue.request(project.id) { [weak self] entry in self?.startGenerate(entry: entry) }
     }
@@ -379,7 +433,7 @@ final class ProjectViewModel {
 
     /// Continues the current song for `seconds` more, every track at once; a new version.
     func extend(by seconds: Double = ProjectViewModel.extendStep) {
-        guard !isDiscarded, canExtend else { return }
+        guard !isDiscarded, writingBlocker == nil, canExtend else { return }
         if isPianoRollOpen { closeEditor() }
         guard let snapshot = project.currentSnapshot, let source = project.currentVersionID else { return }
         let seed = UInt32.random(in: 0...UInt32.max)
@@ -441,10 +495,15 @@ final class ProjectViewModel {
     private func startNextRewrite() {
         guard !queuedRewrites.isEmpty else { return }
         let next = queuedRewrites.removeFirst()
-        rewrite(next.track, range: next.range)
+        startRewrite(next.track, range: next.range)
     }
 
     func rewrite(_ track: TrackID, range: ClosedRange<Double>? = nil) {
+        guard writingBlocker == nil else { return }
+        startRewrite(track, range: range)
+    }
+
+    private func startRewrite(_ track: TrackID, range: ClosedRange<Double>?) {
         guard !isDiscarded else { return }
         if isGeneratorBusy {
             let pending = PendingRewrite(track: track, range: range)
@@ -559,6 +618,10 @@ final class ProjectViewModel {
         case .take, .extend, .rewrite:
             failedQueue = queuedRewrites
             queuedRewrites = []
+            phase = failure
+            // (With another take in line, how that one goes is what gets said.)
+            if !isGeneratorBusy { onWriteFailed?() }
+            return
         }
         phase = failure
     }
@@ -566,6 +629,10 @@ final class ProjectViewModel {
     /// Try Again: does what failed once more. An export asks for the export sheet.
     func retry() {
         guard hasFailed else { return }
+        switch failedAction {
+        case .take, .extend, .rewrite: guard writingBlocker == nil else { return }   // it stays, to try again later
+        case .play, .export: break
+        }
         let waiting = failedQueue
         dismissError()
         switch failedAction {
@@ -790,7 +857,7 @@ final class ProjectViewModel {
     /// Adds several optional tracks as one version, then has the model write them one after
     /// another, each to fit the song and the ones written before it.
     func addTracks(_ ids: [TrackID]) {
-        guard canChangeTracks, var snapshot = project.currentSnapshot else { return }
+        guard writingBlocker == nil, canChangeTracks, var snapshot = project.currentSnapshot else { return }
         let new = TrackID.optional.filter { ids.contains($0) && !snapshot.hasTrack($0) }
         guard let first = new.first else { return }
         for id in new {
@@ -883,7 +950,21 @@ final class ProjectViewModel {
     func setMuted(_ muted: Bool, for id: TrackID) { mutateCurrentTrack(id) { $0.isMuted = muted } }
     func setSoloed(_ soloed: Bool, for id: TrackID) { mutateCurrentTrack(id) { $0.isSoloed = soloed } }
     func setVolume(_ v: Double, for id: TrackID) { mutateCurrentTrack(id) { $0.volume = v } }
-    func setInstrument(_ name: String, for id: TrackID) { mutateCurrentTrack(id) { $0.instrument = name } }
+    /// While the song is stopped, one note is played on the new instrument (playing, it is heard anyway).
+    func setInstrument(_ name: String, for id: TrackID) {
+        let before = displayedSnapshot?.track(id).instrument
+        mutateCurrentTrack(id) { $0.instrument = name }
+        guard !isPlaying, let now = displayedSnapshot?.track(id), now.instrument != before else { return }
+        previewNote(pitch: Self.instrumentPreviewPitch(for: id, notes: now.notes), velocity: 90, track: id, length: 0.6)
+    }
+
+    /// The middle one of the part's own notes, so it is heard where it plays; the snare for the drums.
+    nonisolated static func instrumentPreviewPitch(for id: TrackID, notes: [Note]) -> Int {
+        if id == .drums { return 38 }
+        guard !notes.isEmpty else { return id == .bass ? 40 : 60 }
+        return notes.map(\.pitch).sorted()[notes.count / 2]
+    }
+
     func setTrackEffects(_ effects: TrackEffects, for id: TrackID) { mutateCurrentTrack(id) { $0.effects = effects } }
     /// nil = follow the song's busyness. Takes effect on the next generate or rewrite.
     func setTrackBusyness(_ value: Double?, for id: TrackID) { mutateCurrentTrack(id) { $0.busyness = value } }
@@ -964,10 +1045,12 @@ final class ProjectViewModel {
         if style != project.style {
             generator.prepare(style: style)
             project.startingEffects = nil   // it was the other style's mix
+            project.mood = nil
         }
         project.style = style
         persist()
     }
+    func setMood(_ mood: ScenePreset) { project.mood = mood.name; persist() }
     func setModel(_ model: NoteModel) { project.model = model; persist() }
     func setLength(_ seconds: Double) { project.lengthSeconds = seconds; persist() }
     func setBusyness(_ value: Double) { project.busyness = min(max(value, 0), 1); persist() }
@@ -1080,6 +1163,7 @@ final class ProjectViewModel {
 
     /// Sounds a note through the track's instrument and effects, for auditioning while editing.
     func previewNote(pitch: Int, velocity: Int, track: TrackID, length: Double = 0.35) {
+        if !audio.engine.isRunning { try? takeAudioSession() }
         audio.preview(pitch: pitch, velocity: velocity, track: track, length: length)
         lastPreview = (pitch, velocity, track, length, .now.addingTimeInterval(length))
     }
@@ -1296,8 +1380,15 @@ final class ProjectViewModel {
     private func restore(_ step: NoteEditStep) {
         guard let track = editingTrack, let vi = currentIndex,
               let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == track }) else { return }
-        setEditingNotes(step.notes, vi: vi, ti: ti)
-        let ids = Set(step.notes.map(\.id))
+        var notes = step.notes
+        // Stepping back or forward to a moment when the tutorial's note was deleted keeps the
+        // note, or the step that asks for it could not be done.
+        if let id = tutorialNoteID, !notes.contains(where: { $0.id == id }),
+           let kept = editingNotes.first(where: { $0.id == id }) {
+            notes = NoteEditing.sorted(notes + [kept])
+        }
+        setEditingNotes(notes, vi: vi, ti: ti)
+        let ids = Set(notes.map(\.id))
         selectedNoteIDs = step.selection.intersection(ids)
     }
 
@@ -1354,7 +1445,9 @@ final class ProjectViewModel {
         guard let snapshot = displayedSnapshot else { return }
         if needsAudioLoad { loadIntoAudio(snapshot) }   // Play in the middle of a drag
         onWillPlay?()
+        recovery?.cancel()
         do {
+            try takeAudioSession()
             try audio.play()
             isPlaying = true
             ticker?.invalidate()
@@ -1362,11 +1455,70 @@ final class ProjectViewModel {
                 MainActor.assumeIsolated { self?.tick() }
             }
         } catch {
+            if isPlaying { pause() }   // it was playing (a reload): it isn't any more
             fail(.play, L("Couldn't start audio."), error)
         }
     }
 
+    /// On iPhone and iPad a call or another app may have ended the audio session.
+    private func takeAudioSession() throws {
+        #if os(iOS)
+        try AudioSessionController.shared.reactivate()
+        #endif
+    }
+
+    // MARK: When the sound stops by itself
+
+    @ObservationIgnored private var recovery: Task<Void, Never>?
+    /// How often the sound was started again after an output change, for tests.
+    @ObservationIgnored private(set) var recoveryCount = 0
+
+    private func listenToAudio() {
+        audio.observe(onStop: { [weak self] in Task { @MainActor in self?.outputChanged() } },
+                      onReset: { [weak self] in Task { @MainActor in self?.rebuildAudio() } })
+    }
+
+    /// The output changed and the engine stopped: the song carries on from where it was. A short
+    /// wait first, as in `RadioPlayer`: a change often comes as several in a row, and when
+    /// headphones come out on iPhone or iPad the song is about to be paused, not to go on aloud.
+    /// (A paused song needs nothing: Play starts the engine again.)
+    private func outputChanged() {
+        guard isPlaying else { return }
+        recovery?.cancel()
+        recovery = Task { [weak self] in
+            var failure: Error?
+            for wait in [150, 500, 1000] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard !Task.isCancelled, let self, self.isPlaying, self.audio.hasStoppedByItself else { return }
+                if self.position >= self.audio.seconds {   // only the last notes were ringing out
+                    self.pause()
+                    self.seek(to: 0)
+                    return
+                }
+                do {
+                    try self.takeAudioSession()
+                    try self.audio.restart(at: self.position)
+                    self.recoveryCount += 1
+                    return
+                } catch { failure = error }
+            }
+            guard let self, let failure else { return }
+            self.pause()
+            self.fail(.play, L("Couldn't start audio."), failure)
+        }
+    }
+
+    /// The system's audio service restarted (iPhone and iPad), which leaves every audio object dead:
+    /// makes them again, with the song paused where it was. Playing again is up to the person.
+    func rebuildAudio() {
+        pause()
+        audio = AudioEngine()
+        listenToAudio()
+        if let snapshot = displayedSnapshot { loadIntoAudio(snapshot) }
+    }
+
     func pause() {
+        recovery?.cancel()
         audio.stop()
         ticker?.invalidate(); ticker = nil
         isPlaying = false

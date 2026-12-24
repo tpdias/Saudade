@@ -130,6 +130,7 @@ struct NewProjectFlow: View {
         var next = idea.draft
         next.seed = draft.seed
         next.picture = picture
+        next.mood = nil   // the blender's nearest mood, not one the person picked
         draft = next
         mood = nil
         go(.song)
@@ -290,7 +291,7 @@ struct NewProjectStyleStep: View {
 
     /// A mood's (or a picture's) mix is for its own style: picking the other style drops it.
     private func choose(_ style: MusicStyle) {
-        if draft.style != style { draft.effects = nil }
+        if draft.style != style { draft.effects = nil; draft.mood = nil }
         draft.style = style
     }
 

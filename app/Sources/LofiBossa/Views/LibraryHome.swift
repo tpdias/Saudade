@@ -28,7 +28,13 @@ struct LibraryContinueBand: View {
         HStack(alignment: .center, spacing: SaudadeSpace.s24) {
             sleeve
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-                Text("Pick up where you left off · \(ProjectCard.age(of: project.modifiedAt))")
+                Group {
+                    if let writing = session.writingState(of: project.id) {
+                        WritingLabel(state: writing, color: style.bandInk)
+                    } else {
+                        Text("Pick up where you left off · \(ProjectCard.age(of: project.modifiedAt))")
+                    }
+                }
                     .saudadeFont(.meta)
                     .foregroundStyle(style.bandInk2)
                     .lineLimit(1)
@@ -135,6 +141,7 @@ struct LibraryContinueBand: View {
             }
             .buttonStyle(.saudadeBand(primary: project.currentSnapshot == nil))
             .accessibilityLabel("Generate New Take")
+            .disabled(!session.onboarding.allowsWriting)
             .help("Generate New Take")
             Button("Open Project") { session.open(project) }
                 .buttonStyle(.saudadeBand())

@@ -129,7 +129,7 @@ struct LoFiBossaApp: App {
         // iOS can suspend or end the app at any time once it leaves the foreground.
         .onChange(of: scenePhase) { _, phase in if phase == .background { session.saveEverything() } }
         #endif
-        .commands { AppCommands() }
+        .commands { AppCommands(session: session) }
     }
 }
 
@@ -285,7 +285,7 @@ enum DevTools {
         Task {
             for i in 0...count {
                 var waited = 0
-                while station.state != .playing || station.currentSong == nil {
+                while station.state != .playing || station.currentSong == nil || station.isNextComing {
                     try? await Task.sleep(for: .milliseconds(100))
                     waited += 1
                     if waited > 600 || station.state == .idle { return }

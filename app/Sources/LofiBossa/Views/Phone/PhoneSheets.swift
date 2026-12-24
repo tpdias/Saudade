@@ -116,7 +116,7 @@ struct PhoneTrackSheet: View {
                                       title: isRewriting ? L("Stop Rewriting") : L("Rewrite"))
                     }
                     .buttonStyle(.plain)
-                    .disabled(!isRewriting && (model.isGeneratorBusy || !hasSong || model.status != .ready))
+                    .disabled(!isRewriting && (model.isGeneratorBusy || !hasSong || model.status != .ready || model.writingBlocker != nil))
                     .accessibilityHint("Writes this part again to fit the others, in about 5 seconds")
                     if !id.isCore && model.canChangeTracks {
                         Button(role: .destructive) { model.removeTrack(id); dismiss() } label: {

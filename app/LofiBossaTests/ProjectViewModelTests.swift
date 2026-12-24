@@ -655,6 +655,63 @@ final class ProjectViewModelTests: XCTestCase {
         }
     }
 
+    func testPickingAnInstrumentWhileStoppedPlaysOneNoteOfIt() async throws {
+        await generate(seed: 1)
+        var mix = model.project.currentSnapshot!.effects
+        mix.vinyl = 0; mix.reverb = 0
+        mix.background = BackgroundSound()
+        model.setEffects(mix)
+        let current = try XCTUnwrap(model.project.currentSnapshot).track(.piano).instrument
+        let other = try XCTUnwrap(TrackID.piano.instruments.first { $0.name != current }).name
+        let same = await peak(during: 0.4) { model.setInstrument(current, for: .piano) }
+        XCTAssertLessThan(same, 0.003, "the same instrument again plays nothing")
+        let level = await peak(during: 0.5) { model.setInstrument(other, for: .piano) }
+        XCTAssertGreaterThan(level, 0.005, "the new instrument is heard")
+        XCTAssertFalse(model.isPlaying)
+        try? await Task.sleep(for: .milliseconds(600))
+        let song = await peak(during: 1.5) { model.play() }
+        model.pause()
+        XCTAssertGreaterThan(song, 0.003, "and the song still plays after it")
+    }
+
+    /// Each pick loads into an engine the one before it started: no part may be left silent.
+    func testPickingSeveralInstrumentsInARowLeavesThePartHeard() async throws {
+        await generate(seed: 1)
+        var mix = model.project.currentSnapshot!.effects
+        mix.vinyl = 0; mix.reverb = 0
+        mix.background = BackgroundSound()
+        model.setEffects(mix)
+        let names = TrackID.piano.instruments.map(\.name)
+        XCTAssertGreaterThan(names.count, 1)
+        for name in names + names {
+            model.setInstrument(name, for: .piano)
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        for id in model.project.currentSnapshot!.tracks.map(\.id) where id != .piano { model.setMuted(true, for: id) }
+        try? await Task.sleep(for: .milliseconds(800))
+        let first = try XCTUnwrap(model.project.currentSnapshot).track(.piano).notes.map(\.start).min() ?? 0
+        model.seek(to: max(first - 0.05, 0))
+        let level = await peak(during: 1.5) { model.play() }
+        model.pause()
+        XCTAssertGreaterThan(level, 0.003, "the piano alone is heard after all those picks")
+    }
+
+    func testTheLettersOnAFocusedTrack() {
+        func key(_ c: String, mixBlocked: Bool = false, canRewrite: Bool = true) -> TrackRowView.TagKey? {
+            TrackRowView.tagKey(c, mixBlocked: mixBlocked, canRewrite: canRewrite)
+        }
+        XCTAssertEqual(["m", "S", "l", "r", "x"].map { key($0) }, [.mute, .solo, .lock, .rewrite, nil])
+        XCTAssertEqual(["m", "s", "l", "r"].map { key($0, mixBlocked: true) }, [nil, nil, nil, .rewrite], "an older version plays")
+        XCTAssertNil(key("r", canRewrite: false))
+    }
+
+    func testTheInstrumentPreviewUsesTheMiddleOfThePart() {
+        let notes = [40, 72, 60].map { Note(pitch: $0, start: 0, duration: 1, velocity: 90) }
+        XCTAssertEqual(ProjectViewModel.instrumentPreviewPitch(for: .piano, notes: notes), 60)
+        XCTAssertEqual(ProjectViewModel.instrumentPreviewPitch(for: .bass, notes: []), 40)
+        XCTAssertEqual(ProjectViewModel.instrumentPreviewPitch(for: .drums, notes: notes), 38)
+    }
+
     // MARK: adding and removing tracks
 
     func testAddingATrackMakesTwoVersionsAndTheModelWritesIt() async {

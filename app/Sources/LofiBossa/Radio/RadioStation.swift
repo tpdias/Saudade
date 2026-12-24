@@ -18,6 +18,10 @@ import Observation
 /// and crossfades in when the demo ends. If it isn't written by then (the model takes long, or
 /// can't be used: see `cantWriteReason`), the demo loops.
 ///
+/// Next, or a new mood or style, never stops the music: what plays goes on while the next song's
+/// short intro is written at full speed (`isNextComing`), and once that is rendered the output
+/// changes over to it with a short crossfade (see `changeOver`).
+///
 /// It only uses `GeneratorClient.generate` / `.extend`, so it works with every client; with
 /// the on-device one (`PacedGenerating`) its jobs also keep to the budget's busy share and
 /// compute unit.
@@ -32,12 +36,17 @@ final class RadioStation {
         var intro = 12.0
         var opening = 30.0
         var stretch = 30.0
-        /// The demo's first stretches, before the `stretch`-long ones: short, so the first sound
-        /// needs only a quick render (about 1/20 of real time) and the next is ready before the
-        /// first has played (the mixer holds back the last `crossfade` seconds of each).
+        /// The first stretches of the demo, and of a song Next goes to, before the `stretch`-long
+        /// ones: short, so the first sound needs only a quick render (about 1/20 of real time)
+        /// and the next is ready before the first has played (the mixer holds back the last
+        /// `crossfade` seconds of each).
         var demoOpening: [Double] = [6, 8]
         var songLength: ClosedRange<Double> = 120...180
         var crossfade = 4.0
+        /// The crossfade when Next or a new mood changes the song.
+        var changeFade = 2.0
+        /// How long the sleep timer takes to fade the music out.
+        var sleepFade = 8.0
         /// Render the next stretch when less than this much audio is queued. Low, so only about
         /// three 30 s stretches of PCM (~10 MB each) exist at once; a render takes about a second.
         var renderAhead = 12.0
@@ -68,6 +77,11 @@ final class RadioStation {
     /// True from a mood or style change until a song in the new one plays: the screen shows the
     /// new mood meanwhile, while the old music plays on until the new song crossfades in.
     private(set) var isRetuning = false
+    /// Set by Next and by a new mood or style, until the change: the first song written after this
+    /// one (by id) takes over as soon as it can be heard.
+    private var leavingID: Int?
+    /// The next song was asked for and is on its way, while what plays goes on.
+    var isNextComing: Bool { leavingID != nil && cantWriteReason == nil }
     /// Seconds of music written or rendered but not yet heard.
     private(set) var secondsAhead: Double = 0
     /// The budget as it applies now (lower when the device is hot or in Low Power Mode).
@@ -107,6 +121,20 @@ final class RadioStation {
     /// Names draw from their own generator, so naming never changes the music a seed writes.
     @ObservationIgnored private var nameRNG: SeededGenerator
 
+    /// When the Radio pauses by itself; `setSleepTimer` changes it. Off once it has, and when the
+    /// Radio is turned off.
+    private(set) var sleepTimer = RadioSleepTimer.off
+    /// Whole seconds until it starts to fade, or until the song ends.
+    private(set) var sleepSecondsLeft: Int?
+    /// When it ends, on a clock that also runs while the device sleeps.
+    @ObservationIgnored private var sleepAt: ContinuousClock.Instant?
+    /// The song it ends with (nil until one plays), and where in the timeline that was settled.
+    @ObservationIgnored private var sleepSong: (id: Int, since: Double)?
+    /// How long the fade under way takes in all (nil: not fading).
+    @ObservationIgnored private var sleepFadeSeconds: Double?
+    @ObservationIgnored private var sleepFadeTicker: Task<Void, Never>?
+    @ObservationIgnored private let now: () -> ContinuousClock.Instant
+
     let generator: any GeneratorClient
     @ObservationIgnored private let output: any RadioOutput
     @ObservationIgnored private let renderer: any RadioRendering
@@ -145,7 +173,7 @@ final class RadioStation {
     @ObservationIgnored private var isPumping = false
     /// Bumped by `stop`, so work started before it is dropped when it finishes.
     @ObservationIgnored private var generation = 0
-    /// Bumped by `stop` and `skip`, so a render started before them is dropped.
+    /// Bumped by `stop` and `dropAudio`, so a render started before them is dropped.
     @ObservationIgnored private var outputGeneration = 0
     /// The song `skip` cut short; the writer stops extending it.
     @ObservationIgnored private var skippedSongID: Int?
@@ -164,7 +192,7 @@ final class RadioStation {
     @ObservationIgnored private var job: Task<SongSnapshot, Error>?
     /// The pace of that job, changed while it runs (see `busyShareNow`).
     @ObservationIgnored private var pace: RadioPace?
-    /// Set by `retune`: the writer's next song starts with a short intro, written at full speed.
+    /// Set by `retune` and `skip`: the writer's next song starts with a short intro, written at full speed.
     @ObservationIgnored private var quickStartNext = false
     /// The seconds the writer is waiting to fit within the budget, while it waits (tests).
     @ObservationIgnored private var roomWanted: Double?
@@ -173,7 +201,9 @@ final class RadioStation {
          output: (any RadioOutput)? = nil, renderer: (any RadioRendering)? = nil,
          conditions: @escaping () -> RadioConditions = { .current }, timing: Timing = Timing(), seed: UInt64? = nil,
          tasteDefaults: UserDefaults? = nil, namer: (any RadioSongNaming)? = nil,
-         demo: @escaping (MusicStyle) -> SongSnapshot? = { _ in nil }) {
+         demo: @escaping (MusicStyle) -> SongSnapshot? = { _ in nil },
+         now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }) {
+        self.now = now
         self.namer = namer
         self.generator = generator
         self.demo = demo
@@ -239,13 +269,7 @@ final class RadioStation {
         finished.append(id)
         demoSongID = id
         demoLoopTime = 0
-        let length = song.writtenSeconds
-        var start = 0.0, opening = timing.demoOpening[...]
-        while length - start > 0.01 {
-            let end = min(start + (opening.popFirst() ?? timing.stretch), length)
-            queue.append(.cut(notes, songID: id, from: start, to: end, startsSong: start == 0))
-            start = end
-        }
+        queue += stretches(of: song)
         secondsAhead = aheadNow()
     }
 
@@ -256,6 +280,7 @@ final class RadioStation {
         default: return
         }
         state = .paused
+        cancelSleepFade()
     }
 
     func resume() {
@@ -292,6 +317,7 @@ final class RadioStation {
         toFinish = []
         if let current = currentSong { remember(current) }
         output.stop()
+        setSleepTimer(.off)
         mixer.reset()
         queue = []
         songs = [:]
@@ -306,6 +332,7 @@ final class RadioStation {
         currentIsFiller = false
         secondsAhead = 0
         isRetuning = false
+        leavingID = nil
         quickStartNext = false
         soundProblem = nil
         writingProblem = nil
@@ -322,45 +349,180 @@ final class RadioStation {
         }
     }
 
-    /// Starts the next song now. The current one fades out, what is queued of it is dropped,
-    /// the writer stops extending it (cancelling the job it is on), and the next song plays as
-    /// soon as its opening is rendered: at once if it was already written ahead, otherwise after
-    /// a short intro is written at full speed (the station shows "Tuning in" meanwhile).
+    /// Goes to the next song. If it is written already it takes over at once; otherwise the
+    /// writer leaves the song it is on (cancelling its job) and writes a short intro at full
+    /// speed, and the music goes on until that is ready. Paused, there is no music to keep: the
+    /// station tunes in to the next song.
     func skip() async {
-        guard canSkip, let current = currentSong else { return }
-        let generation = generation
-        await output.fadeOut()
-        guard generation == self.generation, currentSong?.id == current.id else { return }
+        guard canSkip, let leaving = songToLeave else { return }
+        cancelSleepFade()
+        leavingID = leaving
+        if songAfter(leaving) != nil {
+            if isFinishingSaved { job?.cancel() }   // the new music comes first; it goes on with that later
+        } else if leaving != demoSongID {   // (after the demo, the first song is on its way already)
+            skippedSongID = leaving
+            quickStartNext = true
+            job?.cancel()
+        }
+        if state == .paused {
+            if let current = currentSong { remember(current) }
+            output.stop()
+            dropAudio()
+            queue.removeAll { $0.songID <= leaving }
+            state = .tuningIn
+        }
+        await pump()
+    }
+
+    /// Something plays, and another song can follow it: not while one is on its way already, nor
+    /// when nothing can be written and no song is waiting (the demo stands in then).
+    var canSkip: Bool {
+        guard currentSong != nil, state != .idle, state != .tuningIn, leavingID == nil else { return false }
+        return cantWriteReason == nil || songToLeave.flatMap(songAfter) != nil
+    }
+
+    /// The song Next leaves: the one playing or, under a filler, the one the filler stands in for.
+    private var songToLeave: Int? {
+        guard let current = currentSong?.id else { return nil }
+        return currentIsFiller ? max(current, lastRealStretch?.songID ?? 0) : current
+    }
+
+    /// The first song written after `id`, once there is enough of it to be heard.
+    private func songAfter(_ id: Int) -> RadioSong? {
+        songs.values.filter { $0.id > id && $0.writtenSeconds > timing.crossfade + 1 }.min { $0.id < $1.id }
+    }
+
+    /// Takes the station to `song` from its start: its first seconds are rendered while the old
+    /// music plays, then they crossfade in and all that was queued before is dropped. Paused, it
+    /// changes silently and Play starts it.
+    private func changeOver(to song: RadioSong) async {
+        let generation = generation, leaving = leavingID
+        guard let first = stretches(of: song).first else { return }
+        let pcm: [[Float]]
+        do {
+            pcm = try await renderer.render(first.notes, tail: first.tail)
+        } catch {
+            guard generation == self.generation, leavingID == leaving else { return }
+            lastError = error.localizedDescription
+            leavingID = nil   // it is in the queue: it follows what plays
+            return
+        }
+        // Turned off, or another mood chosen, while that was rendered.
+        guard generation == self.generation, leavingID == leaving, let song = songs[song.id] else { return }
+        if let old = currentSong, !currentIsFiller || !history.contains(where: { $0.id == old.id }) { remember(old) }
+        let sounded = isSounding
+        if sounded { output.changeOver(fade: timing.changeFade) } else { output.stop() }
+        dropAudio()
+        queue = stretches(of: song, from: first.duration) + queue.filter { $0.songID > song.id }
+        leavingID = nil
+        if sounded { state = .tuningIn }   // `add` plays it, in this same moment
+        add(pcm, of: first)
+    }
+
+    /// Forgets what was rendered and queued to be heard; a render under way is dropped too.
+    private func dropAudio() {
         outputGeneration += 1
-        output.stop()
         mixer.reset()
         marks = []
         scheduledSeconds = 0
         renderingSeconds = 0
-        queue.removeAll { $0.songID <= current.id }
         earlyRender = nil
         lastRealStretch = nil
         lastAppendWasFiller = false
         fillersInARow = 0
-        remember(current)
         currentSong = nil
         currentIsFiller = false
-        state = .tuningIn
-        if songs.keys.max() == current.id, current.id != demoSongID {   // the writer is still on it
-            skippedSongID = current.id
-            job?.cancel()
-        } else if isFinishingSaved {
-            job?.cancel()   // the new music comes first; it goes on with that later
-        }
+        sleepSong = nil   // End of Song: the one that comes
         secondsAhead = aheadNow()
-        await pump()
     }
 
-    /// Something plays, and another song can follow it: not while the demo stands in for a model
-    /// that can't write, which would leave silence.
-    var canSkip: Bool {
-        guard let current = currentSong, state != .idle, state != .tuningIn else { return false }
-        return current.id != demoSongID || cantWriteReason == nil
+    /// What is written of `song` from `start` on, cut for rendering. From its beginning, short
+    /// stretches come first, so it is heard soon.
+    private func stretches(of song: RadioSong, from start: Double = 0) -> [RadioStretch] {
+        var result: [RadioStretch] = [], start = start
+        var opening = start == 0 ? timing.demoOpening[...] : timing.demoOpening.dropFirst()
+        while song.writtenSeconds - start > 0.01 {
+            let end = min(start + (opening.popFirst() ?? timing.stretch), song.writtenSeconds)
+            result.append(.cut(song.snapshot, songID: song.id, from: start, to: end, startsSong: start == 0))
+            start = end
+        }
+        return result
+    }
+
+    // MARK: Sleep timer
+
+    /// Starts the timer again from `timer`, or turns it off. Only while the Radio is on.
+    func setSleepTimer(_ timer: RadioSleepTimer) {
+        if sleepFadeSeconds != nil { output.level = 1 }
+        sleepFadeSeconds = nil
+        sleepFadeTicker?.cancel()
+        sleepFadeTicker = nil
+        sleepSong = nil
+        sleepTimer = isOn ? timer : .off
+        sleepAt = sleepTimer.duration.map { now() + $0 }
+        sleepSecondsLeft = nil
+        followSleepTimer()
+    }
+
+    /// Someone used the controls while it was fading out: they are awake.
+    private func cancelSleepFade() {
+        if sleepFadeSeconds != nil { setSleepTimer(.off) }
+    }
+
+    /// Counts down, fades out at the end and pauses. The pump calls it and, during the fade, its own ticker.
+    private func followSleepTimer() {
+        guard sleepTimer != .off else { return }
+        let silentIn: Double?   // seconds until the music has faded out (nil: not known yet)
+        let left: Double?
+        if let sleepAt {
+            let seconds = (sleepAt - now()).seconds
+            left = seconds
+            silentIn = seconds + timing.sleepFade
+        } else {
+            if sleepSong == nil, let song = currentSong, !currentIsFiller { sleepSong = (song.id, playedSeconds) }
+            silentIn = songEndsIn()
+            left = silentIn ?? expectedSongLeft()
+        }
+        let shown = left.map { max(0, Int($0.rounded(.up))) }
+        if shown != sleepSecondsLeft { sleepSecondsLeft = shown }
+        guard let silentIn, silentIn <= timing.sleepFade else { return }
+        if silentIn <= 0 || !isSounding {
+            pause()   // (with a fade under way this turns the timer off too)
+            setSleepTimer(.off)
+            return
+        }
+        if sleepFadeSeconds == nil {
+            sleepFadeSeconds = silentIn
+            if timing.tick != nil {
+                sleepFadeTicker = Task { [weak self] in
+                    while !Task.isCancelled {
+                        self?.followSleepTimer()
+                        try? await Task.sleep(for: .milliseconds(40))
+                    }
+                }
+            }
+        }
+        let share = min(silentIn / (sleepFadeSeconds ?? silentIn), 1)
+        output.level = Float(share * share)   // evenly quieter to the ear
+    }
+
+    /// Seconds until the song the timer waits for gives way to other music, once that is queued.
+    /// Not while Next or a new mood is about to replace it.
+    private func songEndsIn() -> Double? {
+        guard let sleepSong, leavingID == nil else { return nil }
+        let isWritten = finished.contains(sleepSong.id)
+        let end = marks.first {
+            $0.time > sleepSong.since
+                && ($0.mark.songID != sleepSong.id || $0.mark.isFiller && $0.mark.crossfadeFrames > 0 && isWritten)
+        }
+        return end.map { $0.time - playedSeconds }
+    }
+
+    /// About how much of the song playing is left, by its planned length.
+    private func expectedSongLeft() -> Double? {
+        guard let song = currentSong, let position = songPosition() else { return nil }
+        let length = finished.contains(song.id) ? song.writtenSeconds : song.plannedLength
+        return max(0, length - timing.crossfade - position)
     }
 
     // MARK: When nothing can be written
@@ -382,17 +544,17 @@ final class RadioStation {
         Task { try? await generator.restart() }
     }
 
-    /// The mood or style changed: everything written but not yet rendered is dropped, the
-    /// writer stops the song it is on (cancelling its job) and starts one in the new mood with a
-    /// short intro at full speed. The audio already rendered plays on (then a filler if needed)
-    /// and the new song crossfades in as soon as its intro is ready, so the music never stops.
+    /// The mood or style changed: the writer stops the song it is on (cancelling its job) and
+    /// starts one in the new mood with a short intro at full speed. The song playing goes on (then
+    /// a filler if needed) and the new one crossfades in as soon as its intro is ready, like Next.
     private func retune() {
         guard state != .idle else { return }
-        queue.removeAll()
-        earlyRender = nil
+        cancelSleepFade()
+        if let current = currentSong { queue.removeAll { $0.songID > current.id } }   // written in the old mood
         quickStartNext = true
         if let newest = songs.keys.max() {   // the song the writer is on, or just finished
             skippedSongID = newest
+            leavingID = newest
         }
         job?.cancel()
         isRetuning = !currentMatchesSettings
@@ -530,11 +692,17 @@ final class RadioStation {
 
     /// Follows playback, renders and schedules what is due, and keeps the music from running dry.
     func pump() async {
+        followSleepTimer()
         guard state != .idle, !isPumping else { return }
         isPumping = true
         defer { isPumping = false }
-        let generation = outputGeneration
+        let station = self.generation
         followPlayback()
+        if let leaving = leavingID, let next = songAfter(leaving) {
+            await changeOver(to: next)
+            guard station == self.generation, leavingID == nil else { return }
+        }
+        let generation = outputGeneration
         while audioAhead < timing.renderAhead, !queue.isEmpty {
             let stretch = queue.removeFirst()
             guard await renderAndSchedule(stretch, isFiller: false, generation: generation) else { return }
@@ -554,6 +722,11 @@ final class RadioStation {
             if let old = currentSong, old.id != song.id, !currentIsFiller { remember(old) }
             if currentSong?.id != song.id { currentIsFiller = first.mark.isFiller }
             currentSong = song
+        }
+        // (The next song came by itself, before the change: nothing is left to wait for.)
+        if let leaving = leavingID, let current = currentSong, current.id > leaving {
+            leavingID = nil
+            sleepSong = nil
         }
         if isRetuning, currentMatchesSettings { isRetuning = false }
         secondsAhead = aheadNow()
@@ -592,6 +765,12 @@ final class RadioStation {
             return true
         }
         guard generation == outputGeneration else { return false }
+        add(pcm, of: stretch, isFiller: isFiller, continues: continues)
+        return true
+    }
+
+    /// Joins a rendered stretch to what is queued, and schedules what can be heard of it.
+    private func add(_ pcm: [[Float]], of stretch: RadioStretch, isFiller: Bool = false, continues: Bool = false) {
         let body = Int(stretch.duration * renderer.sampleRate)
         let segment = mixer.append(pcm, bodyFrames: body,
                                    startsNewSong: stretch.startsSong || !continues && (isFiller || lastAppendWasFiller),
@@ -606,7 +785,6 @@ final class RadioStation {
             schedule(segment)
             followPlayback()   // show the new song now, not after the next render (slow devices)
         }
-        return true
     }
 
     private func schedule(_ segment: RadioSegment) {
@@ -676,7 +854,8 @@ final class RadioStation {
                 try await waitUntilReady()
                 let wasSkipped = previous != nil && previous?.id == skippedSongID
                 let afterDemo = previous == nil && demoSongID != nil   // the demo plays meanwhile
-                let quick = wasSkipped || quickStartNext || afterDemo
+                let isAwaited = leavingID.map { songAfter($0) == nil } ?? false   // also after a failed try
+                let quick = wasSkipped || quickStartNext || afterDemo || isAwaited
                 quickStartNext = false
                 previous = try await writeSong(after: previous, quickStart: quick, generation: generation)
             } catch {
@@ -713,7 +892,7 @@ final class RadioStation {
     private func waitForRoom(_ seconds: Double, of songID: Int? = nil) async throws {
         roomWanted = seconds
         defer { roomWanted = nil }
-        // A retune doesn't wait, and nor does the rest of a song that was saved.
+        // Next and a retune don't wait, and nor does the rest of a song that was saved.
         while hasNoRoom(for: seconds), !quickStartNext, songID == nil || songID != keptSongID {
             if toFinish.isEmpty { try await Task.sleep(for: timing.wait) } else { await finishSavedSong() }
             try Task.checkCancellation()
@@ -756,7 +935,7 @@ final class RadioStation {
     /// nothing will happen until playback moves on. Lets tests wait for the writer to settle
     /// instead of sleeping a fixed time.
     var isWriterWaitingForRoom: Bool {
-        guard let roomWanted else { return false }
+        guard let roomWanted, leavingID == nil else { return false }
         return hasNoRoom(for: roomWanted)
     }
 
@@ -797,6 +976,9 @@ final class RadioStation {
         var song = plan.song
         let first = try await interruptible { try await self.generate(plan, length: opening) }
         guard generation == self.generation else { throw CancellationError() }
+        // Another mood was chosen just as this was done: it is not the song to play.
+        guard song.moodName == settings.mood.name, song.style == settings.style else { throw CancellationError() }
+        quickStartNext = false
         demoSongID = nil
         song.snapshot = keepingMix(first, of: song.snapshot)
         songs[song.id] = song
@@ -859,7 +1041,7 @@ final class RadioStation {
     /// resting at all when someone is waiting for the music (first tune-in, a skip, a new mood) or
     /// it is about to run out. A hot device keeps resting then, and may repeat a little.
     private func busyShareNow() -> Double {
-        if state == .tuningIn || isRetuning || demoSongID != nil { return 1 }
+        if state == .tuningIn || isRetuning || leavingID != nil || demoSongID != nil { return 1 }
         if state != .paused, !conditions().isHot,
            state == .fallingBehind || aheadNow() < RadioBudget.lowWater { return 1 }
         return pacing.busyShare

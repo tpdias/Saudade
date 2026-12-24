@@ -180,6 +180,10 @@ final class AppSession {
     /// The first-launch tutorial (and the song it writes in the background).
     let onboarding = Onboarding()
 
+    /// Help ▸ Replay the Tutorial. Not over a New Song sheet being filled in: its choices would be lost.
+    var canReplayTutorial: Bool { !isCreatingProject || onboarding.isRunning }
+    func replayTutorial() { if canReplayTutorial { onboarding.replay(self) } }
+
     /// Opens a project whose view model already exists (the tutorial's song, which may still be
     /// writing): it becomes the active model as it is, so nothing restarts.
     func adopt(_ model: ProjectViewModel) {
@@ -195,6 +199,16 @@ final class AppSession {
     /// stops it.
     private(set) var backgroundModel: ProjectViewModel?
 
+    enum MiniPlayerContent { case song(ProjectViewModel), radio(RadioStation) }
+
+    /// What the mini player controls: the song playing in the background, else the Radio while it
+    /// is on and its page isn't showing. Never both.
+    var miniPlayer: MiniPlayerContent? {
+        if let backgroundModel { return .song(backgroundModel) }
+        if selection != .radio, let station = radioIfCreated, station.isOn { return .radio(station) }
+        return nil
+    }
+
     /// One take is written at a time; the rest wait in this line.
     let generationQueue = GenerationQueue()
     /// Songs the user left while they were being written (or waiting to be): they carry on, and
@@ -207,6 +221,9 @@ final class AppSession {
         if backgroundModel?.project.id == id { return backgroundModel }
         return writingModels[id]
     }
+
+    /// "Writing…" or "#2 in line" for a song's card or row, wherever the song is; nil otherwise.
+    func writingState(of id: Project.ID) -> ProjectViewModel.WritingState? { liveModel(for: id)?.writingState }
 
     /// Plays a song from the library without opening it: it becomes the background song, so the
     /// mini player controls it. Pressing it again while it plays pauses it.
@@ -250,8 +267,9 @@ final class AppSession {
         guard let model = backgroundModel else { return }
         backgroundModel = nil
         model.pause()
-        if model.isGeneratorBusy {
-            writingModels[model.project.id] = model   // a take still being written finishes and saves
+        if model.isGeneratorBusy || model.hasFailed {
+            // A take still being written finishes and saves; a failed one shows when it is opened.
+            writingModels[model.project.id] = model
         } else {
             model.teardown()
         }
@@ -279,6 +297,7 @@ final class AppSession {
         let songs = store.projects.filter { $0.folderID == id }.map(\.id)
         store.deleteFolder(id)
         songs.forEach(updateLiveModel)
+        if selection == .folder(id) { selection = .allProjects }
     }
 
     /// Moves a song to Recently Deleted and offers Undo. It stops playing, and a take being
@@ -317,21 +336,39 @@ final class AppSession {
 
     /// The message at the bottom of the window, on every layout.
     var toast: Toast? {
-        didSet { if toast == nil, !waitingToasts.isEmpty { toast = waitingToasts.removeFirst() } }
+        didSet { if toast == nil, !waitingToasts.isEmpty { toast = waitingToasts.removeFirst().toast } }
     }
     /// Messages nobody asked for wait for the one showing, so they never take its Undo away.
-    @ObservationIgnored private var waitingToasts: [Toast] = []
+    /// Opening the song one is about makes it old news.
+    @ObservationIgnored private var waitingToasts: [(song: Project.ID?, toast: Toast)] = []
 
     /// A song left while it was being written is done: it says so instead of starting to play.
     private func wasWritten(_ model: ProjectViewModel) {
         guard activeModel !== model else { return }
         let id = model.project.id
         writingModels[id] = nil   // it is all saved: opening it starts from the library's copy
-        let ready = Toast(L("“\(model.project.name)” is ready"), action: .init("Open", identifier: "toast-open") { [weak self] in
+        announce(L("“\(model.project.name)” is ready"), about: id)
+    }
+
+    /// A song left while it was being written couldn't be. Its view model stays, so opening it
+    /// shows what happened, with Try Again.
+    private func writeFailed(_ model: ProjectViewModel) {
+        guard activeModel !== model, store.active.contains(where: { $0.id == model.project.id }) else { return }
+        announce(L("“\(model.project.name)” couldn't be finished"), about: model.project.id, isFailure: true)
+    }
+
+    /// Says something about a song that isn't in front, with Open.
+    private func announce(_ message: String, about id: Project.ID, isFailure: Bool = false) {
+        let notice = Toast(message, action: .init("Open", identifier: "toast-open") { [weak self] in
             guard let self, store.active.contains(where: { $0.id == id }) else { return }
             selection = .project(id)
-        }, duration: 8)
-        if toast == nil { toast = ready } else { waitingToasts.append(ready) }
+        }, duration: 8, isFailure: isFailure)
+        showWhenFree(notice, about: id)
+    }
+
+    /// Shows a message nobody asked for: now, or after the one showing. `song` is the one it is about.
+    func showWhenFree(_ message: Toast, about song: Project.ID? = nil) {
+        if toast == nil { toast = message } else { waitingToasts.append((song, message)) }
     }
 
     /// The app is quitting or leaving the foreground: everything goes to disk now, with the open
@@ -360,6 +397,7 @@ final class AppSession {
     private func makeModel(for project: Project) -> ProjectViewModel {
         let model = ProjectViewModel(project: project, store: store, generator: generator)
         model.queue = generationQueue
+        model.isTutorialOn = { [weak self] in self?.onboarding.isRunning ?? false }
         model.onWillPlay = { [weak self, weak model] in
             self?.radioIfCreated?.pause()
             if let self, self.backgroundModel !== model { self.stopBackground() }
@@ -370,6 +408,9 @@ final class AppSession {
         }
         model.onWritten = { [weak self, weak model] in
             if let model { self?.wasWritten(model) }
+        }
+        model.onWriteFailed = { [weak self, weak model] in
+            if let model { self?.writeFailed(model) }
         }
         return model
     }
@@ -387,6 +428,7 @@ final class AppSession {
             activeModel = nil
             return
         }
+        waitingToasts.removeAll { $0.song == id }
         if activeModel?.project.id != id {
             park(activeModel)
             // (One whose write failed stays, so coming back shows what happened and Try Again.)

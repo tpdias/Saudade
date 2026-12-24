@@ -81,6 +81,55 @@ final class GenerationQueueTests: XCTestCase {
         XCTAssertFalse(second.isQueued)
     }
 
+    /// The button on every layout: another take can be lined up behind one being written, Stop
+    /// stops only that one, and the one in line is written next.
+    func testAnotherTakeCanBeAskedForWhileOneIsWrittenAndStopStopsOnlyThatOne() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-queue-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProjectStore(root: folder)
+        let fake = FakeGeneratorClient()
+        fake.delay = .milliseconds(150)
+        let session = AppSession(store: store, generator: fake)
+        session.open(store.create(name: "S"))
+        let model = try XCTUnwrap(session.activeModel)
+        XCTAssertTrue(model.canAskForTake)
+        XCTAssertFalse(model.isTakeUnderWay)
+        model.generate()
+        XCTAssertTrue(model.isTakeUnderWay)
+        XCTAssertTrue(model.canAskForTake)
+        fake.currentStatus = .loadingModel   // the first take loads the model: still allowed
+        XCTAssertTrue(model.canAskForTake)
+        fake.currentStatus = .ready
+        model.generate()
+        XCTAssertEqual(model.queuedTakes, 1)
+        model.cancelGenerate()
+        for _ in 0..<200 where model.isGeneratorBusy { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(model.isTakeUnderWay)
+        XCTAssertEqual(model.project.versions.count, 1)
+        XCTAssertEqual(fake.generateCalls, 2)
+    }
+
+    /// An extend isn't in the line, so a take asked for meanwhile would start on top of it.
+    func testNoTakeStartsOnTopOfAnExtend() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-queue-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProjectStore(root: folder)
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        session.open(store.create(name: "S"))
+        let model = try XCTUnwrap(session.activeModel)
+        model.generate()
+        for _ in 0..<200 where model.isGeneratorBusy { try await Task.sleep(for: .milliseconds(20)) }
+        fake.delay = .milliseconds(150)
+        model.extend(by: 15)
+        XCTAssertTrue(model.isGenerating)
+        XCTAssertFalse(model.canAskForTake)
+        model.generate()
+        XCTAssertEqual(fake.generateCalls, 1)
+        for _ in 0..<200 where model.isGeneratorBusy { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(model.project.versions.count, 2)
+    }
+
     func testRewritesLineUpWhileOneIsWritten() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-rw-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -271,7 +271,7 @@ final class SongChat {
     }
 
     /// Writes a new take, for settings that are heard only in one.
-    func writeNewTake() { model?.generate() }
+    func writeNewTake() { model?.askedInTalk { model?.generate() } }
 
     // MARK: Undo
 

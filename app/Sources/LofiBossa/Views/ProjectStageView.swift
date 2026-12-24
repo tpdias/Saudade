@@ -162,11 +162,12 @@ private struct BandActions: View {
     @Bindable var model: ProjectViewModel
     @Environment(\.bandActionsIconOnly) private var iconOnly
 
-    private var waiting: Bool { !model.status.acceptsJobs }
+    private var waiting: Bool { !model.status.acceptsJobs || model.writingBlocker != nil }
 
-    /// Why the model can't take a job yet, or nil.
+    /// Why the model can't take a job yet (or the tutorial is showing), or nil.
     private var modelReason: String? {
-        switch model.status {
+        if let reason = model.writingBlocker { return reason }
+        return switch model.status {
         case .offline: L("The model isn't available on this device.")
         case .starting, .loadingModel: L("The model is getting ready. This works in a moment.")
         case .ready: nil
@@ -405,7 +406,8 @@ private struct StageView: View {
                     AddTracksPicker(model: model) { showAddTracks = false }
                         .chromeAppearance()
                 }
-                .help("Add keys, lead or vibes tracks written to fit the song")
+                .disabled(model.writingBlocker != nil)
+                .help(model.writingBlocker ?? L("Add keys, lead or vibes tracks written to fit the song"))
                 .accessibilityIdentifier("add-track")
             }
         }
@@ -456,6 +458,7 @@ private struct StageView: View {
             writtenUpTo: model.writtenUpTo,
             writeStartedAt: model.writeStartedAt,
             isGeneratorBusy: model.isGeneratorBusy && !model.canQueueRewrite,
+            writingBlocker: model.writingBlocker,
             rewriteSlot: model.rewriteSlot(of: id),
             compact: compact,
             mixBlocker: model.mixBlocker,

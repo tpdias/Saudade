@@ -152,7 +152,7 @@ struct PhoneTrackCard: View {
             .disabled(!hasSong || model.noteEditBlocker(for: id) != nil)
         Button(isRewriting ? L("Stop Rewriting") : L("Rewrite"),
                systemImage: isRewriting ? "stop" : "arrow.triangle.2.circlepath", action: rewriteOrStop)
-            .disabled(!isRewriting && (model.isGeneratorBusy || !hasSong || model.status != .ready || model.isListeningToPastVersion))
+            .disabled(!isRewriting && (model.isGeneratorBusy || !hasSong || model.status != .ready || model.isListeningToPastVersion || model.writingBlocker != nil))
         Button("Track Settings", systemImage: "slider.horizontal.3", action: onOpenTrack)
     }
 
@@ -229,7 +229,7 @@ struct PhoneTrackCard: View {
             stagePill {
                 Text("No notes")
                 pillButton("Write") { model.rewrite(id) }
-                    .disabled(model.isGeneratorBusy || model.status != .ready)
+                    .disabled(model.isGeneratorBusy || model.status != .ready || model.writingBlocker != nil)
             }
         } else if case .failed(let message, _, let scope) = model.phase, scope == id {
             stagePill {

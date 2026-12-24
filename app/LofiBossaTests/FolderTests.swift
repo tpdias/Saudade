@@ -54,6 +54,42 @@ final class FolderTests: XCTestCase {
         XCTAssertEqual(store.songs(in: nil).map(\.name), ["S"])
     }
 
+    // MARK: the folder commands every layout shares
+
+    func testNewFolderFromASongsMenuPutsTheSongInIt() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let song = store.create(name: "Open")
+        let outer = store.createFolder(name: "Outer")
+        session.open(song)
+        let made = try XCTUnwrap(FolderPrompt.new(parent: outer.id, song: song.id).commit(name: " Rain ", in: session))
+        XCTAssertEqual(store.folder(made.id)?.name, "Rain")
+        XCTAssertEqual(store.folder(made.id)?.parentID, outer.id)
+        XCTAssertEqual(store.songs(in: made.id).map(\.name), ["Open"])
+        XCTAssertEqual(session.activeModel?.project.folderID, made.id, "the open song has its own copy")
+    }
+
+    func testRenamingAFolderWithNoNameKeepsTheOldOne() {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let f = store.createFolder(name: "Rain")
+        FolderPrompt.rename(f).commit(name: "  ", in: session)
+        XCTAssertEqual(store.folder(f.id)?.name, "Rain")
+        XCTAssertNil(FolderPrompt.rename(f).commit(name: "Sun", in: session))
+        XCTAssertEqual(store.folders.map(\.name), ["Sun"])
+    }
+
+    func testDeletingTheFolderBeingLookedAtGoesBackToTheLibraryAndSaysWhereItsSongsGo() {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let outer = store.createFolder(name: "Outer"), inner = store.createFolder(name: "Inner", in: outer.id)
+        let song = store.create(name: "S")
+        session.move(song.id, to: inner.id)
+        XCTAssertTrue(store.deletionMessage(for: inner).contains("Outer"))
+        XCTAssertFalse(store.deletionMessage(for: outer).contains("Outer"))
+        session.selection = .folder(inner.id)
+        session.deleteFolder(inner.id)
+        XCTAssertEqual(session.selection, .allProjects)
+        XCTAssertEqual(store.songs(in: outer.id).map(\.name), ["S"])
+    }
+
     func testFoldersAndMembershipSurviveARelaunch() async {
         let f = store.createFolder(name: "Keep")
         let song = store.create(name: "S")

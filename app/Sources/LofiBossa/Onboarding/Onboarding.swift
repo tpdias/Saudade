@@ -13,7 +13,7 @@ import Accessibility
 ///    hand), so the tour is short and nothing waits on the model loading.
 /// 6. Drag one highlighted piano note; a loop around it plays the change back.
 /// 7. Talk: ask for a change in words.
-/// 8. "Your turn": the done card says Generate New Take writes a new song on this device.
+/// 8. "It's yours": where the song is kept, and what to do next (`NextUp`).
 ///
 /// Only on the first launch (no projects and the tutorial never finished or skipped);
 /// `--onboarding` forces it and `--onboarding-step N` jumps to a step (screenshots).
@@ -72,8 +72,8 @@ final class Onboarding {
 
     var isRunning: Bool { step != nil }
 
-    /// Whether the music model can write a new take yet: the done card only promises Generate
-    /// New Take once it can (a cold first launch loads the model for ~20 s).
+    /// Whether the music model can write a new take yet: the done card only offers New Take
+    /// once it can (a cold first launch loads the model for ~20 s).
     enum ModelReadiness: Equatable {
         case ready, loading, unavailable
 
@@ -87,6 +87,30 @@ final class Onboarding {
     }
 
     var modelReadiness: ModelReadiness { ModelReadiness(song?.status) }
+
+    /// What the last card offers besides Done.
+    enum NextUp: CaseIterable { case newSong, newTake, radio }
+
+    /// Only what works now, New Take last to come so nothing moves under a finger. Without the
+    /// model there is still the Radio (its bundled songs).
+    var nextUp: [NextUp] {
+        guard modelReadiness != .unavailable else { return [.radio] }
+        // Not while a take asked for in Talk is written: another would only wait in line.
+        let canWriteTake = modelReadiness == .ready && song?.canGenerate == true && song?.isGeneratorBusy == false
+        return canWriteTake ? [.newSong, .radio, .newTake] : [.newSong, .radio]
+    }
+
+    /// One of the last card's buttons: the tutorial ends and that starts.
+    func finish(with choice: NextUp) {
+        guard step == .done, let session, nextUp.contains(choice) else { return }
+        let song = song
+        finish()
+        switch choice {
+        case .newSong: session.newProject()
+        case .newTake: song?.generate()
+        case .radio: session.startRadio()
+        }
+    }
     /// While the New Song flow is under the tutorial, its settings are shown but locked: the
     /// song that opens is Rainy study's.
     var locksSettings: Bool { if let step { step >= .mood && step <= .generate } else { false } }
@@ -172,12 +196,12 @@ final class Onboarding {
         guard let session, step == .generate || step == .mood else { return }
         session.isCreatingProject = false
         guard let model = makeSong(named: name, in: session) else {
-            // No bundled song (a build without resources): make the song the normal way.
+            // No bundled song (a build without resources): the tutorial ends, and the song is
+            // made the normal way (nothing is written while the tutorial is showing).
             var draft = draft
             draft.name = name
+            finish()
             session.createProject(from: draft, generate: true)
-            Self.isDone = true
-            go(.done)
             return
         }
         song = model
@@ -209,7 +233,6 @@ final class Onboarding {
         session.open(project)
         session.syncActiveModel()
         guard let model = session.activeModel, model.project.id == project.id else { return nil }
-        model.onWillPlay = { [weak session] in session?.radioIfCreated?.pause() }
         return model
     }
 
@@ -339,6 +362,13 @@ final class Onboarding {
         go(.done)
     }
 
+    /// Play and Pause in the note step's callout. It only starts and stops the loop: the step
+    /// still waits for the note, which stays selected.
+    func toggleLoopPlayback() {
+        guard step == .note else { return }
+        song?.togglePlay()
+    }
+
     // MARK: When there is nothing to point at
 
     /// A card for the note and Talk steps while what they point at isn't on screen.
@@ -389,7 +419,8 @@ final class Onboarding {
 
     /// ⌘N: during the tutorial only on the New Song step, where it does what the step asks.
     var allowsNewProject: Bool { step == nil || step == .newSong }
-    /// ⌘↩, ⇧⌘↩ and ⌘R (and R on a track): not during the tutorial.
+    /// ⌘↩, ⇧⌘↩, ⌘R, and every button that writes music (`ProjectViewModel.writingBlocker`): not
+    /// during the tutorial. What is asked for in Talk is still written.
     var allowsWriting: Bool { step == nil }
 
     /// Confetti from what was changed, a chime in the song's key, a success haptic, and a line
@@ -416,9 +447,14 @@ final class Onboarding {
     }
 
     func finish() {
+        guard step != nil else { return }
         close()
         Self.isDone = true
+        session?.showWhenFree(Toast(Self.replayHint, duration: 5))
     }
+
+    /// Shown once when the tutorial is skipped or finished.
+    static var replayHint: String { L("Replay the tutorial any time in Credits & Settings.") }
 
     /// Takes the tutorial off the screen and its hooks off the song.
     private func close() {

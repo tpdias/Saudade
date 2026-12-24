@@ -64,7 +64,7 @@ final class NowPlaying {
         switch currentSource() {
         case .radio?:
             guard let station = session?.radioIfCreated else { return }
-            show(radioInfo(station), isPlaying: station.state != .paused, hasNext: true)
+            show(radioInfo(station), isPlaying: station.state != .paused, hasNext: station.canSkip || station.isNextComing)
         case .song(let id)?:
             guard let project = song(id) else { return }
             let isPlaying = session?.liveModel(for: id)?.isPlaying == true

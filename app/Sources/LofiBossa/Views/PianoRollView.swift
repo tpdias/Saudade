@@ -26,12 +26,14 @@ struct PianoRollView: View {
     @State private var snapChoice = "s:0.25"
     @State private var showOtherParts = true
     @State private var followPlayhead = true
+    @AppStorage(RollGuides.keyGuideKey) private var showKeyGuide = true
     @State private var zoom: CGFloat = 1
     @State private var scroll: CGPoint = .zero
     @State private var viewport: CGSize = CGSize(width: 800, height: 400)
     @State private var didPlaceView = false
     @FocusState private var focused: Bool
     @Environment(\.saudadeStyle) private var style
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var pressHandled = false
 
     // dragging notes
@@ -60,16 +62,9 @@ struct PianoRollView: View {
     private enum DragMode { case move, resize }
 
     private static let snapOptions: [Double] = [0, 0.1, 0.25, 0.5, 1]
-    private static let beatSnapOptions: [(beats: Double, label: String)] =
-        [(0.25, "1/16"), (0.5, "1/8"), (1, L("Beat")), (4, L("Bar"))]
     private var grid: BeatGrid? { model.displayedSnapshot?.beatGrid }
-    /// Seconds between snap points (0 = off), and whether they count from the song's first beat.
-    private var snapStep: Double {
-        let value = Double(snapChoice.dropFirst(2)) ?? 0
-        if snapChoice.hasPrefix("b:") { return grid.map { $0.beat * value } ?? 0.25 }
-        return value
-    }
-    private var snapsToBeat: Bool { snapChoice.hasPrefix("b:") && grid != nil }
+    /// The song's key, when there is one to shade (never for the drums).
+    private var keyRows: RollGuides.KeyRows? { RollGuides.KeyRows(key: model.displayedKey, track: track) }
     // Spelled out rather than formatted from the Double, so the decimal point doesn't turn
     // into a comma under locales that format numbers that way.
     private static let snapLabels: [Double: String] = [0: L("Off"), 0.1: "0.1s", 0.25: "0.25s", 0.5: "0.5s", 1: "1s"]
@@ -113,8 +108,8 @@ struct PianoRollView: View {
     private func yToPitch(_ y: CGFloat) -> Int {
         min(max(Self.highPitch - Int(y / Self.rowHeight), Self.lowPitch), Self.highPitch)
     }
-    private var snap: NoteSnap { NoteSnap(step: snapStep, origin: snapsToBeat ? grid?.offset ?? 0 : 0) }
-    private var effectiveSnap: Double { snapStep == 0 ? 0.05 : snapStep }
+    private var snap: NoteSnap { NoteSnap(choice: snapChoice, grid: grid) }
+    private var effectiveSnap: Double { snap.step == 0 ? 0.05 : snap.step }
 
     // MARK: Body
 
@@ -189,7 +184,17 @@ struct PianoRollView: View {
     /// scrolls sideways there instead of squeezing its controls. The Mac is unchanged.
     @ViewBuilder private var header: some View {
         #if os(iOS)
-        ScrollView(.horizontal, showsIndicators: false) { headerRow(compact: false) }
+        // The edit commands and Done stay in view beside it.
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) { headerRow(compact: false) }
+            Divider().frame(height: 28)
+            if viewport.width >= 820 {
+                RollEditButtons(commands: editCommands)
+            } else {
+                RollEditMenu(commands: editCommands, redo: model)
+            }
+            doneButton.padding(.horizontal, SaudadeSpace.s8)
+        }
         #else
         // A narrow window drops the zoom and view toggles (zoom stays on ⌘+ / ⌘−), then scrolls,
         // rather than pushing the window wider than the screen.
@@ -216,7 +221,7 @@ struct PianoRollView: View {
 
             Picker("Snap", selection: $snapChoice) {
                 if grid != nil {
-                    ForEach(Self.beatSnapOptions, id: \.beats) { o in Text(o.label).tag("b:\(o.beats)") }
+                    ForEach(RollGuides.beatSnapOptions, id: \.beats) { o in Text(o.label).tag("b:\(o.beats)") }
                     Divider()
                 }
                 ForEach(Self.snapOptions, id: \.self) { s in
@@ -229,6 +234,12 @@ struct PianoRollView: View {
             if !compact {
             Toggle("Other parts", isOn: $showOtherParts).toggleStyle(.button).controlSize(.small).fixedSize()
                 .help("Show the other instruments' notes, each in its own colour, faded")
+            if track != .drums {
+                Toggle("Key guide", isOn: $showKeyGuide).toggleStyle(.button).controlSize(.small).fixedSize()
+                    .disabled(keyRows == nil)
+                    .help(RollGuides.keyGuideHelp(keyRows == nil ? nil : model.displayedKey))
+                    .accessibilityIdentifier("roll-key-guide")
+            }
 
             HStack(spacing: 2) {
                 Button { zoomBy(1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
@@ -244,6 +255,16 @@ struct PianoRollView: View {
 
             Toggle("Follow", isOn: $followPlayhead).toggleStyle(.button).controlSize(.small).fixedSize()
                 .help("Scroll along with the playhead while playing")
+            } else {
+                // The same switches, folded away.
+                Menu {
+                    Toggle("Other parts", isOn: $showOtherParts)
+                    if track != .drums { Toggle("Key guide", isOn: $showKeyGuide).disabled(keyRows == nil) }
+                    Toggle("Follow", isOn: $followPlayhead)
+                } label: { Image(systemName: "eye") }
+                .menuStyle(.borderlessButton).fixedSize()
+                .help("What the piano roll shows")
+                .accessibilityLabel("What the piano roll shows")
             }
 
             #if os(iOS)
@@ -276,10 +297,16 @@ struct PianoRollView: View {
                     .accessibilityLabel("Delete selected notes")
             }
 
-            Button("Done") { model.closeEditor() }.buttonStyle(.saudadePrimary).controlSize(.small).fixedSize()
-                .accessibilityIdentifier("roll-done")
+            #if os(macOS)
+            doneButton
+            #endif
         }
         .padding(.horizontal, SaudadeSpace.s12).padding(.vertical, SaudadeSpace.s8)
+    }
+
+    private var doneButton: some View {
+        Button("Done") { model.closeEditor() }.buttonStyle(.saudadePrimary).controlSize(.small).fixedSize()
+            .accessibilityIdentifier("roll-done")
     }
 
     private var selectedNotes: [Note] { notes.filter { model.selectedNoteIDs.contains($0.id) } }
@@ -452,13 +479,39 @@ struct PianoRollView: View {
     }
 
     private func drawRoll(_ ctx: inout GraphicsContext, size: CGSize) {
-        // alternate rows for black keys
-        for pitch in Self.lowPitch...Self.highPitch where Self.blackKeys.contains(pitch % 12) {
+        // the rows of the song's key, or else alternate rows for black keys
+        let key = showKeyGuide ? keyRows : nil
+        for pitch in Self.lowPitch...Self.highPitch {
             let y = pitchToY(pitch) - scroll.y
             guard y > -Self.rowHeight, y < size.height else { continue }
-            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: Self.rowHeight)), with: .color(.black.opacity(0.03)))
+            if let key {
+                guard let row = key.row(pitch) else { continue }
+                ctx.fill(Path(CGRect(x: 0, y: y + 0.5, width: size.width, height: Self.rowHeight - 1)),
+                         with: .color(style.accent.opacity(RollGuides.opacity(row, increasedContrast: contrast == .increased))))
+            } else if Self.blackKeys.contains(pitch % 12) {
+                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: Self.rowHeight)), with: .color(.black.opacity(0.03)))
+            }
         }
-        // vertical time grid
+        drawTimeLines(&ctx, size: size)
+        for other in otherTracks {
+            drawNotes(other.notes, in: &ctx, size: size, color: other.id.color.opacity(0.35), selected: [])
+        }
+        drawNotes(notes, in: &ctx, size: size, color: track.color, selected: model.selectedNoteIDs)
+        drawLoopAndPlayhead(&ctx, size: size)
+    }
+
+    /// Bar and beat lines from the song's beat, or lines at the ruler's times without one.
+    private func drawTimeLines(_ ctx: inout GraphicsContext, size: CGSize) {
+        if let lines = RollGuides.lines(grid: grid, from: xToTime(scroll.x), to: min(xToTime(scroll.x + size.width), duration),
+                                        pointsPerSecond: Double(pps)) {
+            let strength = contrast == .increased ? 1.6 : 1
+            for line in lines {
+                let opacity = switch line.weight { case .bar: 0.38; case .beat: 0.16; case .fine: 0.08 }
+                ctx.fill(Path(CGRect(x: timeToX(line.time) - scroll.x, y: 0, width: 1, height: size.height)),
+                         with: .color(Color.ink3.opacity(opacity * strength)))
+            }
+            return
+        }
         let step = labelStep
         var t = (Double(scroll.x / pps) / step).rounded(.down) * step
         while timeToX(t) - scroll.x < size.width {
@@ -466,11 +519,6 @@ struct PianoRollView: View {
             ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(Color.ink3.opacity(0.12)))
             t += step
         }
-        for other in otherTracks {
-            drawNotes(other.notes, in: &ctx, size: size, color: other.id.color.opacity(0.35), selected: [])
-        }
-        drawNotes(notes, in: &ctx, size: size, color: track.color, selected: model.selectedNoteIDs)
-        drawLoopAndPlayhead(&ctx, size: size)
     }
 
     private func drawNotes(_ list: [Note], in ctx: inout GraphicsContext, size: CGSize, color: Color, selected: Set<Note.ID>) {
@@ -645,7 +693,7 @@ struct PianoRollView: View {
         let shift = mods.contains(.shift)
         if command {
             switch press.characters.lowercased() {
-            case "a": model.selectedNoteIDs = Set(notes.map(\.id)); return .handled
+            case "a": selectAll(); return .handled
             case "c": copySelection(); return .handled
             case "x": copySelection(); deleteSelection(); return .handled
             case "v": pasteAtPlayhead(); return .handled
@@ -697,38 +745,36 @@ struct PianoRollView: View {
         dragOriginals = [:]; dragMode = nil; dragAnchorID = nil; lastAuditionPitch = nil
     }
 
+    private func selectAll() { model.selectedNoteIDs = Set(notes.map(\.id)) }
+
     private func copySelection() {
-        let chosen = selectedNotes
-        guard let first = chosen.map(\.start).min() else { return }
-        noteClipboard = chosen.map { var n = $0; n.start -= first; return n }
+        guard !selectedNotes.isEmpty else { return }
+        noteClipboard = NoteEditing.clip(of: selectedNotes)
     }
 
     /// Pastes the copied notes at the playhead (snapped); the pasted notes become the selection.
     private func pasteAtPlayhead() {
-        guard !noteClipboard.isEmpty else { return }
-        let at = snap.nearest(model.position)
-        let pasted: [Note] = noteClipboard.compactMap { n in
-            var c = n; c.id = UUID(); c.start += at
-            return c.start < duration ? c : nil
-        }
-        guard !pasted.isEmpty else { return }
-        model.updateEditingNotes(NoteEditing.sorted(notes + pasted), for: track)
-        model.selectedNoteIDs = Set(pasted.map(\.id))
+        addCopies(NoteEditing.copies(of: noteClipboard, at: snap.nearest(model.position), songLength: duration))
     }
 
     /// A copy of the selection right after it (the same distance as the selection is long).
     private func duplicateSelection() {
-        let chosen = selectedNotes
-        guard let first = chosen.map(\.start).min(), let last = chosen.map({ $0.start + $0.duration }).max() else { return }
-        let shift = max(last - first, effectiveSnap)
-        let copies: [Note] = chosen.compactMap { n in
-            var c = n; c.id = UUID(); c.start += shift
-            return c.start < duration ? c : nil
-        }
+        addCopies(NoteEditing.duplicates(of: selectedNotes, step: effectiveSnap, songLength: duration))
+    }
+
+    private func addCopies(_ copies: [Note]) {
         guard !copies.isEmpty else { return }
         model.updateEditingNotes(NoteEditing.sorted(notes + copies), for: track)
         model.selectedNoteIDs = Set(copies.map(\.id))
     }
+
+    #if os(iOS)
+    private var editCommands: RollEditCommands {
+        RollEditCommands(hasNotes: !notes.isEmpty, hasSelection: !selectedNotes.isEmpty,
+                         canPaste: NoteEditing.canPaste(noteClipboard, at: snap.nearest(model.position), songLength: duration),
+                         selectAll: selectAll, copy: copySelection, paste: pasteAtPlayhead, duplicate: duplicateSelection)
+    }
+    #endif
 
     // MARK: Zoom and scrolling
 

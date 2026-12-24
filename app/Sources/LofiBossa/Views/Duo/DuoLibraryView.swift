@@ -8,12 +8,14 @@ import SwiftUI
 struct DuoLibraryView: View {
     var axis: FoldInfo.Axis = .vertical
     @Environment(AppSession.self) private var session
+    /// The order picked in the library's other layouts (the closed Duo's menu).
+    @AppStorage(LibraryGridView.Sort.key) private var sort: LibraryGridView.Sort = .lastEdited
     @State private var query = ""
     @State private var selectedID: Project.ID?
 
     private var projects: [Project] {
-        let base = session.store.active.sorted { $0.modifiedAt > $1.modifiedAt }
-        return query.isEmpty ? base : base.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let base = sort.sorted(session.store.active)
+        return base.filter { SongSearch.matches($0, query) }
     }
 
     private var selected: Project? {
@@ -23,6 +25,7 @@ struct DuoLibraryView: View {
     var body: some View {
         if session.store.active.isEmpty {
             FirstLaunchView(status: session.generator.currentStatus, onCreated: session.open)
+                .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }   // the Radio, left playing
         } else {
             DuoPages(axis: axis) {
                 list
@@ -71,7 +74,7 @@ struct DuoLibraryView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .padding(.horizontal, 8)
         }
-        .animation(.easeInOut(duration: 0.2), value: session.backgroundModel != nil)
+        .animation(.easeInOut(duration: 0.2), value: session.miniPlayer != nil)
     }
 
     private func row(_ project: Project) -> some View {
@@ -86,7 +89,14 @@ struct DuoLibraryView: View {
                     .shadow(color: .black.opacity(0.06), radius: 1.5, y: 1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(project.name).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Color.lfbText)
-                    Text(project.subtitle).font(.system(size: 12)).foregroundStyle(Color.lfbTextTertiary)
+                    Group {
+                        if let writing = session.writingState(of: project.id) {
+                            WritingLabel(state: writing, color: .lfbAccent)
+                        } else {
+                            Text(project.subtitle)
+                        }
+                    }
+                    .font(.system(size: 12)).foregroundStyle(Color.lfbTextTertiary)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
