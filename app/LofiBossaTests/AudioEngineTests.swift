@@ -22,6 +22,21 @@ final class AudioEngineTests: XCTestCase {
         wait(for: [finished], timeout: 20)
     }
 
+    /// CoreAudio aborts the whole app (CAVerboseAbort) when two samplers load a sound bank at the
+    /// same moment on different threads, as when the Radio renders a stretch while a song opens.
+    /// A regression crashes the test run, usually within a few rounds.
+    func testTwoEnginesCanLoadInstrumentsAtOnce() {
+        let engines = [AudioEngine(), AudioEngine()]
+        DispatchQueue.concurrentPerform(iterations: engines.count) { i in
+            for round in 0..<60 {
+                for id in TrackID.allCases {
+                    let names = id.instruments
+                    engines[i].setInstrument(id.program(for: names[(round + i) % names.count].name), for: id)
+                }
+            }
+        }
+    }
+
     /// Live playback must actually make sound. A second sequencer on the engine (created before
     /// the first song was loaded) once left it silent while transport, position and offline
     /// renders all looked fine, so this listens to the output instead of trusting `isPlaying`.
