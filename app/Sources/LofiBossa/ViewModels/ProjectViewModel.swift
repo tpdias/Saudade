@@ -57,8 +57,15 @@ final class ProjectViewModel {
     var isQueued: Bool { queuedTakes > 0 }
     /// 1 = next up, while queued.
     var queuePosition: Int? { queue?.position(of: project.id) }
-    /// Generate can line up another take while this song is writing or already waiting.
-    var canQueueTake: Bool { queue != nil && canGenerate && (isGenerating || isQueued) }
+    /// Generate can line up another take while this song's take is being written or waits. Not
+    /// during an extend: that isn't in the line, so the take would start on top of it.
+    var canQueueTake: Bool {
+        queue != nil && canGenerate && (isQueued || (isGenerating && queue?.running?.project == project.id))
+    }
+    /// A take (or an extend) is being written or waits: Generate becomes Queue, beside Stop.
+    var isTakeUnderWay: Bool { isGenerating || isQueued }
+    /// Whether the button that asks for a take, now or in line, does anything.
+    var canAskForTake: Bool { status.acceptsJobs && canGenerate && (!isGeneratorBusy || canQueueTake) }
     /// What the library says about the song while the model has work for it; nil when it has none
     /// (done, failed, stopped).
     enum WritingState: Equatable {
