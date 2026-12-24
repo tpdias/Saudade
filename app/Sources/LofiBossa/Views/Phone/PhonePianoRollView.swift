@@ -7,7 +7,7 @@ import SwiftUI
 /// - Portrait: top bar (Done, title, Select / Draw), option chips (Snap, Show other parts, Undo),
 ///   the roll at 18 pt rows over a 12 s window, the loudness lane, then the action bar
 ///   ("N selected · Loudness", Duplicate, Delete, Play).
-/// - Landscape: one top bar holds every control; 12 pt rows over 24 s.
+/// - Landscape: one top bar holds every control, some in menus; 12 pt rows over 24 s.
 /// - Touch: tap a note to select, tap empty space to deselect (Draw: add a note at the snap
 ///   length). Drag a selected note to move it, its round handle to resize. One-finger drag on
 ///   empty space scrolls time and pitch, pinch zooms time, long press then drag draws a marquee.
@@ -26,6 +26,7 @@ struct PhonePianoRollView: View {
     @State private var tool: Tool = .select
     /// As in the Mac's roll: "s:<seconds>" or "b:<beats>" (`NoteSnap.init(choice:grid:)`).
     @State private var snapChoice = "s:0.25"
+    @AppStorage(RollGuides.keyGuideKey) private var showKeyGuide = true
     @State private var showOtherParts = true
     /// The visible window: `startTime` at the left edge, `visibleSeconds` wide (zoom), and the
     /// (fractional) pitch at the top row.
@@ -63,6 +64,8 @@ struct PhonePianoRollView: View {
         if snapChoice.hasPrefix("b:") { return RollGuides.beatSnapOptions.first { $0.beats == value }?.label ?? "" }
         return Self.snapLabels[value] ?? ""
     }
+    /// The song's key, when there is one to shade (never for the drums).
+    private var keyRows: RollGuides.KeyRows? { RollGuides.KeyRows(key: model.displayedKey, track: track) }
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
     private var rowH: CGFloat { isLandscape ? SaudadeSize.Phone.pianoRowHeightLandscape : SaudadeSize.Phone.pianoRowHeight }
@@ -128,7 +131,7 @@ struct PhonePianoRollView: View {
             toolPicker
             if isLandscape {
                 snapMenu
-                otherPartsChip
+                viewMenu
                 undoButton
                 selectionControls
                 PhonePlayDisc(isPlaying: model.isPlaying, size: 40, action: model.togglePlay)
@@ -150,9 +153,16 @@ struct PhonePianoRollView: View {
 
     private var optionBar: some View {
         HStack(spacing: SaudadeSpace.s8) {
-            snapMenu
-            otherPartsChip
-            Spacer()
+            // The chips scroll where they don't all fit; the edit buttons stay put.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: SaudadeSpace.s8) {
+                    snapMenu
+                    if track != .drums { keyGuideChip }
+                    otherPartsChip
+                }
+                .padding(.horizontal, 1)
+                .frame(minHeight: SaudadeSize.Phone.hit)
+            }
             undoButton
         }
         .padding(.horizontal, 12)
@@ -180,10 +190,33 @@ struct PhonePianoRollView: View {
     }
 
     private var otherPartsChip: some View {
-        Button(isLandscape ? L("Other parts") : L("Show other parts")) { showOtherParts.toggle() }
+        Button(L("Show other parts")) { showOtherParts.toggle() }
             .buttonStyle(PhoneChipStyle(isOn: showOtherParts))
             .fixedSize()
             .accessibilityAddTraits(showOtherParts ? .isSelected : [])
+    }
+
+    private var keyGuideChip: some View {
+        Button("Key guide") { showKeyGuide.toggle() }
+            .buttonStyle(PhoneChipStyle(isOn: showKeyGuide && keyRows != nil))
+            .fixedSize()
+            .disabled(keyRows == nil)
+            .accessibilityHint(RollGuides.keyGuideHelp(keyRows == nil ? nil : model.displayedKey))
+            .accessibilityAddTraits(showKeyGuide && keyRows != nil ? .isSelected : [])
+            .accessibilityIdentifier("roll-key-guide")
+    }
+
+    /// Landscape's one bar has no room for the two chips: the same switches in a menu.
+    private var viewMenu: some View {
+        Menu {
+            Toggle("Show other parts", isOn: $showOtherParts)
+            if track != .drums { Toggle("Key guide", isOn: $showKeyGuide).disabled(keyRows == nil) }
+        } label: {
+            Image(systemName: "eye")
+        }
+        .buttonStyle(PhoneChipStyle())
+        .fixedSize()
+        .accessibilityLabel("What the piano roll shows")
     }
 
     private var undoButton: some View {
@@ -310,10 +343,16 @@ struct PhonePianoRollView: View {
 
     private var grid: some View {
         Canvas { ctx, size in
+            let key = showKeyGuide ? keyRows : nil
             for p in Self.lowPitch...Self.highPitch {
                 let top = y(p)
                 guard top > -rowH, top < size.height else { continue }
-                if Self.blackKeys.contains(p % 12) {
+                if let key {
+                    if let row = key.row(p) {
+                        ctx.fill(Path(CGRect(x: 0, y: top, width: size.width, height: rowH)),
+                                 with: .color(style.glow.opacity(RollGuides.opacity(row, increasedContrast: contrast == .increased))))
+                    }
+                } else if Self.blackKeys.contains(p % 12) {
                     ctx.fill(Path(CGRect(x: 0, y: top, width: size.width, height: rowH)), with: .color(Color.stageLine.opacity(0.5)))
                 }
                 ctx.fill(Path(CGRect(x: 0, y: top + rowH - 0.5, width: size.width, height: 0.5)), with: .color(Color.stageLine))

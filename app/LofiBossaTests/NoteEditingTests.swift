@@ -291,7 +291,7 @@ final class RollCopyTests: XCTestCase {
     }
 }
 
-/// The bar and beat lines, and the snap choices, shared by both rolls.
+/// The bar and beat lines, the snap choices and the key's rows, shared by both rolls.
 final class RollGuidesTests: XCTestCase {
     private let grid = BeatGrid(bpm: 120, offset: 0.3)   // a beat is 0.5 s, a bar 2 s
 
@@ -350,6 +350,22 @@ final class RollGuidesTests: XCTestCase {
         XCTAssertEqual(NoteSnap(choice: "s:0.25", grid: grid), NoteSnap(step: 0.25), "seconds count from 0:00")
         XCTAssertEqual(NoteSnap(choice: "b:0.25", grid: grid), NoteSnap(step: 0.125, origin: 0.3))
         XCTAssertEqual(NoteSnap(choice: "b:0.25", grid: nil), NoteSnap(step: 0.25))
+    }
+
+    func testTheRowsOfAKey() throws {
+        let key = try XCTUnwrap(RollGuides.KeyRows(key: "A minor", track: .piano))
+        XCTAssertEqual(key.row(57), .root)
+        XCTAssertEqual(key.row(60), .inKey)
+        XCTAssertNil(key.row(61))
+        let sharp = try XCTUnwrap(RollGuides.KeyRows(key: "F# major", track: .bass))
+        XCTAssertEqual(sharp.row(42), .root)
+        XCTAssertNil(sharp.row(43))
+    }
+
+    func testNoKeyRowsForDrumsOrAnUnknownKey() {
+        XCTAssertNil(RollGuides.KeyRows(key: "A minor", track: .drums))
+        XCTAssertNil(RollGuides.KeyRows(key: nil, track: .piano))
+        XCTAssertNil(RollGuides.KeyRows(key: "auto", track: .piano))
     }
 }
 

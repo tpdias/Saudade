@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// What both piano rolls draw behind the notes: bar and beat lines.
+/// What both piano rolls draw behind the notes: bar and beat lines, and the song's key.
 enum RollGuides {
+    /// "Key guide", on until turned off.
+    static let keyGuideKey = "lfb.keyGuide"
+
     /// The snap menus' beat choices; tagged "b:<beats>" (`NoteSnap.init(choice:grid:)`).
     static let beatSnapOptions: [(beats: Double, label: String)] =
         [(0.25, "1/16"), (0.5, "1/8"), (1, L("Beat")), (4, L("Bar"))]
@@ -39,5 +42,40 @@ enum RollGuides {
             out.append(Line(time: t, weight: !showsBeats || i % perBar == 0 ? .bar : i % split == 0 ? .beat : .fine))
             i += 1
         }
+    }
+
+    // MARK: The song's key
+
+    /// The rows of a key. nil for the drums, whose rows are sounds, and without a known key.
+    struct KeyRows: Equatable {
+        enum Row { case root, inKey }
+        let root: Int
+        let pitchClasses: Set<Int>
+
+        init?(key: String?, track: TrackID) {
+            guard track != .drums, let key, let classes = MusicKey.pitchClasses[key],
+                  let tonic = key.split(separator: " ").first,
+                  let root = NoteName.letters.firstIndex(of: String(tonic)) else { return nil }
+            self.root = root
+            pitchClasses = classes
+        }
+
+        func row(_ pitch: Int) -> Row? {
+            let pc = ((pitch % 12) + 12) % 12
+            return pc == root ? .root : pitchClasses.contains(pc) ? .inKey : nil
+        }
+    }
+
+    /// How strong a row's tint is: faint, so the notes stand out.
+    static func opacity(_ row: KeyRows.Row, increasedContrast: Bool) -> Double {
+        switch row {
+        case .root: increasedContrast ? 0.26 : 0.16
+        case .inKey: increasedContrast ? 0.12 : 0.07
+        }
+    }
+
+    /// What the Key guide control does, with the key it shows.
+    static func keyGuideHelp(_ key: String?) -> String {
+        key.map { L("Shades the rows of \(MusicKey.display($0)), its root a little stronger") } ?? L("This song has no key to show")
     }
 }

@@ -26,6 +26,7 @@ struct PianoRollView: View {
     @State private var snapChoice = "s:0.25"
     @State private var showOtherParts = true
     @State private var followPlayhead = true
+    @AppStorage(RollGuides.keyGuideKey) private var showKeyGuide = true
     @State private var zoom: CGFloat = 1
     @State private var scroll: CGPoint = .zero
     @State private var viewport: CGSize = CGSize(width: 800, height: 400)
@@ -62,6 +63,8 @@ struct PianoRollView: View {
 
     private static let snapOptions: [Double] = [0, 0.1, 0.25, 0.5, 1]
     private var grid: BeatGrid? { model.displayedSnapshot?.beatGrid }
+    /// The song's key, when there is one to shade (never for the drums).
+    private var keyRows: RollGuides.KeyRows? { RollGuides.KeyRows(key: model.displayedKey, track: track) }
     // Spelled out rather than formatted from the Double, so the decimal point doesn't turn
     // into a comma under locales that format numbers that way.
     private static let snapLabels: [Double: String] = [0: L("Off"), 0.1: "0.1s", 0.25: "0.25s", 0.5: "0.5s", 1: "1s"]
@@ -221,6 +224,12 @@ struct PianoRollView: View {
             if !compact {
             Toggle("Other parts", isOn: $showOtherParts).toggleStyle(.button).controlSize(.small).fixedSize()
                 .help("Show the other instruments' notes, each in its own colour, faded")
+            if track != .drums {
+                Toggle("Key guide", isOn: $showKeyGuide).toggleStyle(.button).controlSize(.small).fixedSize()
+                    .disabled(keyRows == nil)
+                    .help(RollGuides.keyGuideHelp(keyRows == nil ? nil : model.displayedKey))
+                    .accessibilityIdentifier("roll-key-guide")
+            }
 
             HStack(spacing: 2) {
                 Button { zoomBy(1 / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
@@ -236,6 +245,16 @@ struct PianoRollView: View {
 
             Toggle("Follow", isOn: $followPlayhead).toggleStyle(.button).controlSize(.small).fixedSize()
                 .help("Scroll along with the playhead while playing")
+            } else {
+                // The same switches, folded away.
+                Menu {
+                    Toggle("Other parts", isOn: $showOtherParts)
+                    if track != .drums { Toggle("Key guide", isOn: $showKeyGuide).disabled(keyRows == nil) }
+                    Toggle("Follow", isOn: $followPlayhead)
+                } label: { Image(systemName: "eye") }
+                .menuStyle(.borderlessButton).fixedSize()
+                .help("What the piano roll shows")
+                .accessibilityLabel("What the piano roll shows")
             }
 
             #if os(iOS)
@@ -444,11 +463,18 @@ struct PianoRollView: View {
     }
 
     private func drawRoll(_ ctx: inout GraphicsContext, size: CGSize) {
-        // alternate rows for black keys
-        for pitch in Self.lowPitch...Self.highPitch where Self.blackKeys.contains(pitch % 12) {
+        // the rows of the song's key, or else alternate rows for black keys
+        let key = showKeyGuide ? keyRows : nil
+        for pitch in Self.lowPitch...Self.highPitch {
             let y = pitchToY(pitch) - scroll.y
             guard y > -Self.rowHeight, y < size.height else { continue }
-            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: Self.rowHeight)), with: .color(.black.opacity(0.03)))
+            if let key {
+                guard let row = key.row(pitch) else { continue }
+                ctx.fill(Path(CGRect(x: 0, y: y + 0.5, width: size.width, height: Self.rowHeight - 1)),
+                         with: .color(style.accent.opacity(RollGuides.opacity(row, increasedContrast: contrast == .increased))))
+            } else if Self.blackKeys.contains(pitch % 12) {
+                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: Self.rowHeight)), with: .color(.black.opacity(0.03)))
+            }
         }
         drawTimeLines(&ctx, size: size)
         for other in otherTracks {
