@@ -479,7 +479,7 @@ struct PhoneFirstLaunchView: View {
                     message: "Pick a mood and Saudade writes piano, guitar, bass and drums for you. Or just listen to the Radio.",
                     action: .init("Generate a Song", identifier: "first-launch-new") { session.newProject() },
                     secondaryAction: .init("Start Radio", glyph: .radio, identifier: "first-launch-radio") {
-                        session.openRadio()
+                        session.startRadio()
                     })
                 VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
                     Text("Start from a mood")

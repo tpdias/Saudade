@@ -41,6 +41,12 @@ final class AppSession {
 
     func openRadio() { selection = .radio }
 
+    /// Start Radio (first launch): opens its page and plays.
+    func startRadio() {
+        openRadio()
+        playRadio()
+    }
+
     /// Starts (or resumes) the Radio. The open project stops first: one thing plays at a time.
     func playRadio() {
         activeModel?.pause()
@@ -69,9 +75,11 @@ final class AppSession {
     /// The Radio songs saved this session (song id → project), so Recently played shows Saved.
     private(set) var savedRadioSongs: [Int: Project.ID] = [:]
 
-    init(store: ProjectStore, generator: (any GeneratorClient)? = nil) {
+    /// Tests pass their own `radio`, with a fake clock.
+    init(store: ProjectStore, generator: (any GeneratorClient)? = nil, radio: RadioStation? = nil) {
         self.store = store
         self.generator = generator ?? Self.defaultGenerator()
+        radioStorage = radio
     }
 
     /// `--fake-generator` swaps the model for an instant fake on every platform, so UI tests and
