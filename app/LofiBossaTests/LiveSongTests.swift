@@ -293,7 +293,64 @@ final class LiveSongTests: XCTestCase {
         model.generate()
         session.selection = .allProjects
         await waitUntilIdle(model)
+        let toast = try XCTUnwrap(session.toast, "it said nothing")
+        XCTAssertTrue(toast.message.contains("Away"))
+        XCTAssertTrue(toast.isFailure)
+        try XCTUnwrap(toast.action).perform()   // Open
+        XCTAssertTrue(session.activeModel === model)
+        XCTAssertEqual(session.activeModel?.hasFailed, true)
+        generator.failure = nil
+        model.retry()
+        await waitUntilIdle(model)
+        XCTAssertEqual(try stored(model).versions.count, 2)
+    }
+
+    func testAFailureInFrontOrStoppedSaysNothing() async throws {
+        let model = try await openSong("Front")
+        generator.failure = FakeGeneratorClient.Failure()
+        model.generate()
+        await waitUntilIdle(model)
+        XCTAssertTrue(model.hasFailed)
         XCTAssertNil(session.toast)
+
+        generator.delay = .milliseconds(100)
+        model.generate()
+        session.selection = .allProjects
+        model.cancelGenerate()
+        await waitUntilIdle(model)
+        XCTAssertNil(session.toast)
+    }
+
+    func testAFailureWaitsForTheUndoShowingUnlessTheSongIsOpenedFirst() async throws {
+        let model = try await openSong("Away"), other = try await openSong("Other"), third = try await openSong("Third")
+        generator.delay = .milliseconds(100)
+        generator.failure = FakeGeneratorClient.Failure()
+        for opensFirst in [false, true] {
+            session.open(model.project)
+            let away = try XCTUnwrap(session.activeModel)
+            away.generate()
+            session.selection = .allProjects
+            session.delete(opensFirst ? third.project.id : other.project.id)
+            await waitUntilIdle(away)
+            XCTAssertEqual(session.toast?.action?.identifier, "toast-undo")
+            if opensFirst { session.open(model.project) }
+            session.toast = nil
+            XCTAssertEqual(session.toast?.isFailure, opensFirst ? nil : true)
+            session.toast = nil
+        }
+    }
+
+    /// Closing the mini player doesn't lose what happened to the song in it.
+    func testAFailureInTheMiniPlayerIsStillThereAfterItIsClosed() async throws {
+        let model = try await openSong("Playing")
+        model.play()
+        generator.delay = .milliseconds(50)
+        generator.failure = FakeGeneratorClient.Failure()
+        model.generate()
+        session.selection = .allProjects
+        await waitUntilIdle(model)
+        XCTAssertEqual(session.toast?.isFailure, true)
+        session.stopBackground()
         session.open(model.project)
         XCTAssertEqual(session.activeModel?.hasFailed, true)
     }

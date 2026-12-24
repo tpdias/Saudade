@@ -149,6 +149,8 @@ final class ProjectViewModel {
     /// Called when everything asked for is written (a take, an extend or rewrites, with nothing
     /// of this song left in line), so the session can say so when the song isn't in front.
     @ObservationIgnored var onWritten: (() -> Void)?
+    /// Called when writing failed, with nothing of this song left in line.
+    @ObservationIgnored var onWriteFailed: (() -> Void)?
     /// Called when a change to a track's notes in the piano roll is finished (a click, or the
     /// end of a drag): the tutorial's note step moves on.
     @ObservationIgnored var onNoteEdit: (() -> Void)?
@@ -592,6 +594,10 @@ final class ProjectViewModel {
         case .take, .extend, .rewrite:
             failedQueue = queuedRewrites
             queuedRewrites = []
+            phase = failure
+            // (With another take in line, how that one goes is what gets said.)
+            if !isGeneratorBusy { onWriteFailed?() }
+            return
         }
         phase = failure
     }
