@@ -142,6 +142,12 @@ private struct StepCopy {
     }
 }
 
+extension Onboarding.Step {
+    /// Esc is Skip, except on the note and Talk steps, where it means something in the app
+    /// (Deselect in the piano roll).
+    var escSkips: Bool { self != .note && self != .talk }
+}
+
 private struct OnboardingLayer: View {
     let onboarding: Onboarding
     let anchors: [OnboardingTarget: Anchor<CGRect>]
@@ -377,7 +383,7 @@ private struct OnboardingButtons: View {
         if !isCard || step != .done {
             Button("Skip") { onboarding.skip() }
                 .buttonStyle(OnboardingSkipStyle())
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(step.escSkips ? .cancelAction : nil)
                 .accessibilityIdentifier("onboarding-skip")
         }
     }

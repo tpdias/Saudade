@@ -50,8 +50,12 @@ struct AdaptiveRootView: View {
         .announcesProgress(of: session.activeModel)
         .hapticBeat(of: session.activeModel)
         // App-wide commands that the menus (Mac) and hardware-keyboard shortcuts (iPad) post.
-        .onReceive(NotificationCenter.default.publisher(for: .lfbNewProject)) { _ in session.newProject() }
-        .onReceive(NotificationCenter.default.publisher(for: .lfbGenerate)) { _ in session.activeModel?.generate() }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbNewProject)) { _ in
+            if session.onboarding.allowsNewProject { session.newProject() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .lfbGenerate)) { _ in
+            if session.onboarding.allowsGenerate { session.activeModel?.generate() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .lfbCopySeed)) { _ in session.activeModel?.copySeedToPasteboard() }
         .onReceive(NotificationCenter.default.publisher(for: .lfbToggleLoop)) { _ in session.activeModel?.toggleLoop() }
     }

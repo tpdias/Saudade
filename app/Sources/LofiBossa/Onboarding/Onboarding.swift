@@ -318,6 +318,13 @@ final class Onboarding {
         go(.done)
     }
 
+    // MARK: Keyboard shortcuts
+
+    /// ⌘N: during the tutorial only on the New Song step, where it does what the step asks.
+    var allowsNewProject: Bool { step == nil || step == .newSong }
+    /// ⌘↩: not during the tutorial.
+    var allowsGenerate: Bool { step == nil }
+
     /// Confetti from what was changed, a chime in the song's key, a success haptic, and a line
     /// for VoiceOver. It clears itself once the confetti has fallen.
     func celebrate(_ kind: Celebration.Kind) {

@@ -345,6 +345,27 @@ final class OnboardingTests: XCTestCase {
         XCTAssertFalse(TutorialHighlight.contains(CGPoint(x: 123, y: 60), noteRect: note))
     }
 
+    func testShortcutsWaitForTheTutorial() {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsGenerate)
+        onboarding.startIfFirstLaunch(session)
+        XCTAssertFalse(onboarding.allowsNewProject || onboarding.allowsGenerate)
+        onboarding.next()
+        XCTAssertTrue(onboarding.allowsNewProject, "what the New Song step asks for")
+        XCTAssertFalse(onboarding.allowsGenerate)
+        onboarding.newSongOpened()
+        XCTAssertFalse(onboarding.allowsNewProject)
+        onboarding.skip()
+        XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsGenerate)
+    }
+
+    func testEscIsLeftToTheAppWhereTheStepIsDoneInIt() {
+        for step in Onboarding.Step.allCases {
+            XCTAssertEqual(step.escSkips, step != .note && step != .talk)
+        }
+    }
+
     /// The done card promises Generate New Take only once the model can write: a cold first
     /// launch is still loading it when the tutorial ends.
     func testTheDoneCardFollowsTheModel() {
