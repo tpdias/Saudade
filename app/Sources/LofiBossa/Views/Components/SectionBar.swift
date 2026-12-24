@@ -89,7 +89,7 @@ private struct SectionBarButtonStyle: ButtonStyle {
                 .frame(minWidth: height, minHeight: height)
                 .background(shape.fill(primary ? style.stageGlow
                                        : Color.sgInk.opacity(configuration.isPressed ? 0.14 : (hovered ? 0.08 : 0))))
-                .contentShape(shape)
+                .saudadeHitTarget(shape, width: height)   // the buttons sit side by side
                 .saudadeFocusRing(isFocused, in: shape, onStage: true)
                 .focusEffectDisabled()
                 .onHover { hovered = $0 }

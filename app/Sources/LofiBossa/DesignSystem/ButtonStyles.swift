@@ -33,7 +33,7 @@ struct SaudadeButtonMetrics: Equatable, Sendable {
         }
         switch controlSize {
         case .mini, .small:
-            // Inline buttons in banners and editors; touch keeps the 44 pt hit target via padding.
+            // Inline buttons in banners and editors; `saudadeHitTarget` keeps a finger's 44 pt.
             m.height -= platform == .mac ? 6 : 8
             m.padding -= 4
         case .large, .extraLarge:
@@ -87,7 +87,7 @@ private struct SaudadeButtonBody: View {
             .brightness(kind == .primary && enabled && isHovered ? 0.08 : 0)
             .overlay { if let stroke = stroke(enabled) { shape.strokeBorder(stroke, lineWidth: SaudadeStroke.control) } }
             .background { if isBusy { BreathingGlow(color: style.glow, still: reduceMotion) } }
-            .contentShape(shape)
+            .saudadeHitTarget(shape)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
             .saudadeFocusRing(isFocused, in: shape)

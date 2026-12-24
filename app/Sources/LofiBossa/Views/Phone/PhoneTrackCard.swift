@@ -223,21 +223,27 @@ struct PhoneTrackCard: View {
             stagePill {
                 ProgressView().controlSize(.small).tint(.stageInk)
                 Text("Rewriting…")
-                Button("Stop", action: model.cancelRewrite).fontWeight(.semibold).foregroundStyle(style.glow)
+                pillButton("Stop", action: model.cancelRewrite)
             }
         } else if hasSong && isEmpty && !model.isGenerating {
             stagePill {
                 Text("No notes")
-                Button("Write", action: { model.rewrite(id) }).fontWeight(.semibold).foregroundStyle(style.glow)
+                pillButton("Write") { model.rewrite(id) }
                     .disabled(model.isGeneratorBusy || model.status != .ready)
             }
         } else if case .failed(let message, _, let scope) = model.phase, scope == id {
             stagePill {
                 Image(systemName: "xmark.octagon.fill").foregroundStyle(Color.statusFailure)
                 Text(message).lineLimit(1)
-                Button("Try Again", action: model.retry)
-                    .fontWeight(.semibold).foregroundStyle(style.glow)
+                pillButton("Try Again", action: model.retry)
             }
+        }
+    }
+
+    /// A word to tap in the pill, with a finger's 44 pt around it.
+    private func pillButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).fontWeight(.semibold).foregroundStyle(style.glow).saudadeHitTarget()
         }
     }
 
