@@ -101,6 +101,150 @@ final class SongSafetyTests: XCTestCase {
         XCTAssertEqual(notes(.piano), edited)
     }
 
+    // MARK: 2. While the model writes
+
+    func testARewriteKeepsTheMixChangedMeanwhile() async {
+        generator.delay = .milliseconds(150)
+        model.rewrite(.bass)
+        model.setVolume(0.2, for: .piano)
+        model.setMuted(true, for: .bass)
+        var mix = model.currentEffects
+        mix.warmth = 0.11
+        model.setEffects(mix)
+        await waitUntilIdle()
+        XCTAssertEqual(versions.last?.kind, .rewrite(.bass))
+        XCTAssertNotEqual(notes(.bass), versions[0].snapshot.track(.bass).notes)
+        XCTAssertEqual(model.project.currentSnapshot?.track(.piano).volume, 0.2)
+        XCTAssertEqual(model.project.currentSnapshot?.track(.bass).isMuted, true)
+        XCTAssertEqual(model.project.currentSnapshot?.effects.warmth, 0.11)
+    }
+
+    func testARewriteKeepsAnotherTracksNotesEditedMeanwhile() async {
+        let before = notes(.piano), edited = movedUp(before)
+        generator.delay = .milliseconds(150)
+        model.rewrite(.bass)
+        model.openEditor(for: .piano)
+        XCTAssertTrue(model.isPianoRollOpen, "only the track being written is blocked")
+        model.updateEditingNotes(edited, for: .piano)
+        await waitUntilIdle()
+        XCTAssertEqual(notes(.piano), edited)
+        let written = notes(.bass)
+        let again = movedUp(edited, 1)
+        model.updateEditingNotes(again, for: .piano)
+        model.closeEditor()
+        // Every state is a version of its own, and none has the notes from before the session put into it.
+        XCTAssertEqual(versions.map(\.kind).dropFirst(), [.noteEdit(.piano), .rewrite(.bass), .noteEdit(.piano)])
+        XCTAssertEqual(versions.map { $0.snapshot.track(.piano).notes }, [before, edited, edited, again])
+        XCTAssertEqual(notes(.bass), written)
+    }
+
+    func testTheTrackBeingWrittenCantBeEdited() async {
+        generator.delay = .milliseconds(150)
+        let bass = notes(.bass)
+        model.rewrite(.bass)
+        model.openEditor(for: .bass)
+        XCTAssertFalse(model.isPianoRollOpen)
+        model.updateEditingNotes(movedUp(bass), for: .bass)
+        XCTAssertEqual(notes(.bass), bass)
+        await waitUntilIdle()
+    }
+
+    func testEveryWriteClosesTheRollAsAVersionFirst() async {
+        generator.delay = .milliseconds(100)
+        let writes: [(String, () -> Void)] = [
+            ("rewrite", { self.model.rewrite(.piano) }), ("extend", { self.model.extend() }), ("generate", { self.model.generate() }),
+        ]
+        for (name, write) in writes {
+            let before = notes(.piano), edited = movedUp(before), count = versions.count
+            model.openEditor(for: .piano)
+            model.updateEditingNotes(edited, for: .piano)
+            write()
+            XCTAssertFalse(model.isPianoRollOpen, name)
+            XCTAssertEqual(versions.count, count + 1, name)
+            XCTAssertEqual(versions[count - 1].snapshot.track(.piano).notes, before, name)
+            XCTAssertEqual(versions.last?.snapshot.track(.piano).notes, edited, name)
+            await waitUntilIdle()
+            let written = notes(.piano)
+            XCTAssertNotEqual(written, edited, name)
+            model.closeEditor()
+            XCTAssertEqual(notes(.piano), written, "\(name): old notes went into the new version")
+            XCTAssertEqual(versions.count, count + 2, name)
+        }
+    }
+
+    func testASectionRewriteKeepsTheMixChangedMeanwhile() async {
+        let before = notes(.bass)
+        generator.delay = .milliseconds(150)
+        model.selectSection(track: .bass, from: 4, to: 8)
+        model.rewriteSection()
+        model.setVolume(0.2, for: .bass)
+        await waitUntilIdle()
+        XCTAssertEqual(model.project.currentSnapshot?.track(.bass).volume, 0.2)
+        XCTAssertNotEqual(notes(.bass), before)
+        XCTAssertEqual(notes(.bass).filter { $0.start < 4 || $0.start >= 8 }, before.filter { $0.start < 4 || $0.start >= 8 })
+    }
+
+    func testExtendKeepsTheMixChangedMeanwhile() async {
+        generator.delay = .milliseconds(150)
+        model.extend()
+        model.setVolume(0.2, for: .piano)
+        model.setInstrument("Electric Piano", for: .piano)
+        model.setLocked(true, for: .drums)
+        var mix = model.currentEffects
+        mix.warmth = 0.11
+        model.setEffects(mix)
+        await waitUntilIdle()
+        let song = model.project.currentSnapshot
+        XCTAssertEqual(song?.lengthSeconds, 50)
+        XCTAssertEqual(song?.track(.piano).volume, 0.2)
+        XCTAssertEqual(song?.track(.piano).instrument, "Electric Piano")
+        XCTAssertEqual(song?.track(.drums).isLocked, true)
+        XCTAssertEqual(song?.effects.warmth, 0.11)
+    }
+
+    func testNoNotesAreEditedWhileTheWholeSongIsWritten() async {
+        generator.delay = .milliseconds(100)
+        for write in [{ self.model.extend() }, { self.model.generate() }] {
+            write()
+            let before = notes(.piano)
+            model.openEditor(for: .piano)
+            XCTAssertFalse(model.isPianoRollOpen)
+            model.updateEditingNotes(movedUp(before), for: .piano)
+            XCTAssertEqual(notes(.piano), before)
+            XCTAssertNotNil(model.noteEditBlocker(for: .piano))
+            await waitUntilIdle()
+            XCTAssertNil(model.noteEditBlocker(for: .piano))
+        }
+    }
+
+    /// Undo during a rewrite can go back to a different take, which the new notes weren't written for.
+    func testARewriteLandsInTheTakeItWasWrittenForAfterUndo() async {
+        await generate(seed: 2)
+        generator.delay = .milliseconds(150)
+        model.rewrite(.bass)
+        model.setVolume(0.2, for: .piano)
+        model.undoVersion()
+        await waitUntilIdle()
+        XCTAssertEqual(versions.count, 3)
+        XCTAssertEqual(model.project.currentSnapshot?.seed, 2)
+        XCTAssertEqual(notes(.piano), versions[1].snapshot.track(.piano).notes)
+        XCTAssertEqual(model.project.currentSnapshot?.track(.piano).volume, 0.2)
+    }
+
+    /// Taking a chat turn back can move to an earlier version while a roll is open on the later one.
+    func testUndoingAChatTurnClosesTheRollBeforeChangingVersion() async {
+        let point = model.chatRestorePoint
+        let first = notes(.piano)
+        await generate(seed: 2)
+        let second = notes(.piano), edited = movedUp(second)
+        model.openEditor(for: .piano)
+        model.updateEditingNotes(edited, for: .piano)
+        model.restore(chatPoint: point)
+        model.closeEditor()
+        XCTAssertEqual(notes(.piano), first)
+        XCTAssertEqual(versions.map { $0.snapshot.track(.piano).notes }, [first, second, edited])
+    }
+
     // MARK: 4. The length of the next take
 
     func testOnlyNewTakesAndExtendsChangeTheNextLength() async {

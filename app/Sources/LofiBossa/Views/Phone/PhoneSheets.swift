@@ -105,6 +105,10 @@ struct PhoneTrackSheet: View {
                     Button(action: onEditNotes) { PhoneSheetRow(symbol: "pianokeys", title: L("Edit Notes"), chevron: true) }
                         .buttonStyle(.plain).disabled(!hasSong || model.noteEditBlocker(for: id) != nil)
                         .accessibilityIdentifier("edit-notes")
+                    // While an older version plays, the note at the top says why.
+                    if model.mixBlocker == nil, let reason = model.noteEditBlocker(for: id) {
+                        Text(verbatim: reason).saudadeFont(.caption).foregroundStyle(Color.ink2)
+                    }
                     Button {
                         if isRewriting { model.cancelRewrite() } else { model.rewrite(id); dismiss() }
                     } label: {

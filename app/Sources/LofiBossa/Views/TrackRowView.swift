@@ -315,6 +315,7 @@ struct TrackRowView: View {
         .clipped()   // zoomed in, notes past the edges stay inside the lane
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onSelect)   // double-click opens the piano roll
+        .help(editBlocker ?? "")
         .modifier(SectionSelectable(
             track: track.id, duration: duration, selection: sectionSelection,
             isEnabled: sectionsEnabled && !compact, canPaste: canPasteSection,
