@@ -65,6 +65,12 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     private var loading: Task<Void, Never>?
     /// The Radio's own model (see `PacedGenerating`), separate from `loaded`.
     private var radioModelSlot: (url: URL, unit: RadioComputeUnit, model: AnyObject)?
+
+    /// What a budget's unit comes to on a device: with one fixed unit (iPhone/iPad), "fastest" is
+    /// that one too, so a change of budget there never loads the same model again.
+    nonisolated static func radioUnit(_ unit: RadioComputeUnit, hasFixedUnit: Bool) -> RadioComputeUnit {
+        hasFixedUnit ? .neuralEngine : unit
+    }
     /// Project jobs and model loads, one at a time. A model holds one cache, so two songs
     /// writing at once (one still writing in the background, a Generate in another) must take
     /// turns on it; and on iPhone/iPad two loads at once (the first load of a model needs a lot
@@ -454,6 +460,7 @@ extension OnDeviceGeneratorClient: PacedGenerating {
     private func radioModel(for style: MusicStyle, unit: RadioComputeUnit) async throws -> MusicModel {
         await loading?.value
         guard let url = ModelFiles.url(for: style) else { throw GeneratorProblem.notInBuild }
+        let unit = Self.radioUnit(unit, hasFixedUnit: Self.deviceUnit != nil)
         if let slot = radioModelSlot, slot.url == url, slot.unit == unit, let model = slot.model as? MusicModel {
             return model
         }
