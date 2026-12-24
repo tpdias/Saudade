@@ -62,7 +62,7 @@ private struct StepCopy {
         switch step {
         case .welcome:
             return StepCopy(title: "Make a song",
-                            body: "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Let's make your first one.",
+                            body: "Saudade writes **piano, guitar, bass and drums** for you, right on this device. Here's how it works.",
                             action: "Start")
         case .newSong:
             return StepCopy(title: "New song",
@@ -77,8 +77,8 @@ private struct StepCopy {
                             body: "These are the song's settings. Tap **?** next to any of them to learn more.",
                             action: "Generate", target: .generate, passesTouches: true)
         case .writing:
-            return StepCopy(title: "Writing your first song…",
-                            body: "Piano, guitar, bass, drums and keys, written **on this device**.",
+            return StepCopy(title: "Your first song",
+                            body: "Here's a song Saudade made earlier. Your next one is written **on this device**.",
                             action: nil)
         case .note:
             if onboarding.noteMoved {
@@ -622,7 +622,7 @@ private struct WritingBar: View {
         .frame(height: 6)
         .animation(.linear(duration: 0.1), value: progress)
         .accessibilityElement()
-        .accessibilityLabel("Writing")
+        .accessibilityLabel("Getting your song ready")
         .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
     }
 }
