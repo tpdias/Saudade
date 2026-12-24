@@ -337,7 +337,6 @@ struct PhoneTransport: View {
             }
             .buttonStyle(.saudadePlayDisc)
             .disabled(!hasSong)
-            .opacity(hasSong ? 1 : 0.4)
             .accessibilityLabel(model.isPlaying ? L("Pause") : L("Play"))
             .accessibilityIdentifier("play")
 

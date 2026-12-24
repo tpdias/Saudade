@@ -140,8 +140,10 @@ struct SaudadeBandButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var isHovered = false
 
         var body: some View {
+            let lifted = isHovered && isEnabled
             configuration.label
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
@@ -150,24 +152,27 @@ struct SaudadeBandButtonStyle: ButtonStyle {
                 .frame(minHeight: SaudadePlatform.current.isTouch ? SaudadeSize.Phone.hit : SaudadeSize.bandAction)   // a finger's 44 pt on iPad
                 // A button, not a tag: a rounded rectangle, and the quiet ones get an edge.
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(primary ? style.bandAction : style.bandInk.opacity(0.14)))
+                    .fill(primary ? style.bandAction : style.bandInk.opacity(lifted ? 0.24 : 0.14)))
                 .overlay {
                     if !primary {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(style.bandInk.opacity(0.38), lineWidth: 1)
                     }
                 }
+                .brightness(primary && lifted ? 0.08 : 0)
                 .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(isEnabled ? 1 : 0.45)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
                 .saudadeFocusRing(isFocused, in: RoundedRectangle(cornerRadius: 10, style: .continuous), color: style.bandFocus)
                 .focusEffectDisabled()
+                .onHover { isHovered = $0 }
         }
     }
 }
 
-/// The play disc on the transport: `glow` fill, `on-glow` glyph, pressed 0.94. The only filled
+/// The play disc on the transport: `stageGlow` fill (the glow; the accent on a light stage) and
+/// its glyph, brighter under the pointer, pressed 0.94, dimmed when disabled. The only filled
 /// circle in the app.
 struct SaudadePlayDiscStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -177,21 +182,26 @@ struct SaudadePlayDiscStyle: ButtonStyle {
     private struct DiscBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.saudadeStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var isHovered = false
 
         var body: some View {
             let size = SaudadeSize.playDisc()
             configuration.label
                 .font(.system(size: size * 0.37, weight: .semibold))
-                .foregroundStyle(style.onGlow)
+                .foregroundStyle(style.onStageGlow)
                 .frame(width: size, height: size)
-                .background(Circle().fill(style.glow))
+                .background(Circle().fill(style.stageGlow))
+                .brightness(isHovered && isEnabled ? 0.08 : 0)
+                .opacity(isEnabled ? 1 : 0.4)
                 .contentShape(Circle())
                 .scaleEffect(configuration.isPressed ? 0.94 : 1)
                 .animation(SaudadeMotion.animation(SaudadeMotion.press, reduceMotion: reduceMotion), value: configuration.isPressed)
                 .saudadeFocusRing(isFocused, in: Circle(), onStage: true)
                 .focusEffectDisabled()
+                .onHover { isHovered = $0 }
         }
     }
 }
