@@ -242,6 +242,21 @@ final class RadioFeaturesTests: XCTestCase {
 
     // MARK: Sleep timer
 
+    /// The background sound dies away for a moment after a pause: at full volume it would swell.
+    func testTheVolumeComesBackOnlyWithPlay() throws {
+        let player = RadioPlayer()
+        let channel = [Float](repeating: 0.001, count: Int(player.sampleRate))
+        player.schedule(RadioSegment(channels: [channel, channel], marks: []))
+        try player.play()
+        player.level = 0
+        player.pause()
+        player.level = 1
+        XCTAssertEqual(player.engine.mainMixerNode.outputVolume, 0)
+        try player.play()
+        XCTAssertEqual(player.engine.mainMixerNode.outputVolume, 1)
+        player.stop()
+    }
+
     func testTheSleepTimerFadesOutAndPauses() async throws {
         let (station, output, _) = makeStation()
         await tuneIn(station)

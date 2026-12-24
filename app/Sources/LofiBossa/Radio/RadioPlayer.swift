@@ -47,7 +47,11 @@ final class RadioPlayer: RadioOutput {
     private var ambience = Ambience.none
     private var backgroundLevel: Float = 0
     private var isPlaying = false
-    var level: Float = 1 { didSet { engine.mainMixerNode.outputVolume = level } }
+    /// Turned back up while paused, it waits for `play`: the background sound is still dying away
+    /// then, and would swell after the sleep timer's fade.
+    var level: Float = 1 {
+        didSet { if isPlaying || level < oldValue { engine.mainMixerNode.outputVolume = level } }
+    }
     private var lastPlayed: Double = 0
 
     /// What is queued and not played to its end yet, oldest first, and where on the clock it starts.
@@ -154,6 +158,7 @@ final class RadioPlayer: RadioOutput {
             }
             hasStarted = true
             if !engine.isRunning { try engine.start() }
+            engine.mainMixerNode.outputVolume = level
             player.play()
         }
         isPlaying = true
