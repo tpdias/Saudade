@@ -248,6 +248,133 @@ final class RollEditingTests: XCTestCase {
     }
 }
 
+/// Copy, paste and duplicate in the piano rolls, by keyboard and by touch.
+final class RollCopyTests: XCTestCase {
+    private func note(_ start: Double, _ duration: Double = 0.5, pitch: Int = 60) -> Note {
+        Note(pitch: pitch, start: start, duration: duration, velocity: 90)
+    }
+
+    func testAClipStartsAtItsFirstNoteAndKeepsTheRhythm() {
+        let clip = NoteEditing.clip(of: [note(5, pitch: 64), note(4), note(6)])
+        XCTAssertEqual(clip.map(\.start), [1, 0, 2])
+        XCTAssertEqual(clip.map(\.pitch), [64, 60, 60])
+        XCTAssertTrue(NoteEditing.clip(of: []).isEmpty)
+    }
+
+    func testPastedNotesAreNewOnesAtThePlayhead() {
+        let clip = NoteEditing.clip(of: [note(4), note(5)])
+        let copies = NoteEditing.copies(of: clip, at: 10, songLength: 20)
+        XCTAssertEqual(copies.map(\.start), [10, 11])
+        XCTAssertEqual(copies.map(\.duration), [0.5, 0.5])
+        XCTAssertTrue(Set(copies.map(\.id)).isDisjoint(with: clip.map(\.id)))
+    }
+
+    func testAPastedNoteIsTrimmedToTheSongAndOnlyLaterOnesAreDropped() {
+        let clip = [note(0, 4), note(1.5, 1), note(2), note(3)]
+        let copies = NoteEditing.copies(of: clip, at: 8, songLength: 10)
+        XCTAssertEqual(copies.map(\.start), [8, 9.5], "a note starting at the end is not in the song")
+        XCTAssertEqual(copies.map(\.duration), [2, 0.5])
+    }
+
+    func testADuplicateIsTrimmedToTheSong() {
+        let copies = NoteEditing.duplicates(of: [note(6, 1), note(7, 2)], step: 0.25, songLength: 10)
+        XCTAssertEqual(copies.map(\.start), [9], "three seconds on; the second would start at the end")
+        XCTAssertEqual(copies.map(\.duration), [1])
+        let long = NoteEditing.duplicates(of: [note(4, 4)], step: 0.25, songLength: 10)
+        XCTAssertEqual(long.map(\.start), [8])
+        XCTAssertEqual(long.map(\.duration), [2])
+    }
+
+    func testAShortNotesDuplicateIsOneStepOn() {
+        XCTAssertEqual(NoteEditing.duplicates(of: [note(1, 0.1)], step: 0.5, songLength: 10).map(\.start), [1.5])
+        XCTAssertTrue(NoteEditing.duplicates(of: [], step: 0.5, songLength: 10).isEmpty)
+    }
+
+    func testPasteIsOffWithNothingCopiedOrAtTheEnd() {
+        XCTAssertFalse(NoteEditing.canPaste([], at: 0, songLength: 10))
+        XCTAssertTrue(NoteEditing.canPaste([note(0)], at: 9.9, songLength: 10))
+        XCTAssertFalse(NoteEditing.canPaste([note(0)], at: 10, songLength: 10))
+    }
+}
+
+/// The bar and beat lines, the snap choices and the key's rows, shared by both rolls.
+final class RollGuidesTests: XCTestCase {
+    private let grid = BeatGrid(bpm: 120, offset: 0.3)   // a beat is 0.5 s, a bar 2 s
+
+    private func assertTimes(_ lines: [RollGuides.Line], _ times: [Double], line: UInt = #line) {
+        XCTAssertEqual(lines.count, times.count, line: line)
+        for (a, b) in zip(lines, times) { XCTAssertEqual(a.time, b, accuracy: 1e-6, line: line) }
+    }
+
+    func testLinesCountFromTheFirstBeat() throws {
+        let lines = try XCTUnwrap(RollGuides.lines(grid: grid, from: 0, to: 2.5, pointsPerSecond: 40))
+        assertTimes(lines, [0.3, 0.8, 1.3, 1.8, 2.3])
+        XCTAssertEqual(lines.map(\.weight), [.bar, .beat, .beat, .beat, .bar])
+    }
+
+    func testBeatsBeforeTheFirstBarAreNotBars() throws {
+        let late = BeatGrid(bpm: 120, offset: 1.2)
+        let lines = try XCTUnwrap(RollGuides.lines(grid: late, from: 0, to: 1.3, pointsPerSecond: 40))
+        assertTimes(lines, [0.2, 0.7, 1.2])
+        XCTAssertEqual(lines.map(\.weight), [.beat, .beat, .bar])
+    }
+
+    func testFinerLinesOnlyWhenZoomedIn() throws {
+        func weights(_ pps: Double) throws -> [RollGuides.Weight] {
+            try XCTUnwrap(RollGuides.lines(grid: BeatGrid(bpm: 120), from: 0, to: 0.99, pointsPerSecond: pps)).map(\.weight)
+        }
+        XCTAssertEqual(try weights(10), [.bar], "bars only")
+        XCTAssertEqual(try weights(40), [.bar, .beat])
+        XCTAssertEqual(try weights(60), [.bar, .fine, .beat, .fine], "eighths")
+        XCTAssertEqual(try weights(120), [.bar, .fine, .fine, .fine, .beat, .fine, .fine, .fine], "sixteenths")
+    }
+
+    func testFarOutLinesStayApart() throws {
+        for pps in [0.1, 1, 2.5, 6, 20, 100, 320] {
+            let lines = try XCTUnwrap(RollGuides.lines(grid: grid, from: 0, to: 600, pointsPerSecond: pps))
+            for (a, b) in zip(lines, lines.dropFirst()) {
+                XCTAssertGreaterThanOrEqual((b.time - a.time) * pps, RollGuides.minSpacing - 1e-6, "at \(pps) points a second")
+            }
+        }
+    }
+
+    func testWithoutABeatTheTimeGridStays() {
+        XCTAssertNil(RollGuides.lines(grid: nil, from: 0, to: 10, pointsPerSecond: 40))
+        XCTAssertNil(RollGuides.lines(grid: BeatGrid(bpm: 0), from: 0, to: 10, pointsPerSecond: 40))
+    }
+
+    func testBeatSnapsLandOnTheLines() throws {
+        let snap = NoteSnap(choice: "b:1.0", grid: grid)
+        XCTAssertEqual(snap, NoteSnap(step: 0.5, origin: 0.3))
+        for line in try XCTUnwrap(RollGuides.lines(grid: grid, from: 0, to: 8, pointsPerSecond: 40)) {
+            XCTAssertEqual(snap.nearest(line.time + 0.1), line.time, accuracy: 1e-6)
+        }
+    }
+
+    func testSnapChoices() {
+        XCTAssertEqual(NoteSnap(choice: "s:0.0", grid: grid), NoteSnap(step: 0))
+        XCTAssertEqual(NoteSnap(choice: "s:0.25", grid: grid), NoteSnap(step: 0.25), "seconds count from 0:00")
+        XCTAssertEqual(NoteSnap(choice: "b:0.25", grid: grid), NoteSnap(step: 0.125, origin: 0.3))
+        XCTAssertEqual(NoteSnap(choice: "b:0.25", grid: nil), NoteSnap(step: 0.25))
+    }
+
+    func testTheRowsOfAKey() throws {
+        let key = try XCTUnwrap(RollGuides.KeyRows(key: "A minor", track: .piano))
+        XCTAssertEqual(key.row(57), .root)
+        XCTAssertEqual(key.row(60), .inKey)
+        XCTAssertNil(key.row(61))
+        let sharp = try XCTUnwrap(RollGuides.KeyRows(key: "F# major", track: .bass))
+        XCTAssertEqual(sharp.row(42), .root)
+        XCTAssertNil(sharp.row(43))
+    }
+
+    func testNoKeyRowsForDrumsOrAnUnknownKey() {
+        XCTAssertNil(RollGuides.KeyRows(key: "A minor", track: .drums))
+        XCTAssertNil(RollGuides.KeyRows(key: nil, track: .piano))
+        XCTAssertNil(RollGuides.KeyRows(key: "auto", track: .piano))
+    }
+}
+
 final class NoteAccessibilityTests: XCTestCase {
     private let grid = BeatGrid(bpm: 120)   // a beat is 0.5 s, a bar 2 s
 

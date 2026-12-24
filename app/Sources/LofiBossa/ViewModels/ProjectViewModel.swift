@@ -885,7 +885,21 @@ final class ProjectViewModel {
     func setMuted(_ muted: Bool, for id: TrackID) { mutateCurrentTrack(id) { $0.isMuted = muted } }
     func setSoloed(_ soloed: Bool, for id: TrackID) { mutateCurrentTrack(id) { $0.isSoloed = soloed } }
     func setVolume(_ v: Double, for id: TrackID) { mutateCurrentTrack(id) { $0.volume = v } }
-    func setInstrument(_ name: String, for id: TrackID) { mutateCurrentTrack(id) { $0.instrument = name } }
+    /// While the song is stopped, one note is played on the new instrument (playing, it is heard anyway).
+    func setInstrument(_ name: String, for id: TrackID) {
+        let before = displayedSnapshot?.track(id).instrument
+        mutateCurrentTrack(id) { $0.instrument = name }
+        guard !isPlaying, let now = displayedSnapshot?.track(id), now.instrument != before else { return }
+        previewNote(pitch: Self.instrumentPreviewPitch(for: id, notes: now.notes), velocity: 90, track: id, length: 0.6)
+    }
+
+    /// The middle one of the part's own notes, so it is heard where it plays; the snare for the drums.
+    nonisolated static func instrumentPreviewPitch(for id: TrackID, notes: [Note]) -> Int {
+        if id == .drums { return 38 }
+        guard !notes.isEmpty else { return id == .bass ? 40 : 60 }
+        return notes.map(\.pitch).sorted()[notes.count / 2]
+    }
+
     func setTrackEffects(_ effects: TrackEffects, for id: TrackID) { mutateCurrentTrack(id) { $0.effects = effects } }
     /// nil = follow the song's busyness. Takes effect on the next generate or rewrite.
     func setTrackBusyness(_ value: Double?, for id: TrackID) { mutateCurrentTrack(id) { $0.busyness = value } }
@@ -1299,8 +1313,15 @@ final class ProjectViewModel {
     private func restore(_ step: NoteEditStep) {
         guard let track = editingTrack, let vi = currentIndex,
               let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == track }) else { return }
-        setEditingNotes(step.notes, vi: vi, ti: ti)
-        let ids = Set(step.notes.map(\.id))
+        var notes = step.notes
+        // Stepping back or forward to a moment when the tutorial's note was deleted keeps the
+        // note, or the step that asks for it could not be done.
+        if let id = tutorialNoteID, !notes.contains(where: { $0.id == id }),
+           let kept = editingNotes.first(where: { $0.id == id }) {
+            notes = NoteEditing.sorted(notes + [kept])
+        }
+        setEditingNotes(notes, vi: vi, ti: ti)
+        let ids = Set(notes.map(\.id))
         selectedNoteIDs = step.selection.intersection(ids)
     }
 
