@@ -117,12 +117,9 @@ struct SidebarView: View {
             #endif
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: SaudadeSize.sidebar, max: 280)
-        .alert(promptTitle, isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
-            TextField("Name", text: $folderName)
-                .accessibilityIdentifier("folder-name-field")
-            Button("Cancel", role: .cancel) {}
-            Button(promptButton) { commitPrompt() }
-                .keyboardShortcut(.defaultAction)
+        .folderPrompt($prompt, name: $folderName) { prompt, folder in
+            if case .new(let parent?, _) = prompt { collapsed.remove(parent) }
+            selection = .folder(folder.id)
         }
     }
 
@@ -158,11 +155,9 @@ struct SidebarView: View {
         .draggable(SidebarDrag.folder(folder.id))
         .dropDestination(for: String.self) { items, _ in SidebarDrag.drop(items, on: folder.id, in: session) }
         .contextMenu {
-            Button("New Folder Inside") { folderName = ""; prompt = .new(parent: folder.id) }
-            Button("Rename…") { folderName = folder.name; prompt = .rename(folder) }
-            if folder.parentID != nil { Button("Move to Top Level") { store.moveFolder(folder.id, to: nil) } }
-            Divider()
-            Button("Delete Folder", role: .destructive) { deleteFolder(folder) }
+            // The songs and folders in it move up a level; the folder goes.
+            FolderMenuItems(folder: folder, onPrompt: { folderName = $1; prompt = $0 },
+                            onDelete: { session.deleteFolder(folder.id) })
         }
         .accessibilityIdentifier("sidebar-folder")
     }
@@ -187,35 +182,6 @@ struct SidebarView: View {
     private var currentFolderID: Folder.ID? {
         if case .folder(let id) = selection { return id }
         return nil
-    }
-
-    private var promptTitle: LocalizedStringKey {
-        if case .rename = prompt { return "Rename Folder" }
-        return "New Folder"
-    }
-
-    private var promptButton: LocalizedStringKey {
-        if case .rename = prompt { return "Rename" }
-        return "Create"
-    }
-
-    private func commitPrompt() {
-        switch prompt {
-        case .new(let parent):
-            let folder = store.createFolder(name: folderName, in: parent)
-            if let parent { collapsed.remove(parent) }
-            selection = .folder(folder.id)
-        case .rename(let folder):
-            store.renameFolder(folder.id, to: folderName)
-        case nil: break
-        }
-        prompt = nil
-    }
-
-    /// The songs and folders in it move up a level; the folder goes.
-    private func deleteFolder(_ folder: Folder) {
-        if case .folder(let id) = selection, id == folder.id { selection = .allProjects }
-        session.deleteFolder(folder.id)
     }
 
     /// iOS lists only take an optional selection; the Mac keeps its non-optional one.

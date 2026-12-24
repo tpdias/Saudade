@@ -279,6 +279,7 @@ final class AppSession {
         let songs = store.projects.filter { $0.folderID == id }.map(\.id)
         store.deleteFolder(id)
         songs.forEach(updateLiveModel)
+        if selection == .folder(id) { selection = .allProjects }
     }
 
     /// Moves a song to Recently Deleted and offers Undo. It stops playing, and a take being

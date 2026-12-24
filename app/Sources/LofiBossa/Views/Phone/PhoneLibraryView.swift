@@ -5,11 +5,12 @@ import SwiftUI
 /// you were last on (`PhoneContinueCard`), the Radio card, "Start a song" (the moods' clay covers
 /// in a carousel), the folders, then "All Projects" with a style filter over a two-column grid of
 /// ProjectCards. Search sits at the bottom; the leading menu sorts and switches to Recently
-/// Deleted; + makes a new project. Long press a card for Rename, Duplicate, Export…, Copy Seed and
-/// Delete (Recover / Delete Now in Recently Deleted). With no projects yet the first launch takes
+/// Deleted, and makes a folder; + makes a new project. Long press a card for Rename, Duplicate, Export…, Copy Seed and
+/// Delete, or to move it to a folder (Recover / Delete Now in Recently Deleted). With no projects yet the first launch takes
 /// its place.
 ///
 /// The same view shows a folder (`folderID`), pushed from a folder row: its folders, then its songs.
+/// Its menu, and a long press on a folder row, make, rename and delete folders.
 struct PhoneLibraryView: View {
     @Environment(ProjectStore.self) private var store
     @Environment(AppSession.self) private var session
@@ -24,6 +25,10 @@ struct PhoneLibraryView: View {
     @State private var draftName = ""
     @State private var pendingPermanentDelete: Project?
     @State private var mood: ScenePreset?
+    @State private var folderPrompt: FolderPrompt?
+    @State private var folderName = ""
+    @State private var pendingFolderDelete: Folder?
+    @Environment(\.dismiss) private var dismiss
 
     private var isHome: Bool { folderID == nil && !showTrash && query.isEmpty }
     private var folder: Folder? { folderID.flatMap { id in store.folders.first { $0.id == id } } }
@@ -45,7 +50,7 @@ struct PhoneLibraryView: View {
 
     private var title: String {
         if showTrash { return L("Recently Deleted") }
-        return folder?.name ?? L("Library")
+        return folder?.name ?? (folderID == nil ? L("Library") : "")
     }
 
     var body: some View {
@@ -83,6 +88,23 @@ struct PhoneLibraryView: View {
         } message: {
             Text("“\(pendingPermanentDelete?.name ?? "")” and all its versions will be deleted. This can't be undone.")
         }
+        .folderPrompt($folderPrompt, name: $folderName)
+        .alert("Delete “\(pendingFolderDelete?.name ?? "")”?",
+               isPresented: Binding(get: { pendingFolderDelete != nil }, set: { if !$0 { pendingFolderDelete = nil } }),
+               presenting: pendingFolderDelete) { folder in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete Folder", role: .destructive) {
+                if folder.id == folderID { dismiss() }   // its own page goes with it
+                session.deleteFolder(folder.id)
+            }
+        } message: { folder in
+            Text(verbatim: store.deletionMessage(for: folder))
+        }
+    }
+
+    private func ask(_ prompt: FolderPrompt, name: String) {
+        folderName = name
+        folderPrompt = prompt
     }
 
     private var grid: some View {
@@ -95,7 +117,7 @@ struct PhoneLibraryView: View {
                     LibraryStartCarousel { mood = $0 }
                 }
                 if !showTrash && query.isEmpty {
-                    PhoneFolderList(parent: folderID)
+                    PhoneFolderList(parent: folderID, onPrompt: ask, onDelete: { pendingFolderDelete = $0 })
                 }
                 VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
                     if !showTrash { projectsHeader }
@@ -215,12 +237,25 @@ struct PhoneLibraryView: View {
                         ForEach(LibraryGridView.Sort.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                     }
                     Divider()
+                    Button("New Folder…", systemImage: "folder.badge.plus") { ask(.new(parent: nil), name: "") }
+                        .accessibilityIdentifier("library-new-folder")
                     Toggle(isOn: $showTrash) { Label("Recently Deleted", systemImage: "trash") }
                         .accessibilityIdentifier("recently-deleted")
                 } label: {
                     Image(systemName: "line.3.horizontal.decrease")
                 }
-                .accessibilityLabel("Sort and Filter")
+                .accessibilityLabel("Library Options")
+                .accessibilityIdentifier("library-options")
+            }
+        } else if let folder {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    FolderMenuItems(folder: folder, onPrompt: ask, onDelete: { pendingFolderDelete = folder })
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel("Folder Options")
+                .accessibilityIdentifier("folder-options")
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -244,7 +279,7 @@ struct PhoneLibraryView: View {
                 if let seed = project.current?.snapshot.seed { Pasteboard.copy(String(seed)) }
             }
             .disabled(!project.hasGenerated)
-            if !store.folders.isEmpty { MoveToFolderMenu(project: project) }
+            MoveToFolderMenu(project: project) { ask(.new(parent: folderID, song: project.id), name: "") }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { session.delete(project.id) }
         }
@@ -371,9 +406,11 @@ struct PhoneContinueCard: View {
 }
 
 /// The folders at one level as full-width rows: a fan of the folder's sleeves, its name and what
-/// it holds. A row pushes the folder's own page.
+/// it holds. A row pushes the folder's own page; a long press has the folder's menu.
 struct PhoneFolderList: View {
     let parent: Folder.ID?
+    let onPrompt: (FolderPrompt, String) -> Void
+    let onDelete: (Folder) -> Void
     @Environment(ProjectStore.self) private var store
 
     var body: some View {
@@ -395,6 +432,10 @@ struct PhoneFolderList: View {
                             LibraryFolderRow(folder: folder)
                         }
                         .buttonStyle(.plain)
+                        .contextMenu { FolderMenuItems(folder: folder, onPrompt: onPrompt, onDelete: { onDelete(folder) }) }
+                        .accessibilityActions {
+                            FolderMenuItems(folder: folder, onPrompt: onPrompt, onDelete: { onDelete(folder) })
+                        }
                     }
                 }
             }
