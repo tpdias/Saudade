@@ -130,20 +130,12 @@ private struct StepCopy {
                             target: .talk,
                             actionEnabled: false, actionHint: "Ask for a change first")
         case .done:
-            switch onboarding.modelReadiness {
-            case .ready:
-                return StepCopy(title: "Your turn",
-                                body: "Your first song is ready. **Generate New Take** writes a new one on this device. Drag notes, turn the knobs in **Sound**, or ask in **Talk**.",
-                                action: "Done")
-            case .loading:
-                return StepCopy(title: "Your turn",
-                                body: "Your first song is ready. Drag notes, turn the knobs in **Sound**, or ask in **Talk**. **Generate New Take** works once the music model is ready.",
-                                action: "Done")
-            case .unavailable:
-                return StepCopy(title: "Your turn",
-                                body: "Your first song is ready. Drag notes, turn the knobs in **Sound**, or ask in **Talk**.",
-                                action: "Done")
-            }
+            // Its song was made earlier and changed here; only new ones are written on the device.
+            return onboarding.modelReadiness == .unavailable
+                ? StepCopy(title: "It's yours", body: "The song you changed is saved in your **Library**.", action: "Done")
+                : StepCopy(title: "It's yours",
+                           body: "The song you changed is saved in your **Library**. New ones are written **on this device**.",
+                           action: "Done")
         }
     }
 
@@ -288,27 +280,62 @@ private struct ScrimShape: Shape {
 
 // MARK: - Card
 
-/// On the done card: whether Generate New Take can write yet, kept current while the card shows.
-private struct ModelReadinessLine: View {
-    let readiness: Onboarding.ModelReadiness
-
+/// On the done card while the music model loads: New Take joins the buttons once it is ready.
+private struct ModelLoadingLine: View {
     var body: some View {
         HStack(spacing: SaudadeSpace.s8) {
-            switch readiness {
-            case .loading:
-                ProgressView().controlSize(.small).tint(.white)
-                Text("Getting the music model ready…")
-            case .ready:
-                Image(systemName: "checkmark.circle.fill")
-                Text("Ready to write new takes")
-            case .unavailable:
-                EmptyView()
-            }
+            ProgressView().controlSize(.small).tint(.white)
+            Text("Getting the music model ready…")
         }
         .saudadeFont(.label)
         .foregroundStyle(.white.opacity(0.85))
         .accessibilityElement(children: .combine)
-        .animation(.default, value: readiness)
+    }
+}
+
+/// The done card's buttons: what to do next, then Done.
+private struct NextUpButtons: View {
+    let onboarding: Onboarding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: SaudadeSpace.s8) { choices }
+                VStack(alignment: .leading, spacing: SaudadeSpace.s8) { choices }
+            }
+            Button("Done") { onboarding.next() }
+                .buttonStyle(OnboardingSkipStyle())
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("onboarding-next")
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder private var choices: some View {
+        let offered = onboarding.nextUp
+        ForEach(offered, id: \.self) { choice in
+            Button(title(choice)) { onboarding.finish(with: choice) }
+                .buttonStyle(OnboardingNextStyle(quiet: choice != offered.first))
+                .keyboardShortcut(choice == offered.first ? .defaultAction : nil)
+                .accessibilityHint(hint(choice))
+                .accessibilityIdentifier("onboarding-next-\(choice)")
+        }
+    }
+
+    private func title(_ choice: Onboarding.NextUp) -> LocalizedStringKey {
+        switch choice {
+        case .newSong: "New Song"
+        case .newTake: "New Take"
+        case .radio: "Radio"
+        }
+    }
+
+    private func hint(_ choice: Onboarding.NextUp) -> LocalizedStringKey {
+        switch choice {
+        case .newSong: "Starts another song"
+        case .newTake: "Writes a new take of this song. This one stays in Versions."
+        case .radio: "Plays music without end"
+        }
     }
 }
 
@@ -340,14 +367,20 @@ private struct OnboardingCard: View {
                     words
                     ScrollView { words }.scrollBounceBehavior(.basedOnSize)
                 }
-                OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
-                    .padding(.top, SaudadeSpace.s20)
+                Group {
+                    if step == .done {
+                        NextUpButtons(onboarding: onboarding)
+                    } else {
+                        OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
+                    }
+                }
+                .padding(.top, SaudadeSpace.s20)
                 if step == .writing {
                     WritingBar(progress: onboarding.writingProgress)
                         .padding(.top, SaudadeSpace.s12)
                 }
-                if step == .done {
-                    ModelReadinessLine(readiness: onboarding.modelReadiness)
+                if step == .done, onboarding.modelReadiness == .loading {
+                    ModelLoadingLine()
                         .padding(.top, SaudadeSpace.s12)
                 }
             }
@@ -427,12 +460,10 @@ private struct OnboardingButtons: View {
     }
 
     @ViewBuilder private var skip: some View {
-        if !isCard || step != .done {
-            Button("Skip") { onboarding.skip() }
-                .buttonStyle(OnboardingSkipStyle())
-                .keyboardShortcut(step.escSkips ? .cancelAction : nil)
-                .accessibilityIdentifier("onboarding-skip")
-        }
+        Button("Skip") { onboarding.skip() }
+            .buttonStyle(OnboardingSkipStyle())
+            .keyboardShortcut(step.escSkips ? .cancelAction : nil)
+            .accessibilityIdentifier("onboarding-skip")
     }
 
     @ViewBuilder private var actions: some View {
@@ -511,11 +542,14 @@ extension Color {
 }
 
 private struct OnboardingNextStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { NextBody(configuration: configuration) }
+    /// Beside a brighter one: the last card's other choices.
+    var quiet = false
+    func makeBody(configuration: Configuration) -> some View { NextBody(configuration: configuration, quiet: quiet) }
 
     /// Dim while the step isn't done; when it turns on it pops and glows, so the eye finds it.
     private struct NextBody: View {
         let configuration: ButtonStyleConfiguration
+        let quiet: Bool
         @Environment(\.saudadeStyle) private var style
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -527,10 +561,10 @@ private struct OnboardingNextStyle: ButtonStyle {
                 .font(.system(size: size, weight: .bold, design: .rounded))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .foregroundStyle(style.onGlow.opacity(isEnabled ? 1 : 0.6))
+                .foregroundStyle(quiet ? .white : style.onGlow.opacity(isEnabled ? 1 : 0.6))
                 .padding(.horizontal, 18).padding(.vertical, 8)
-                .background(Capsule().fill(isEnabled ? style.glow : .white.opacity(0.18)))
-                .shadow(color: style.glow.opacity(isEnabled ? 0.6 : 0), radius: configuration.isPressed ? 4 : 10)
+                .background(Capsule().fill(isEnabled && !quiet ? style.glow : .white.opacity(0.18)))
+                .shadow(color: style.glow.opacity(isEnabled && !quiet ? 0.6 : 0), radius: configuration.isPressed ? 4 : 10)
                 .scaleEffect(configuration.isPressed ? 0.95 : (pop ? 1.12 : 1))
                 .modifier(TouchTarget())
                 .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)

@@ -13,7 +13,7 @@ import Accessibility
 ///    hand), so the tour is short and nothing waits on the model loading.
 /// 6. Drag one highlighted piano note; a loop around it plays the change back.
 /// 7. Talk: ask for a change in words.
-/// 8. "Your turn": the done card says Generate New Take writes a new song on this device.
+/// 8. "It's yours": where the song is kept, and what to do next (`NextUp`).
 ///
 /// Only on the first launch (no projects and the tutorial never finished or skipped);
 /// `--onboarding` forces it and `--onboarding-step N` jumps to a step (screenshots).
@@ -72,8 +72,8 @@ final class Onboarding {
 
     var isRunning: Bool { step != nil }
 
-    /// Whether the music model can write a new take yet: the done card only promises Generate
-    /// New Take once it can (a cold first launch loads the model for ~20 s).
+    /// Whether the music model can write a new take yet: the done card only offers New Take
+    /// once it can (a cold first launch loads the model for ~20 s).
     enum ModelReadiness: Equatable {
         case ready, loading, unavailable
 
@@ -87,6 +87,30 @@ final class Onboarding {
     }
 
     var modelReadiness: ModelReadiness { ModelReadiness(song?.status) }
+
+    /// What the last card offers besides Done.
+    enum NextUp: CaseIterable { case newSong, newTake, radio }
+
+    /// Only what works now, New Take last to come so nothing moves under a finger. Without the
+    /// model there is still the Radio (its bundled songs).
+    var nextUp: [NextUp] {
+        guard modelReadiness != .unavailable else { return [.radio] }
+        // Not while a take asked for in Talk is written: another would only wait in line.
+        let canWriteTake = modelReadiness == .ready && song?.canGenerate == true && song?.isGeneratorBusy == false
+        return canWriteTake ? [.newSong, .radio, .newTake] : [.newSong, .radio]
+    }
+
+    /// One of the last card's buttons: the tutorial ends and that starts.
+    func finish(with choice: NextUp) {
+        guard step == .done, let session, nextUp.contains(choice) else { return }
+        let song = song
+        finish()
+        switch choice {
+        case .newSong: session.newProject()
+        case .newTake: song?.generate()
+        case .radio: session.startRadio()
+        }
+    }
     /// While the New Song flow is under the tutorial, its settings are shown but locked: the
     /// song that opens is Rainy study's.
     var locksSettings: Bool { if let step { step >= .mood && step <= .generate } else { false } }

@@ -524,6 +524,82 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(R(nil), .unavailable)
     }
 
+    // MARK: The last card
+
+    /// Walks the tutorial to its last card.
+    private func toDone(_ session: AppSession) async throws -> ProjectViewModel {
+        let song = try toTalk(session)
+        await song.chat.send("Softer drums")
+        await waitUntil({ session.onboarding.talkHeard })
+        session.onboarding.next()
+        XCTAssertEqual(session.onboarding.step, .done)
+        return song
+    }
+
+    func testTheLastCardOffersOnlyWhatWorks() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let song = try await toDone(session)
+        XCTAssertEqual(session.onboarding.nextUp, [.newSong, .radio, .newTake])
+        XCTAssertEqual(session.onboarding.nextUp.first, .newSong)
+        for id in TrackID.allCases where song.project.currentSnapshot?.hasTrack(id) == true { song.setLocked(true, for: id) }
+        XCTAssertFalse(session.onboarding.nextUp.contains(.newTake), "every track is locked")
+        for id in TrackID.allCases where song.project.currentSnapshot?.hasTrack(id) == true { song.setLocked(false, for: id) }
+        XCTAssertTrue(session.onboarding.nextUp.contains(.newTake))
+        fake.currentStatus = .starting
+        XCTAssertEqual(session.onboarding.nextUp, [.newSong, .radio], "the model is still loading")
+        session.onboarding.skip()
+    }
+
+    func testWithoutTheModelTheLastCardOffersOnlyTheRadio() async throws {
+        let fake = FakeGeneratorClient()
+        fake.currentStatus = .offline(reason: "no model")
+        let session = AppSession(store: store, generator: fake)
+        let song = try await toDone(session)
+        XCTAssertEqual(session.onboarding.nextUp, [.radio])
+        session.onboarding.finish(with: .newTake)
+        XCTAssertEqual(session.onboarding.step, .done, "not offered: nothing happens")
+        XCTAssertFalse(song.isGeneratorBusy)
+        session.onboarding.skip()
+    }
+
+    func testNewTakeOnTheLastCardWritesOneOfThisSong() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let song = try await toDone(session)
+        let versions = song.project.versions.count
+        session.onboarding.finish(with: .newTake)
+        XCTAssertNil(session.onboarding.step)
+        XCTAssertTrue(Onboarding.isDone)
+        XCTAssertTrue(song.isGenerating)
+        await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertEqual(fake.generateCalls, 1)
+        XCTAssertEqual(song.project.versions.count, versions + 1, "the changed song stays in Versions")
+    }
+
+    func testNewSongOnTheLastCardOpensTheNewSongSheet() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        _ = try await toDone(session)
+        session.onboarding.finish(with: .newSong)
+        XCTAssertNil(session.onboarding.step)
+        XCTAssertTrue(session.isCreatingProject)
+        XCTAssertEqual(store.active.count, 1, "the tutorial's song is kept")
+    }
+
+    func testRadioOnTheLastCardStartsTheRadio() async throws {
+        let fake = FakeGeneratorClient()
+        let station = RadioStation(generator: fake, settings: RadioSettings(mood: ScenePreset.all[0], budget: .eco),
+                                   output: RadioTests.ManualOutput(sampleRate: 100), renderer: RadioTests.FakeRenderer(), seed: 7)
+        let session = AppSession(store: store, generator: fake, radio: station)
+        let song = try await toDone(session)
+        session.onboarding.finish(with: .radio)
+        XCTAssertNil(session.onboarding.step)
+        XCTAssertEqual(session.selection, .radio)
+        XCTAssertNotEqual(station.state, .idle)
+        XCTAssertFalse(song.isPlaying, "one thing plays at a time")
+        station.pause()
+    }
+
     // MARK: Writing music under the tutorial
 
     /// Every button that writes calls one of these, on every layout.
@@ -601,7 +677,9 @@ final class OnboardingTests: XCTestCase {
         XCTAssertNotNil(song.writingBlocker, "only what Talk was asked for")
         onboarding.next()
         XCTAssertEqual(onboarding.step, .done)
+        XCTAssertFalse(onboarding.nextUp.contains(.newTake), "one is being written")
         await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertTrue(onboarding.nextUp.contains(.newTake))
         XCTAssertEqual(fake.generateCalls, 1)
         onboarding.skip()
     }
