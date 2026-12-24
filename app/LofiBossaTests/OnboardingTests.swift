@@ -416,6 +416,45 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(Onboarding.Step.newSong.calloutIsModal)
     }
 
+    /// Deleted at the end of a gesture, the note comes back once, and the player gets the song
+    /// with it: the callback runs after the gesture's own load, and the put-back loads again.
+    func testADeletedTutorialNoteComesBackOnceInThePlayerToo() throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toGenerate(session)
+        onboarding.generate(name: "Rainy Study")
+        onboarding.next()
+        let song = try XCTUnwrap(onboarding.song)
+        let before = try XCTUnwrap(song.project.currentSnapshot).track(.piano).notes
+        let noticed = try XCTUnwrap(song.onNoteEdit)
+        var calls = 0
+        song.onNoteEdit = { calls += 1; noticed() }
+        let loads = song.audioLoadCount
+        song.beginNoteGesture()
+        song.updateEditingNotes(before.filter { $0.id != onboarding.targetNote }, for: .piano)
+        XCTAssertEqual(calls, 0, "not in the middle of the gesture")
+        song.endNoteGesture()
+        XCTAssertEqual(calls, 2, "the deletion, then the put-back: no loop")
+        XCTAssertEqual(song.audioLoadCount, loads + 2, "the last load has the note again")
+        let after = try XCTUnwrap(song.project.currentSnapshot).track(.piano).notes
+        XCTAssertEqual(Set(after.map(\.id)), Set(before.map(\.id)))
+        XCTAssertFalse(onboarding.noteMoved)
+        XCTAssertNotNil(song.onNoteEdit, "still waiting for the move")
+
+        // A drag made of many steps is noticed once, at its end.
+        song.beginNoteGesture()
+        for semitones in 1...3 {
+            var notes = after
+            notes[try XCTUnwrap(notes.firstIndex { $0.id == onboarding.targetNote })].pitch += semitones
+            song.updateEditingNotes(notes, for: .piano)
+        }
+        XCTAssertFalse(onboarding.noteMoved)
+        song.endNoteGesture()
+        XCTAssertTrue(onboarding.noteMoved)
+        XCTAssertEqual(onboarding.celebrationCount, 1)
+        onboarding.skip()
+    }
+
     /// The done card promises Generate New Take only once the model can write: a cold first
     /// launch is still loading it when the tutorial ends.
     func testTheDoneCardFollowsTheModel() {
