@@ -360,6 +360,7 @@ final class AppSession {
     private func makeModel(for project: Project) -> ProjectViewModel {
         let model = ProjectViewModel(project: project, store: store, generator: generator)
         model.queue = generationQueue
+        model.isTutorialOn = { [weak self] in self?.onboarding.isRunning ?? false }
         model.onWillPlay = { [weak self, weak model] in
             self?.radioIfCreated?.pause()
             if let self, self.backgroundModel !== model { self.stopBackground() }

@@ -225,10 +225,10 @@ struct PhoneProjectView: View {
             }
             .buttonStyle(.glassProminent)
             .tint(style.bandAction)
-            .disabled(model.isGeneratorBusy || model.status != .ready || !model.canGenerate)
+            .disabled(model.isGeneratorBusy || model.status != .ready || !model.canGenerate || model.writingBlocker != nil)
             .accessibilityLabel(model.project.hasGenerated ? L("Generate New Take") : L("Generate"))
-            .accessibilityHint(model.lockedTracks.isEmpty ? L("Writes a new take of every track")
-                               : L("Writes a new take around the locked tracks"))
+            .accessibilityHint(model.writingBlocker ?? (model.lockedTracks.isEmpty ? L("Writes a new take of every track")
+                               : L("Writes a new take around the locked tracks")))
             .accessibilityIdentifier("generate")
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -240,7 +240,7 @@ struct PhoneProjectView: View {
             Button("Next Take…", systemImage: "dial.medium") { sheet = .nextTake }
                 .accessibilityIdentifier("next-take")
             Button("Extend", systemImage: "arrow.right.to.line") { model.extend() }
-                .disabled(!model.project.hasGenerated || !model.canExtend || model.status != .ready || model.isGeneratorBusy)
+                .disabled(!model.project.hasGenerated || !model.canExtend || model.status != .ready || model.isGeneratorBusy || model.writingBlocker != nil)
                 .accessibilityIdentifier("extend")
             Button("Export…", systemImage: "square.and.arrow.up") { sheet = .export }
                 .disabled(!model.project.hasGenerated || model.isGenerating)
@@ -259,6 +259,7 @@ struct PhoneProjectView: View {
                 .disabled(model.displaySeed == nil)
             if model.canChangeTracks && !model.addableTracks.isEmpty {
                 Button("Add Tracks…", systemImage: "plus") { sheet = .addTracks }
+                    .disabled(model.writingBlocker != nil)
             }
             Menu("Picture", systemImage: "photo") {
                 SongImageMenuItems(hasPicture: model.hasPicture) {

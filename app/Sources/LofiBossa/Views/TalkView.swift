@@ -211,6 +211,7 @@ private struct TalkTurnView: View {
     @Environment(\.saudadeStyle) private var style
 
     private var chat: SongChat { model.chat }
+    private var isOffline: Bool { if case .offline = model.status { true } else { false } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
@@ -259,7 +260,7 @@ private struct TalkTurnView: View {
         if isLast, turn.outcome.heardInNextTake, !turn.isUndone, turn.outcome.confirmation == nil {
             Button("Write New Take") { chat.writeNewTake() }
                 .buttonStyle(.glassProminent)
-                .disabled(!model.canGenerate || model.isGenerating)
+                .disabled(!model.canGenerate || model.isGenerating || isOffline)
                 .accessibilityHint("Tempo, key and feel are heard in the next take")
                 .accessibilityIdentifier("talk-new-take")
         }

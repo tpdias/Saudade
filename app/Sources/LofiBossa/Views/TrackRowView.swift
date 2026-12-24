@@ -29,6 +29,8 @@ struct TrackRowView: View {
     /// When the current write began (nil while the generator is starting).
     var writeStartedAt: Date? = nil
     var isGeneratorBusy = false
+    /// Why a rewrite can't be asked for under the tutorial (nil = it can).
+    var writingBlocker: String? = nil
     /// This track's place in the rewrite line (1 = next), nil = not waiting.
     var rewriteSlot: Int? = nil
     var compact = false                       // true while the piano roll is open
@@ -43,8 +45,6 @@ struct TrackRowView: View {
     /// Makes this the selected track (the one the Track menu acts on).
     var onFocusTrack: () -> Void = {}
     var onRewrite: () -> Void = {}
-    /// Optional: the render tests draw rows without a session.
-    @Environment(AppSession.self) private var session: AppSession?
     var onCancelRewrite: () -> Void = {}
     var onResetEffects: () -> Void = {}
     var onRemove: (() -> Void)? = nil
@@ -130,7 +130,7 @@ struct TrackRowView: View {
         .accessibilityAction(named: track.isMuted ? L("Unmute") : L("Mute")) { track.isMuted.toggle() }
         .accessibilityAction(named: track.isSoloed ? L("Unsolo") : L("Solo")) { track.isSoloed.toggle() }
         .accessibilityAction(named: "Edit Notes", onSelect)
-        .accessibilityAction(named: "Rewrite") { if !isGeneratorBusy { onRewrite() } }
+        .accessibilityAction(named: "Rewrite") { if !isGeneratorBusy, writingBlocker == nil { onRewrite() } }
     }
 
     private var tagBackground: some View {
@@ -209,8 +209,8 @@ struct TrackRowView: View {
             } else {
                 Button(action: onRewrite) { Image(systemName: "arrow.triangle.2.circlepath") }
                     .buttonStyle(StageIconButtonStyle(size: metrics.iconButton))
-                    .disabled(isGeneratorBusy)
-                    .help("Rewrite this part to fit the others (R)")
+                    .disabled(isGeneratorBusy || writingBlocker != nil)
+                    .help(writingBlocker ?? L("Rewrite this part to fit the others (R)"))
                     .accessibilityLabel("Rewrite \(track.id.title)")
             }
         }
@@ -255,7 +255,7 @@ struct TrackRowView: View {
         Button { onSelect() } label: { Label("Edit Notes", systemImage: "pianokeys") }
             .disabled(editBlocker != nil)
         Button { onRewrite() } label: { Label("Rewrite \(track.id.title)", systemImage: "arrow.triangle.2.circlepath") }
-            .disabled(isGeneratorBusy)
+            .disabled(isGeneratorBusy || writingBlocker != nil)
         if isRewriting {
             Button { onCancelRewrite() } label: { Label("Stop Rewriting", systemImage: "stop") }
         }
@@ -289,7 +289,7 @@ struct TrackRowView: View {
         case "m": track.isMuted.toggle(); StageHaptics.impactLight(); return .handled
         case "s": track.isSoloed.toggle(); StageHaptics.impactLight(); return .handled
         case "l": track.isLocked.toggle(); StageHaptics.impactLight(); return .handled
-        case "r" where !isGeneratorBusy && session?.onboarding.allowsWriting != false: onRewrite(); return .handled
+        case "r" where !isGeneratorBusy && writingBlocker == nil: onRewrite(); return .handled
         default: return .ignored
         }
     }
@@ -313,7 +313,7 @@ struct TrackRowView: View {
             } else if let writtenUpTo, writtenUpTo < duration - 0.5 {
                 rangeWriteOverlay(writtenUpTo...duration)
             }
-            if isEmpty { EmptyLane(trackName: track.id.title, action: onRewrite) }
+            if isEmpty { EmptyLane(trackName: track.id.title, action: onRewrite).disabled(writingBlocker != nil) }
         }
         .clipped()   // zoomed in, notes past the edges stay inside the lane
         .contentShape(Rectangle())
@@ -323,7 +323,7 @@ struct TrackRowView: View {
             track: track.id, duration: duration, selection: sectionSelection,
             isEnabled: sectionsEnabled && !compact, canPaste: canPasteSection,
             grid: ProjectViewModel.sectionGrid, window: window,
-            barBelow: sectionBarBelow, showsBarLabels: showsSectionLabels,
+            barBelow: sectionBarBelow, showsBarLabels: showsSectionLabels, writingBlocker: writingBlocker,
             onSelect: onSelectSection, onMove: onMoveSection, onAction: onSectionAction))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(track.id.title)

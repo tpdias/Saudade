@@ -172,12 +172,12 @@ final class Onboarding {
         guard let session, step == .generate || step == .mood else { return }
         session.isCreatingProject = false
         guard let model = makeSong(named: name, in: session) else {
-            // No bundled song (a build without resources): make the song the normal way.
+            // No bundled song (a build without resources): the tutorial ends, and the song is
+            // made the normal way (nothing is written while the tutorial is showing).
             var draft = draft
             draft.name = name
+            finish()
             session.createProject(from: draft, generate: true)
-            Self.isDone = true
-            go(.done)
             return
         }
         song = model
@@ -389,7 +389,8 @@ final class Onboarding {
 
     /// ⌘N: during the tutorial only on the New Song step, where it does what the step asks.
     var allowsNewProject: Bool { step == nil || step == .newSong }
-    /// ⌘↩, ⇧⌘↩ and ⌘R (and R on a track): not during the tutorial.
+    /// ⌘↩, ⇧⌘↩, ⌘R, and every button that writes music (`ProjectViewModel.writingBlocker`): not
+    /// during the tutorial. What is asked for in Talk is still written.
     var allowsWriting: Bool { step == nil }
 
     /// Confetti from what was changed, a chime in the song's key, a success haptic, and a line

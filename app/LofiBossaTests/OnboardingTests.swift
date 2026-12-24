@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import LofiBossa
 
@@ -521,6 +522,105 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(R(.loadingModel), .loading)
         XCTAssertEqual(R(.offline(reason: "no model")), .unavailable)
         XCTAssertEqual(R(nil), .unavailable)
+    }
+
+    // MARK: Writing music under the tutorial
+
+    /// Every button that writes calls one of these, on every layout.
+    func testNoButtonWritesMusicUnderTheTutorial() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let song = try toTalk(session)
+        XCTAssertNotNil(song.writingBlocker)
+        let versions = song.project.versions.count
+        song.generate()
+        song.extend()
+        song.rewrite(.bass)
+        song.addTracks([.lead])
+        song.selectSection(track: .bass, from: 0, to: 4)
+        song.rewriteSection()
+        XCTAssertFalse(song.isGeneratorBusy)
+        XCTAssertEqual(song.project.versions.count, versions, "no empty track either")
+        XCTAssertEqual(fake.generateCalls + fake.extendCalls.count + fake.rewriteCalls.count, 0)
+        session.onboarding.skip()
+        XCTAssertNil(song.writingBlocker)
+        song.rewrite(.bass)
+        XCTAssertEqual(song.rewritingTrack, .bass, "back after the tutorial")
+        await waitUntil({ !song.isGeneratorBusy })
+    }
+
+    /// What was asked for before a replay is still written, all of it.
+    func testRewritesInLineCarryOnUnderAReplay() async throws {
+        let fake = FakeGeneratorClient()
+        fake.delay = .milliseconds(100)
+        let project = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
+        let session = AppSession(store: store, generator: fake)
+        session.open(project)
+        let song = try XCTUnwrap(session.activeModel)
+        song.rewrite(.bass)
+        song.rewrite(.guitar)
+        session.onboarding.replay(session)
+        await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertEqual(fake.rewriteCalls.map(\.track), [.bass, .guitar])
+        session.onboarding.skip()
+    }
+
+    /// Try Again under the tutorial keeps the failure, so it can be used afterwards.
+    func testTryAgainWaitsForTheTutorial() async throws {
+        let fake = FakeGeneratorClient()
+        fake.failure = FakeGeneratorClient.Failure()
+        let project = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
+        let session = AppSession(store: store, generator: fake)
+        session.open(project)
+        let song = try XCTUnwrap(session.activeModel)
+        song.rewrite(.bass)
+        await waitUntil({ song.hasFailed })
+        fake.failure = nil
+        session.onboarding.replay(session)
+        song.retry()
+        XCTAssertTrue(song.hasFailed)
+        session.onboarding.skip()
+        song.retry()
+        XCTAssertEqual(song.rewritingTrack, .bass)
+        await waitUntil({ !song.isGeneratorBusy })
+    }
+
+    /// The Talk step asks for a request in the person's own words: one that writes is written.
+    func testWhatIsAskedForInTalkIsWritten() async throws {
+        let fake = FakeGeneratorClient()
+        let session = AppSession(store: store, generator: fake)
+        let onboarding = session.onboarding
+        let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .newTake)]))
+        await song.chat.send("hmm")
+        await waitUntil({ onboarding.talkResult == .waiting })
+        XCTAssertFalse(song.isGeneratorBusy, "it asks first")
+        fake.delay = .milliseconds(1000)
+        song.chat.confirm(try XCTUnwrap(song.chat.turns.last?.id))
+        XCTAssertTrue(song.isGenerating)
+        await waitUntil({ onboarding.talkResult == .changed(.whenWritten) })
+        XCTAssertNotNil(song.writingBlocker, "only what Talk was asked for")
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .done)
+        await waitUntil({ !song.isGeneratorBusy })
+        XCTAssertEqual(fake.generateCalls, 1)
+        onboarding.skip()
+    }
+
+    func testTalkSaysSoWhenTheModelCannotWrite() async throws {
+        let fake = FakeGeneratorClient()
+        fake.currentStatus = .offline(reason: "no model")
+        let session = AppSession(store: store, generator: fake)
+        let onboarding = session.onboarding
+        let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .newTake)]))
+        let before = onboarding.celebrationCount
+        await song.chat.send("hmm")
+        await waitUntil({ onboarding.talkHeard })
+        XCTAssertEqual(onboarding.talkResult, .nothing)
+        XCTAssertNil(song.chat.turns.last?.outcome.confirmation, "it doesn't ask for what it can't do")
+        XCTAssertEqual(song.chat.turns.last?.outcome.applied.map(\.kind), [.skipped])
+        XCTAssertEqual(onboarding.celebrationCount, before)
+        XCTAssertFalse(song.isGeneratorBusy)
+        onboarding.skip()
     }
 
     func testTheChimeIsTheSongsHomeChord() {

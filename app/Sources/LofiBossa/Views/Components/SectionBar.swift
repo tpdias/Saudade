@@ -6,6 +6,8 @@ import SwiftUI
 struct SectionBar: View {
     var showsLabels: Bool
     var canPaste: Bool
+    /// Why Rewrite is off under the tutorial (nil = it works).
+    var writingBlocker: String? = nil
     var onAction: (SectionAction) -> Void
 
     @Environment(\.saudadeStyle) private var style
@@ -27,7 +29,8 @@ struct SectionBar: View {
                     .labelStyle(SectionBarLabelStyle(showsTitle: true))
             }
             .buttonStyle(SectionBarButtonStyle(height: height - 8, primary: true))
-            .help("Rewrite this section with the model")
+            .disabled(writingBlocker != nil)
+            .help(writingBlocker ?? L("Rewrite this section with the model"))
             .accessibilityLabel("Rewrite section")
         }
         .padding(4)
@@ -89,6 +92,7 @@ private struct SectionBarButtonStyle: ButtonStyle {
                 .frame(minWidth: height, minHeight: height)
                 .background(shape.fill(primary ? style.stageGlow
                                        : Color.sgInk.opacity(configuration.isPressed ? 0.14 : (hovered ? 0.08 : 0))))
+                .opacity(primary && !isEnabled ? 0.45 : 1)
                 .saudadeHitTarget(shape, width: height)   // the buttons sit side by side
                 .saudadeFocusRing(isFocused, in: shape, onStage: true)
                 .focusEffectDisabled()

@@ -24,6 +24,8 @@ struct SectionSelectable: ViewModifier {
     /// The SectionBar goes under the lane (the top row, where the ruler leaves no room above).
     var barBelow = false
     var showsBarLabels = false
+    /// Why Rewrite is off under the tutorial (nil = it works).
+    var writingBlocker: String? = nil
     var onSelect: (Double, Double) -> Void
     var onMove: (Double) -> Void
     var onAction: (SectionAction) -> Void
@@ -109,7 +111,7 @@ struct SectionSelectable: ViewModifier {
         if let selection, dragKind == nil, isEnabled {
             let f = frame(selection, in: width)
             let x = min(max(f.x + f.w / 2 - barSize.width / 2, 4), max(width - barSize.width - 4, 4))
-            SectionBar(showsLabels: showsBarLabels, canPaste: canPaste, onAction: onAction)
+            SectionBar(showsLabels: showsBarLabels, canPaste: canPaste, writingBlocker: writingBlocker, onAction: onAction)
                 .fixedSize()
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { barSize = $0 }
                 .offset(x: x, y: barBelow ? height + SaudadeSpace.s8 : -(barSize.height + SaudadeSpace.s8))
@@ -127,7 +129,7 @@ struct SectionSelectable: ViewModifier {
             Button("Duplicate Section") { onAction(.duplicate) }.disabled(selection == nil)
             Button("Delete Section", role: .destructive) { onAction(.delete) }.disabled(selection == nil)
             Divider()
-            Button("Rewrite Section") { onAction(.rewrite) }.disabled(selection == nil)
+            Button("Rewrite Section") { onAction(.rewrite) }.disabled(selection == nil || writingBlocker != nil)
             Button("Use as Loop Range") { onAction(.useAsLoop) }.disabled(selection == nil)
             Button("Clear Selection") { onAction(.clear) }.disabled(selection == nil)
         }
