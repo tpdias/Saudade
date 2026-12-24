@@ -360,10 +360,13 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsGenerate)
     }
 
-    func testEscIsLeftToTheAppWhereTheStepIsDoneInIt() {
+    func testEscAndVoiceOverAreLeftToTheAppWhereTheStepIsDoneInIt() {
         for step in Onboarding.Step.allCases {
             XCTAssertEqual(step.escSkips, step != .note && step != .talk)
         }
+        XCTAssertFalse(Onboarding.Step.note.calloutIsModal)
+        XCTAssertFalse(Onboarding.Step.talk.calloutIsModal)
+        XCTAssertTrue(Onboarding.Step.newSong.calloutIsModal)
     }
 
     /// The done card promises Generate New Take only once the model can write: a cold first

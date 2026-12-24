@@ -143,6 +143,16 @@ private struct StepCopy {
 }
 
 extension Onboarding.Step {
+    /// The callout keeps VoiceOver to itself only where its own button does the step. On the
+    /// note and Talk steps the thing to use is outside it, and on the mood and Generate steps
+    /// so are the ? buttons.
+    var calloutIsModal: Bool {
+        switch self {
+        case .welcome, .newSong, .writing, .done: true
+        case .mood, .generate, .note, .talk: false
+        }
+    }
+
     /// Esc is Skip, except on the note and Talk steps, where it means something in the app
     /// (Deselect in the piano roll).
     var escSkips: Bool { self != .note && self != .talk }
@@ -322,7 +332,7 @@ private struct OnboardingCard: View {
             .padding(.top, 56)
             .safeAreaPadding(.bottom)
             .accessibilityElement(children: .contain)
-            .accessibilityAddTraits(.isModal)
+            .accessibilityAddTraits(step.calloutIsModal ? .isModal : [])
         }
         .onAppear {
             focused = true
@@ -620,8 +630,7 @@ private struct CoachMark: View {
                 .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
         }
         .accessibilityElement(children: .contain)
-        // Modal for VoiceOver, except where the app under it takes taps (the ? buttons).
-        .accessibilityAddTraits(copy.passesTouches ? [] : .isModal)
+        .accessibilityAddTraits(step.calloutIsModal ? .isModal : [])
     }
 }
 
