@@ -1,0 +1,183 @@
+import AVFoundation
+import MediaPlayer
+import XCTest
+@testable import LofiBossa
+
+/// The Radio when things aren't perfect: a model that takes time, or can't write at all, sound
+/// that stops underneath it, and songs saved while they are still being written.
+@MainActor
+final class RadioFixesTests: XCTestCase {
+    typealias ManualOutput = RadioTests.ManualOutput
+
+    private var folder: URL!
+    private var store: ProjectStore!
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-radiofix-\(UUID().uuidString)")
+        store = ProjectStore(root: folder)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: folder) }
+
+    // MARK: Helpers
+
+    private var timing: RadioStation.Timing {
+        var t = RadioStation.Timing()
+        t.tick = nil
+        t.wait = .milliseconds(1)
+        t.retry = .milliseconds(1)
+        return t
+    }
+
+    private func makeStation(_ generator: any GeneratorClient, budget: RadioBudget = .eco,
+                             conditions: RadioConditions = RadioConditions(), demoSeconds: Double? = nil)
+        -> (RadioStation, ManualOutput) {
+        let output = ManualOutput(sampleRate: 100)
+        let station = RadioStation(generator: generator, settings: RadioSettings(mood: ScenePreset.all[0], budget: budget),
+                                   output: output, renderer: RadioTests.FakeRenderer(), conditions: { conditions },
+                                   timing: timing, seed: 7,
+                                   demo: { style in demoSeconds.map { FakeGeneratorClient.song(style: style, length: $0, seed: 99) } })
+        return (station, output)
+    }
+
+    /// Pumps until `done`.
+    private func pump(_ station: RadioStation, until done: () -> Bool, _ what: String, line: UInt = #line) async {
+        let deadline = Date().addingTimeInterval(5)
+        while !done() {
+            if Date() > deadline { return XCTFail("never: \(what)", line: line) }
+            await station.pump()
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+
+    // MARK: 1. Start Radio
+
+    func testStartRadioOpensItAndPlaysWhileOpeningOnlyOpens() async throws {
+        let (station, output) = makeStation(FakeGeneratorClient())
+        let session = AppSession(store: store, generator: FakeGeneratorClient(), radio: station)
+        session.openRadio()
+        XCTAssertEqual(session.selection, .radio)
+        XCTAssertEqual(station.state, .idle)
+        session.selection = .allProjects
+        session.startRadio()
+        XCTAssertEqual(session.selection, .radio)
+        XCTAssertTrue(station.isOn)
+        await pump(station, until: { station.state == .playing }, "tuned in")
+        session.startRadio()   // already on: it plays on
+        XCTAssertEqual(station.state, .playing)
+        XCTAssertTrue(output.isPlaying)
+        station.stop()
+    }
+
+    // MARK: 7. One model for every budget on iPhone and iPad
+
+    func testFastAndBalancedUseTheSameModelWhereTheUnitIsFixed() {
+        func unit(_ budget: RadioBudget, fixed: Bool) -> RadioComputeUnit {
+            OnDeviceGeneratorClient.radioUnit(budget.computeUnit, hasFixedUnit: fixed)
+        }
+        XCTAssertEqual(unit(.fast, fixed: true), unit(.balanced, fixed: true))
+        XCTAssertNotEqual(unit(.fast, fixed: false), unit(.balanced, fixed: false), "the Mac has a faster one")
+    }
+
+    // MARK: 2. No repeats while writing takes time
+
+    /// Plays `minutes` of the Radio with a model that needs `work` seconds at full speed for a
+    /// second of music, and returns how many repeats were heard.
+    private func repeats(_ budget: RadioBudget, _ conditions: RadioConditions = RadioConditions(),
+                         work: Double, minutes: Int = 8) async -> Int {
+        let generator = ClockedGenerator(work: work)
+        let (station, output) = makeStation(generator, budget: budget, conditions: conditions, demoSeconds: 60)
+        station.start()
+        await station.pump()
+        for _ in 0..<(minutes * 60) {
+            await pump(station, until: { generator.isBusy || station.isWriterWaitingForRoom }, "the writer settles")
+            output.advance(1)
+            generator.advance(1)
+            await station.pump()
+        }
+        XCTAssertGreaterThan(station.songLog.count, 1)
+        XCTAssertEqual(output.silentSeconds, 0)
+        let count = station.fillerCount
+        station.stop()
+        generator.cancel()
+        return count
+    }
+
+    func testEcoDoesntRepeatWithAModelThatTakesTime() async {
+        let count = await repeats(.eco, work: 0.5)
+        XCTAssertEqual(count, 0)
+    }
+
+    func testBalancedInLowPowerModeDoesntRepeat() async {
+        let count = await repeats(.balanced, RadioConditions(isLowPowerMode: true), work: 0.5)
+        XCTAssertEqual(count, 0)
+    }
+
+    func testAHotDeviceDoesntRepeatWithAFastModel() async {
+        let count = await repeats(.balanced, RadioConditions(thermalState: .serious), work: 0.25)
+        XCTAssertEqual(count, 0)
+    }
+}
+
+/// A model on the Radio's own clock: a job takes `work` seconds at full speed for each second of
+/// music, longer at a smaller busy share.
+@MainActor @Observable
+final class ClockedGenerator: GeneratorClient, PacedGenerating {
+    private let fake = FakeGeneratorClient()
+    private let work: Double
+    private var job: (left: Double, pace: RadioPace, done: CheckedContinuation<Void, Error>)?
+    var isBusy: Bool { job != nil }
+
+    init(work: Double) { self.work = work }
+
+    func advance(_ seconds: Double) {
+        guard var now = job else { return }
+        now.left -= seconds * now.pace.share
+        job = now.left > 0 ? now : nil
+        if now.left <= 0 { now.done.resume() }
+    }
+    func cancel() {
+        let done = job?.done
+        job = nil
+        done?.resume(throwing: CancellationError())
+    }
+    private func write(_ seconds: Double, _ pace: RadioPace) async throws {
+        try await withCheckedThrowingContinuation { job = (seconds * work, pace, $0) }
+    }
+
+    func pacedGenerate(style: MusicStyle, length: Double, seed: UInt32, tracks: [TrackID],
+                       busyness: [TrackID: Double], noteLength: [TrackID: Double], music: MusicSettings,
+                       pacing: RadioPacing, pace: RadioPace) async throws -> SongSnapshot {
+        try await write(length, pace)
+        return FakeGeneratorClient.song(style: style, length: length, seed: seed, tracks: tracks)
+    }
+    func pacedExtend(_ song: SongSnapshot, by seconds: Double, seed: UInt32, busyness: [TrackID: Double],
+                     noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing, pace: RadioPace) async throws -> SongSnapshot {
+        try await write(seconds, pace)
+        return try await fake.extend(song, by: seconds, model: .fineTuned, seed: seed, busyness: busyness,
+                                     noteLength: noteLength, music: music)
+    }
+    func releasePacedModel() {}
+
+    var currentStatus: GeneratorStatus { fake.currentStatus }
+    var finetunedStyles: Set<MusicStyle> { fake.finetunedStyles }
+    var lastLogLine: String? { nil }
+    var fullLog: String { "" }
+    func prepare(style: MusicStyle) {}
+    func restart() async throws {}
+    func generate(style: MusicStyle, model: NoteModel, length: Double, seed: UInt32?, tracks: [TrackID],
+                  busyness: [TrackID: Double], noteLength: [TrackID: Double], music: MusicSettings,
+                  keeping song: SongSnapshot?, locked: Set<TrackID>) -> AsyncThrowingStream<GenerationEvent, Error> {
+        fake.generate(style: style, model: model, length: length, seed: seed, tracks: tracks, busyness: busyness,
+                      noteLength: noteLength, music: music, keeping: song, locked: locked)
+    }
+    func extend(_ song: SongSnapshot, by seconds: Double, model: NoteModel, seed: UInt32?, busyness: [TrackID: Double],
+                noteLength: [TrackID: Double], music: MusicSettings) async throws -> SongSnapshot {
+        try await fake.extend(song, by: seconds, model: model, seed: seed, busyness: busyness, noteLength: noteLength, music: music)
+    }
+    func rewrite(track: TrackID, model: NoteModel, in song: SongSnapshot, seed: UInt32, range: ClosedRange<Double>?,
+                 busyness: Double, noteLength: Double, music: MusicSettings) async throws -> (notes: [Note], detectedKey: String?) {
+        try await fake.rewrite(track: track, model: model, in: song, seed: seed, range: range, busyness: busyness,
+                               noteLength: noteLength, music: music)
+    }
+}

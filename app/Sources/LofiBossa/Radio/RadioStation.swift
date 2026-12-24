@@ -140,6 +140,8 @@ final class RadioStation {
     @ObservationIgnored private var skippedSongID: Int?
     /// The generate or extend job running now, so `skip` can cancel it.
     @ObservationIgnored private var job: Task<SongSnapshot, Error>?
+    /// The pace of that job, changed while it runs (see `busyShareNow`).
+    @ObservationIgnored private var pace: RadioPace?
     /// Set by `retune`: the writer's next song starts with a short intro, written at full speed.
     @ObservationIgnored private var quickStartNext = false
     /// The seconds the writer is waiting to fit within the budget, while it waits (tests).
@@ -471,6 +473,7 @@ final class RadioStation {
         if isRetuning, currentMatchesSettings { isRetuning = false }
         secondsAhead = aheadNow()
         pacing = settings.budget.effective(under: conditions())
+        pace?.share = busyShareNow()
         pruneSongs()
     }
 
@@ -705,16 +708,29 @@ final class RadioStation {
         return result
     }
 
+    /// How much of the time the job running now may keep the model busy: the budget's share, or no
+    /// resting at all when someone is waiting for the music (first tune-in, a skip, a new mood) or
+    /// it is about to run out. A hot device keeps resting then, and may repeat a little.
+    private func busyShareNow() -> Double {
+        if state == .tuningIn || isRetuning || demoSongID != nil { return 1 }
+        if state != .paused, !conditions().isHot,
+           state == .fallingBehind || aheadNow() < RadioBudget.lowWater { return 1 }
+        return pacing.busyShare
+    }
+
+    private func newPace() -> RadioPace {
+        let new = RadioPace(share: busyShareNow())
+        pace = new
+        return new
+    }
+
     private func generate(_ plan: Plan, length: Double) async throws -> SongSnapshot {
         let seed = UInt32.random(in: 0...UInt32.max, using: &rng)
         let tracks = plan.song.snapshot.trackIDs
         if let paced = generator as? PacedGenerating {
-            // Someone is waiting for the music (first tune-in, or a skip): no resting between steps.
-            var pacing = pacing
-            if state == .tuningIn || isRetuning || demoSongID != nil { pacing.busyShare = 1 }
             return try await paced.pacedGenerate(style: plan.song.style, length: length, seed: seed, tracks: tracks,
                                                  busyness: plan.busyness, noteLength: plan.noteLength,
-                                                 music: plan.music, pacing: pacing)
+                                                 music: plan.music, pacing: pacing, pace: newPace())
         }
         for try await event in generator.generate(style: plan.song.style, model: plan.model, length: length, seed: seed,
                                                   tracks: tracks, busyness: plan.busyness, noteLength: plan.noteLength,
@@ -730,7 +746,7 @@ final class RadioStation {
         pacing = settings.budget.effective(under: conditions())
         if let paced = generator as? PacedGenerating {
             return try await paced.pacedExtend(song, by: seconds, seed: seed, busyness: plan.busyness,
-                                               noteLength: plan.noteLength, music: plan.music, pacing: pacing)
+                                               noteLength: plan.noteLength, music: plan.music, pacing: pacing, pace: newPace())
         }
         return try await generator.extend(song, by: seconds, model: plan.model, seed: seed, busyness: plan.busyness,
                                           noteLength: plan.noteLength, music: plan.music)

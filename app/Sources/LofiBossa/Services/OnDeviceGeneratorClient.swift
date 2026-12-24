@@ -380,15 +380,15 @@ final class OnDeviceGeneratorClient: GeneratorClient {
 // MARK: - Radio (paced jobs)
 
 /// A generator that can run the Radio's jobs at its budget's pace: the model busy for at most
-/// `busyShare` of the time (`PacedModel`), on the budget's compute unit, at utility priority.
+/// `pace.share` of the time (`PacedModel`), on the budget's compute unit, at utility priority.
 /// Clients without it (the Python server, the fake) are used through plain `generate`/`extend`.
 @MainActor
 protocol PacedGenerating: AnyObject {
     func pacedGenerate(style: MusicStyle, length: Double, seed: UInt32, tracks: [TrackID],
                        busyness: [TrackID: Double], noteLength: [TrackID: Double], music: MusicSettings,
-                       pacing: RadioPacing) async throws -> SongSnapshot
+                       pacing: RadioPacing, pace: RadioPace) async throws -> SongSnapshot
     func pacedExtend(_ song: SongSnapshot, by seconds: Double, seed: UInt32, busyness: [TrackID: Double],
-                     noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing) async throws -> SongSnapshot
+                     noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing, pace: RadioPace) async throws -> SongSnapshot
     /// Frees the Radio's own model (after the station has been stopped for a while).
     func releasePacedModel()
 }
@@ -399,10 +399,10 @@ protocol PacedGenerating: AnyObject {
 extension OnDeviceGeneratorClient: PacedGenerating {
     func pacedGenerate(style: MusicStyle, length: Double, seed: UInt32, tracks: [TrackID],
                        busyness: [TrackID: Double], noteLength: [TrackID: Double], music: MusicSettings,
-                       pacing: RadioPacing) async throws -> SongSnapshot {
+                       pacing: RadioPacing, pace: RadioPace) async throws -> SongSnapshot {
         #if canImport(CoreAI)
         let result = try await radioJob("Radio song") {
-            let paced = PacedModel(try await self.radioModel(for: style, unit: pacing.computeUnit), share: pacing.busyShare)
+            let paced = PacedModel(try await self.radioModel(for: style, unit: pacing.computeUnit), pace: pace)
             return try await Self.detached {
                 try await MusicEngine.generate(model: paced, seconds: length, seed: UInt64(seed), tracks: tracks,
                                                busyness: busyness, noteLength: noteLength, music: music)
@@ -415,12 +415,12 @@ extension OnDeviceGeneratorClient: PacedGenerating {
     }
 
     func pacedExtend(_ song: SongSnapshot, by seconds: Double, seed: UInt32, busyness: [TrackID: Double],
-                     noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing) async throws -> SongSnapshot {
+                     noteLength: [TrackID: Double], music: MusicSettings, pacing: RadioPacing, pace: RadioPace) async throws -> SongSnapshot {
         #if canImport(CoreAI)
         let notes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.notes) })
         let ids = song.trackIDs, length = song.lengthSeconds
         let result = try await radioJob("Radio extend") {
-            let paced = PacedModel(try await self.radioModel(for: song.style, unit: pacing.computeUnit), share: pacing.busyShare)
+            let paced = PacedModel(try await self.radioModel(for: song.style, unit: pacing.computeUnit), pace: pace)
             return try await Self.detached {
                 try await MusicEngine.extend(model: paced, song: notes, seconds: length, by: seconds, seed: UInt64(seed),
                                              tracks: ids, busyness: busyness, noteLength: noteLength, music: music)

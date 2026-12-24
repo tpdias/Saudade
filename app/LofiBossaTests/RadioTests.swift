@@ -31,7 +31,11 @@ final class RadioTests: XCTestCase {
         var secondsInMemory: Double {
             zip(segments, segmentEnds).filter { $0.1 > playedSeconds }.reduce(0) { $0 + $1.0.seconds(at: sampleRate) }
         }
-        func play() throws { isPlaying = true }
+        var playFailure: Error?
+        func play() throws {
+            if let playFailure { throw playFailure }
+            isPlaying = true
+        }
         func pause() { isPlaying = false }
         func stop() { isPlaying = false; playedSeconds = 0; scheduledSeconds = 0; segments = []; segmentEnds = [] }
         func setBackground(_ background: BackgroundSound) {}
@@ -256,7 +260,7 @@ final class RadioTests: XCTestCase {
         await station.pump()
         output.advance(3)
         fake.currentStatus = .ready   // the model has loaded
-        // Eco keeps 45 s ahead and 57 s of the demo are still queued: the first song is written
+        // 57 s of the demo are still queued, more than Eco waits for: the first song is written
         // anyway, at once, as the short intro.
         let deadline = Date().addingTimeInterval(5)
         while fake.generateCalls == 0, Date() < deadline { await settle(station) }

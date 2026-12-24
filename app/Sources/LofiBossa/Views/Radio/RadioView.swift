@@ -993,7 +993,7 @@ extension RadioBudget {
 
     var caption: String {
         switch self {
-        case .eco: L("Least battery and heat. Writes 45 s ahead, resting most of the time.")
+        case .eco: L("Least battery and heat. Writes about a minute ahead, resting most of the time.")
         case .balanced: L("Writes a minute and a half ahead, resting between steps.")
         case .fast: L("Writes 3 minutes ahead at full speed. Best when plugged in.")
         }

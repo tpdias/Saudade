@@ -5,9 +5,12 @@ import Foundation
 ///
 /// |            | Eco  | Balanced | Fast    |
 /// |------------|------|----------|---------|
-/// | ahead      | 45 s | 90 s     | 180 s   |
+/// | ahead      | 75 s | 90 s     | 180 s   |
 /// | busy share | 35%  | 60%      | 100%    |
 /// | unit       | ANE  | ANE      | fastest |
+///
+/// A stretch is 30 s, so Eco starts the next one with 45 s left: time to write it while resting.
+/// If less than `lowWater` is left all the same, the rests are skipped, unless the device is hot.
 enum RadioBudget: String, CaseIterable, Codable, Identifiable {
     case eco, balanced, fast
     var id: String { rawValue }
@@ -15,11 +18,14 @@ enum RadioBudget: String, CaseIterable, Codable, Identifiable {
     /// Seconds of music the station keeps written ahead of what is playing.
     var aheadSeconds: Double {
         switch self {
-        case .eco: 45
+        case .eco: 75
         case .balanced: 90
         case .fast: 180
         }
     }
+
+    /// Seconds of music left under which writing goes at full speed (unless the device is hot).
+    static let lowWater = 25.0
 
     /// The most of the wall-clock time the model may spend computing (see `PacedModel`).
     var busyShare: Double {
@@ -70,9 +76,8 @@ struct RadioConditions: Equatable {
     var thermalState: ProcessInfo.ThermalState = .nominal
     var isLowPowerMode = false
 
-    var isConstrained: Bool {
-        isLowPowerMode || thermalState == .serious || thermalState == .critical
-    }
+    var isHot: Bool { thermalState == .serious || thermalState == .critical }
+    var isConstrained: Bool { isLowPowerMode || isHot }
 
     static var current: RadioConditions {
         RadioConditions(thermalState: ProcessInfo.processInfo.thermalState,
