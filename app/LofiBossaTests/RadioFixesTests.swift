@@ -336,6 +336,34 @@ final class RadioFixesTests: XCTestCase {
         s.station.stop()
     }
 
+    /// Save, then Next: the Radio moves on, and finishes the saved song once it has written ahead.
+    func testASavedSongIsFinishedAfterNext() async throws {
+        let s = try await saveWhileWriting()
+        await s.station.skip()
+        await pump(s.station, until: { s.station.state == .playing }, "the next song plays")
+        await pump(s.station, until: { (try? stored(s))?.lengthSeconds ?? 0 >= s.song.plannedLength - 1 }, "the saved song is finished")
+        XCTAssertNotEqual(s.station.currentSong?.id, s.song.id)
+        XCTAssertEqual(try stored(s).versions.count, 1)
+        s.station.stop()
+    }
+
+    /// Next, then Save in Recently Played.
+    func testASkippedSongSavedFromTheHistoryIsFinished() async throws {
+        let (station, _) = makeStation(FakeGeneratorClient())
+        let session = AppSession(store: store, generator: FakeGeneratorClient(), radio: station)
+        station.start()
+        await pump(station, until: { station.state == .playing && station.isWriterWaitingForRoom }, "the first song plays")
+        await station.skip()
+        await pump(station, until: { station.state == .playing && station.isWriterWaitingForRoom }, "the next song plays")
+        let song = try XCTUnwrap(station.recentlyPlayed.first)
+        XCTAssertLessThan(song.writtenSeconds, song.plannedLength - 10)
+        let project = try XCTUnwrap(session.saveRadioSong(song))
+        await pump(station, until: { (self.store.projects.first { $0.id == project.id }?.lengthSeconds ?? 0) >= song.plannedLength - 1 },
+                   "the saved song is finished")
+        XCTAssertEqual(session.saveRadioSong(song)?.id, project.id)
+        station.stop()
+    }
+
     func testAFolderAndAPictureDontStopIt() async throws {
         let s = try await saveWhileWriting()
         let rain = store.createFolder(name: "Rain")

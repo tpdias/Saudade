@@ -7,7 +7,7 @@ import SwiftUI
 ///     EmptyStateView(title: "No songs yet",
 ///                    message: "Pick a mood and Saudade writes the music.",
 ///                    action: .init("Generate a Song") { session.newProject() },
-///                    secondaryAction: .init("Start Radio", glyph: .radio) { session.openRadio() })
+///                    secondaryAction: .init("Start Radio", glyph: .radio) { session.startRadio() })
 ///
 /// The illustration slot shows `illustration` when given (160 pt, 120 on iPhone) and otherwise
 /// the record (`RecordDisc`), or `glyph` drawn large. `onStage: true` sets the text in

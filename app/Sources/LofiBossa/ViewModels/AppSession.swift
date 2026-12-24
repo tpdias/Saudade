@@ -63,7 +63,7 @@ final class AppSession {
 
     private func adopt(_ station: RadioStation) {
         radioStorage = station
-        station.onSongGrew = { [weak self] in self?.radioSongGrew($0) }
+        station.onSongGrew = { [weak self] in self?.radioSongGrew($0) ?? false }
         nowPlaying.follow()
     }
 
@@ -99,12 +99,13 @@ final class AppSession {
 
     /// More of a saved song was written. It goes into the song's live copy if it has one (which
     /// saves it), else into the library's. Changed, being changed or deleted: it gets no more.
-    private func radioSongGrew(_ song: RadioSong) {
-        guard var growing = growingRadioSongs.removeValue(forKey: song.id), let kept = stored(growing.project.id) else { return }
+    private func radioSongGrew(_ song: RadioSong) -> Bool {
+        guard var growing = growingRadioSongs.removeValue(forKey: song.id), let kept = stored(growing.project.id) else { return false }
         let live = liveModel(for: kept.id)
-        guard live?.isChangingNotes != true, let longer = growing.grown(live?.project ?? kept, to: song) else { return }
+        guard live?.isChangingNotes != true, let longer = growing.grown(live?.project ?? kept, to: song) else { return false }
         if let live { live.adoptLongerSong(longer) } else { store.update(longer) }
         growingRadioSongs[song.id] = growing
+        return true
     }
 
     /// Tests pass their own `radio`, with a fake clock.

@@ -153,8 +153,13 @@ final class RadioStation {
     @ObservationIgnored private var writingSongID: Int?
     /// Set by `keepWriting`: this song is written to its end without waiting for room.
     @ObservationIgnored private var keptSongID: Int?
-    /// More of a song was written (the whole of it so far).
-    @ObservationIgnored var onSongGrew: ((RadioSong) -> Void)?
+    /// Songs that Next or a new mood ended early, by id, with what is needed to go on with them.
+    @ObservationIgnored private var cutShort: [Int: Plan] = [:]
+    /// Those of them that were saved: the writer finishes them while enough is written ahead.
+    @ObservationIgnored private var toFinish: [Plan] = []
+    @ObservationIgnored private var isFinishingSaved = false
+    /// More of a song was written (the whole of it so far). Returns whether a saved copy took it.
+    @ObservationIgnored var onSongGrew: ((RadioSong) -> Bool)?
     /// The generate or extend job running now, so `skip` can cancel it.
     @ObservationIgnored private var job: Task<SongSnapshot, Error>?
     /// The pace of that job, changed while it runs (see `busyShareNow`).
@@ -283,6 +288,8 @@ final class RadioStation {
         ticker = nil
         writingSongID = nil
         keptSongID = nil
+        cutShort = [:]
+        toFinish = []
         if let current = currentSong { remember(current) }
         output.stop()
         mixer.reset()
@@ -342,6 +349,8 @@ final class RadioStation {
         if songs.keys.max() == current.id, current.id != demoSongID {   // the writer is still on it
             skippedSongID = current.id
             job?.cancel()
+        } else if isFinishingSaved {
+            job?.cancel()   // the new music comes first; it goes on with that later
         }
         secondsAhead = aheadNow()
         await pump()
@@ -410,18 +419,20 @@ final class RadioStation {
     }
 
     /// `song` with everything written of it by now.
-    func latest(_ song: RadioSong) -> RadioSong { songs[song.id] ?? song }
+    func latest(_ song: RadioSong) -> RadioSong { songs[song.id] ?? history.first { $0.id == song.id } ?? song }
 
-    /// A song was saved: if it is still being written, it is written to its end now, even while
-    /// the Radio is paused, and `onSongGrew` tells of each new part. Next, a new mood and Turn Off
-    /// still end it. False if nothing more is coming.
+    /// A song was saved: it is written to its end, even while the Radio is paused, and
+    /// `onSongGrew` tells of each new part. One that Next or a new mood ended early is finished
+    /// while enough of the Radio is written ahead. Only Turn Off leaves it as it is. False if
+    /// nothing more is coming.
     func keepWriting(_ id: Int) -> Bool {
-        guard writingSongID == id, skippedSongID != id else { return false }
-        keptSongID = id
-        return true
+        if let plan = cutShort.removeValue(forKey: id) { toFinish.append(plan) }
+        if writingSongID == id { keptSongID = id }
+        return isWriting(id)
     }
 
-    func isWriting(_ id: Int) -> Bool { writingSongID == id }
+    /// Whether more of this song is coming, if it is kept.
+    func isWriting(_ id: Int) -> Bool { writingSongID == id || toFinish.contains { $0.song.id == id } }
 
     // MARK: History
 
@@ -704,9 +715,37 @@ final class RadioStation {
         defer { roomWanted = nil }
         // A retune doesn't wait, and nor does the rest of a song that was saved.
         while hasNoRoom(for: seconds), !quickStartNext, songID == nil || songID != keptSongID {
-            try await Task.sleep(for: timing.wait)
+            if toFinish.isEmpty { try await Task.sleep(for: timing.wait) } else { await finishSavedSong() }
+            try Task.checkCancellation()
         }
         try Task.checkCancellation()
+    }
+
+    /// Writes the next part of a saved song that was ended early.
+    private func finishSavedSong() async {
+        guard var plan = toFinish.first else { return }
+        let generation = generation, before = plan.song.writtenSeconds
+        let step = min(timing.stretch, plan.song.plannedLength - before)
+        isFinishingSaved = true
+        defer { isFinishingSaved = false }
+        var goesOn = false
+        do {
+            let current = plan.song.snapshot, asked = plan
+            let longer = try await interruptible { try await self.extend(current, by: step, asked) }
+            guard generation == self.generation else { return }
+            if longer.lengthSeconds > before + 0.5 {
+                plan.song.snapshot = keepingMix(longer, of: plan.song.snapshot)
+                let song = plan.song
+                if songs[song.id] != nil { songs[song.id] = song }
+                if let i = history.firstIndex(where: { $0.id == song.id }) { history[i] = song }
+                goesOn = onSongGrew?(song) == true && song.plannedLength - song.writtenSeconds >= 1
+            }
+        } catch {
+            guard generation == self.generation else { return }
+            goesOn = error is CancellationError   // the Radio needed the model: later
+        }
+        toFinish.removeFirst()
+        if goesOn { toFinish.insert(plan, at: 0) }
     }
 
     private func hasNoRoom(for seconds: Double) -> Bool {
@@ -787,7 +826,13 @@ final class RadioStation {
             song.snapshot = keepingMix(longer, of: song.snapshot)
             songs[song.id] = song
             queue.append(.cut(song.snapshot, songID: song.id, from: before, to: song.writtenSeconds, startsSong: false))
-            onSongGrew?(song)
+            if onSongGrew?(song) != true, keptSongID == song.id { keptSongID = nil }   // changed or deleted: no hurry
+        }
+        if skippedSongID == song.id, song.plannedLength - song.writtenSeconds >= 1 {
+            var rest = plan
+            rest.song = song
+            if keptSongID == song.id { toFinish.append(rest) } else { cutShort[song.id] = rest }
+            cutShort = cutShort.filter { $0.key > song.id - Self.historyLimit }
         }
         finished.append(song.id)
         songLog.append(RadioSongSummary(id: song.id, key: song.key, tempo: song.tempo, length: song.writtenSeconds))
