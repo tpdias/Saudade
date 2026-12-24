@@ -23,6 +23,7 @@ struct ExportSheetView: View {
         .background(Color.surface)
         .exportSheet(of: model, dismiss: dismiss)
         .sheet(isPresented: $showVideo) { VideoSoundtrackSheet(model: model) }
+        .saudadeStyle(model.project.style)   // the sheet opens outside the song's screen
     }
 
     private var form: some View {
