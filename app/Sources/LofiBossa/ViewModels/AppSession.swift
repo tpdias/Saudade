@@ -180,6 +180,15 @@ final class AppSession {
         backgroundModel?.project.id == id && backgroundModel?.isPlaying == true
     }
 
+    /// Pauses everything that can be heard: the open song, the one in the mini player, songs still
+    /// being written, and the Radio. For a call, or headphones coming out.
+    func pauseAll() {
+        activeModel?.pause()
+        backgroundModel?.pause()
+        writingModels.values.forEach { $0.pause() }
+        radioIfCreated?.pause()
+    }
+
     /// Stops and drops the song playing in the background (the mini player's close button, or
     /// something else starting to play).
     func stopBackground() {

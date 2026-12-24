@@ -66,7 +66,12 @@ struct DuoLibraryView: View {
                 }
                 .padding(.horizontal, 8)
             }
+            // On the list's page, so it doesn't cross the fold.
+            MiniPlayer()
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 8)
         }
+        .animation(.easeInOut(duration: 0.2), value: session.backgroundModel != nil)
     }
 
     private func row(_ project: Project) -> some View {

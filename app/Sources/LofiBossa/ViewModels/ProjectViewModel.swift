@@ -1332,6 +1332,7 @@ final class ProjectViewModel {
         audio.stop()
         ticker?.invalidate(); ticker = nil
         isPlaying = false
+        waitingForMore = false   // paused at the end of what is written: the next part stays quiet
     }
 
     func seek(to time: Double) {

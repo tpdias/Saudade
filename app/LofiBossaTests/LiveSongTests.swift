@@ -18,8 +18,7 @@ final class LiveSongTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        session.stopBackground()
-        session.selection = .allProjects
+        session.pauseAll()
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -297,5 +296,42 @@ final class LiveSongTests: XCTestCase {
         XCTAssertNil(session.toast)
         session.open(model.project)
         XCTAssertEqual(session.activeModel?.hasFailed, true)
+    }
+
+    // MARK: calls and headphones
+
+    func testPauseAllPausesTheMiniPlayerToo() async throws {
+        let model = try await openSong("Playing")
+        model.play()
+        session.selection = .allProjects
+        XCTAssertTrue(session.backgroundModel?.isPlaying == true)
+        session.pauseAll()
+        XCTAssertFalse(model.isPlaying)
+        XCTAssertTrue(session.backgroundModel === model, "it stays in the mini player")
+    }
+
+    func testPauseAllPausesTheOpenSongAndTheRadio() async throws {
+        let model = try await openSong("Playing")
+        model.play()
+        session.pauseAll()
+        XCTAssertFalse(model.isPlaying)
+        session.playRadio()
+        session.pauseAll()
+        XCTAssertEqual(session.radio.state, .paused)
+        session.radio.stop()
+    }
+
+    /// Waiting at the end of what is written when a call comes in: the next part stays quiet.
+    func testPauseAllAlsoStopsASongWaitingForItsNextPart() async throws {
+        let model = try await openSong("Writing")
+        writeInParts()
+        generator.partialDelay = .milliseconds(800)
+        model.generate()
+        await waitFor("the first part") { model.writtenUpTo == 8 }
+        model.seek(to: 7.95)
+        await waitFor("the end of the first part") { !model.isPlaying }
+        session.pauseAll()
+        await waitUntilIdle(model)
+        XCTAssertFalse(model.isPlaying)
     }
 }

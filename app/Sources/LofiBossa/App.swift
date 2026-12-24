@@ -119,10 +119,7 @@ struct LoFiBossaApp: App {
                     delegate.session = session   // so Cmd-Q can save an open piano roll and any edit still waiting to autosave
                     #else
                     // .playback, background audio, pause on calls and headphone unplug (HANDOFF §8)
-                    AudioSessionController.shared.activate { [session] in
-                        session.activeModel?.pause()
-                        session.radioIfCreated?.pause()
-                    }
+                    AudioSessionController.shared.activate { [session] in session.pauseAll() }
                     #endif
                 }
         }
