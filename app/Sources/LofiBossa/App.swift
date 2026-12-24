@@ -285,7 +285,7 @@ enum DevTools {
         Task {
             for i in 0...count {
                 var waited = 0
-                while station.state != .playing || station.currentSong == nil {
+                while station.state != .playing || station.currentSong == nil || station.isNextComing {
                     try? await Task.sleep(for: .milliseconds(100))
                     waited += 1
                     if waited > 600 || station.state == .idle { return }

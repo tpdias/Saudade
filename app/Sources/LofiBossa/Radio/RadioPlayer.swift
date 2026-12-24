@@ -18,12 +18,10 @@ protocol RadioOutput: AnyObject {
     /// Called when the sound stopped by itself and won't carry on until `play`: the error, or nil
     /// when there is nothing to say about it.
     var onStop: ((Error?) -> Void)? { get set }
-    /// Fades what is playing down to silence (before a skip cuts it); stays silent until `play`.
-    func fadeOut() async
-}
-
-extension RadioOutput {
-    func fadeOut() async {}
+    /// What plays fades out over `seconds` and what was queued after it is dropped, while what is
+    /// scheduled from now on fades in over it: the clock starts again at 0. Call `play` once
+    /// something is scheduled.
+    func changeOver(fade seconds: Double)
 }
 
 /// Plays the station: an `AVAudioPlayerNode` with the rendered segments queued back to back
@@ -39,6 +37,9 @@ final class RadioPlayer: RadioOutput {
     /// (Not private for the tests, which stop it the way the system does.)
     private(set) var engine = AVAudioEngine()
     private var player = AVAudioPlayerNode()
+    /// The other deck: plays the song before this one while it fades out (`changeOver`), else silent.
+    private var outgoing = AVAudioPlayerNode()
+    private var fade: Task<Void, Never>?
     private var background = BackgroundNoise()
     private let format: AVAudioFormat
     private var ambience = Ambience.none
@@ -73,8 +74,10 @@ final class RadioPlayer: RadioOutput {
 
     private func buildGraph() {
         engine.attach(player)
+        engine.attach(outgoing)
         engine.attach(background.node)
         engine.connect(player, to: engine.mainMixerNode, format: format)
+        engine.connect(outgoing, to: engine.mainMixerNode, format: format)
         engine.connect(background.node, to: engine.mainMixerNode, format: format)
         // Posted on a thread of the engine's own, where it must not be touched.
         configurationObserver = NotificationCenter.default.addObserver(
@@ -142,10 +145,12 @@ final class RadioPlayer: RadioOutput {
         try AudioSessionController.shared.reactivate()   // a call or another app may have ended it
         #endif
         try AudioGraphLock.run {
-            if needsRequeue || (hasStarted && !engine.isRunning) { requeue() }
+            if needsRequeue || (hasStarted && !engine.isRunning) {
+                endFade()   // the engine stopped underneath it
+                requeue()
+            }
             hasStarted = true
             if !engine.isRunning { try engine.start() }
-            player.volume = 1
             player.play()
         }
         isPlaying = true
@@ -155,6 +160,7 @@ final class RadioPlayer: RadioOutput {
     func pause() {
         _ = playedSeconds
         player.pause()
+        endFade()
         isPlaying = false
         background.level = 0
     }
@@ -162,6 +168,7 @@ final class RadioPlayer: RadioOutput {
     func stop() {
         recovery?.cancel()
         AudioGraphLock.run {
+            endFade()
             player.stop()
             engine.stop()
         }
@@ -175,12 +182,40 @@ final class RadioPlayer: RadioOutput {
         background.level = 0
     }
 
-    func fadeOut() async {
-        guard isPlaying else { return }
-        for step in stride(from: 0.8, through: 0, by: -0.2) {
-            player.volume = Float(step)
-            try? await Task.sleep(for: .milliseconds(60))
+    func changeOver(fade seconds: Double) {
+        endFade()   // an earlier one still under way
+        lastPlayed = 0
+        queued = []
+        queueEnd = 0
+        clockStart = 0
+        guard isPlaying, !needsRequeue, engine.isRunning else {   // nothing sounds: nothing to fade
+            AudioGraphLock.run { player.stop() }
+            return
         }
+        swap(&player, &outgoing)
+        player.volume = 0
+        let new = player, old = outgoing, began = ContinuousClock.now
+        fade = Task { [weak self] in
+            while true {
+                // Equal power, like the mixer's crossfade between songs.
+                let share = min((ContinuousClock.now - began).seconds / max(seconds, 0.01), 1)
+                new.volume = Float(sin(share * .pi / 2))
+                old.volume = Float(cos(share * .pi / 2))
+                if share >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(15))
+                if Task.isCancelled { return }
+            }
+            self?.endFade()
+        }
+    }
+
+    /// Only the new song's deck from here on, at its full level.
+    private func endFade() {
+        guard let fade else { return }
+        fade.cancel()
+        self.fade = nil
+        AudioGraphLock.run { outgoing.stop() }
+        player.volume = 1
     }
 
     func setBackground(_ sound: BackgroundSound) {
@@ -216,12 +251,15 @@ final class RadioPlayer: RadioOutput {
     private func rebuild() {
         recovery?.cancel()
         _ = playedSeconds
+        fade?.cancel()
+        fade = nil
         isPlaying = false
         needsRequeue = true
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
         AudioGraphLock.run {
             engine = AVAudioEngine()
             player = AVAudioPlayerNode()
+            outgoing = AVAudioPlayerNode()
             background = BackgroundNoise()
             buildGraph()
         }
