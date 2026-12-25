@@ -340,7 +340,8 @@ final class RadioFixesTests: XCTestCase {
     func testASavedSongIsFinishedAfterNext() async throws {
         let s = try await saveWhileWriting()
         await s.station.skip()
-        await pump(s.station, until: { s.station.state == .playing }, "the next song plays")
+        await pump(s.station, until: { s.station.state == .playing && s.station.currentSong?.id != s.song.id },
+                   "the next song plays (the one left plays on until it fades in)")
         await pump(s.station, until: { (try? stored(s))?.lengthSeconds ?? 0 >= s.song.plannedLength - 1 }, "the saved song is finished")
         XCTAssertNotEqual(s.station.currentSong?.id, s.song.id)
         XCTAssertEqual(try stored(s).versions.count, 1)

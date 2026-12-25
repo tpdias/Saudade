@@ -62,6 +62,7 @@ struct AboutSheet: View {
                     #endif
 
                     section("Credits") {
+                        credit("The name", "Saudade is a Portuguese word with no exact match in English: the warm ache of missing a person, a place or a time.")
                         credit("Music model", "Anticipatory Music Transformer by John Thickstun, David Hall, Chris Donahue and Percy Liang (Stanford CRFM), Apache 2.0. It runs on your device and never leaves it.")
                         credit("Trained on", "The Lakh MIDI Dataset by Colin Raffel, the Groove MIDI Dataset by Google Magenta and GuitarSet, all CC BY 4.0.")
                         credit("Sound", "General MIDI instruments from macOS; on iPhone and iPad, the GeneralUser GS SoundFont by S. Christian Collins.")

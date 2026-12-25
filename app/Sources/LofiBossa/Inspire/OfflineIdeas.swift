@@ -7,9 +7,12 @@ import Foundation
 /// The words cover the app's languages (English, German, Spanish, French, Italian, Portuguese
 /// and Simplified Chinese). Matching ignores case and accents.
 enum OfflineIdeas {
+    static let maxLength = 2000
+
     /// nil when nothing in the text is recognized (then the input doesn't count).
     static func idea(from text: String, explicit: Bool = true) -> SongIdea? {
-        let folded = fold(text)
+        // A whole pasted page would take seconds to look through; its start is enough.
+        let folded = fold(String(text.prefix(maxLength)))
         guard !folded.isEmpty else { return nil }
         var idea = SongIdea()
         var hits = 0

@@ -17,15 +17,6 @@ struct InspireCard: View {
     var locked = false
 
     @State private var keepPicture = true
-    @State private var choosingFile = false
-    @State private var choosingPhoto = false
-    @State private var photoItem: PhotosPickerItem?
-    /// "Use a picture for this song?" is showing (the first picture only).
-    @State private var askingConsent = false
-    /// A picture dropped before consent: used if they agree.
-    @State private var droppedPicture: Data?
-    /// Open the picker once the consent sheet or popover has gone.
-    @State private var pickAfterConsent = false
     @State private var pictureProblem: String?
     @FocusState private var wordsFocused: Bool
 
@@ -44,7 +35,7 @@ struct InspireCard: View {
             // Locked in the tutorial; the ? above still opens.
             Group {
             HStack(alignment: .top, spacing: SaudadeSpace.s12) {
-                pictureWell
+                PictureWell(model: model, problem: $pictureProblem)
                 VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                     TextField("Describe it: rainy Sunday, a little hopeful…", text: $model.text, axis: .vertical)
                         .lineLimit(2...4)
@@ -90,11 +81,78 @@ struct InspireCard: View {
         .onDisappear { model.cancel() }
     }
 
-    // MARK: Picture
+    // MARK: Balance and actions
 
-    private static let wellSize: CGFloat = 96
+    private var balance: some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            Label("Words", systemImage: "text.quote").labelStyle(.iconOnly).foregroundStyle(Color.ink2)
+            Slider(value: $model.photoShare, in: 0...1)
+                .accessibilityLabel("Picture or words")
+                .accessibilityValue(balanceDescription)
+                .accessibilityIdentifier("inspire-balance")
+            Label("Picture", systemImage: "photo").labelStyle(.iconOnly).foregroundStyle(Color.ink2)
+        }
+        .help("Which counts more: your words or the picture")
+    }
 
-    @ViewBuilder private var pictureWell: some View {
+    private var balanceDescription: String {
+        switch model.photoShare {
+        case ..<0.35: L("Mostly the words")
+        case 0.65...: L("Mostly the picture")
+        default: L("Both the same")
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            if model.state == .reading {
+                ProgressView().controlSize(.small)
+                Text("Reading…").saudadeFont(.label).foregroundStyle(Color.ink2)
+                Button("Cancel") { model.cancel() }.buttonStyle(.saudadePlain)
+            } else {
+                Button(action: read) {
+                    Label(model.idea == nil ? "Find the Mood" : "Find Again", systemImage: "sparkles")
+                }
+                .buttonStyle(.saudadeSecondary)
+                .disabled(!model.canRead)
+                .help("Reads your words and picture on this device")
+                .accessibilityIdentifier("inspire-read")
+            }
+        }
+    }
+
+    private func read() {
+        wordsFocused = false
+        model.read(length: length, avoidingTitles: takenTitles)
+    }
+
+    @ViewBuilder private var notesView: some View {
+        ForEach(model.notes, id: \.self) { note in
+            Label(note, systemImage: "info.circle").saudadeFont(.caption).foregroundStyle(Color.ink3)
+        }
+    }
+}
+
+/// The picture for a song: add one (after the consent question the first time), or see it and
+/// take it away. On the Mac and iPad one can also be dropped on it.
+struct PictureWell: View {
+    @Bindable var model: InspireModel
+    /// Why the last picture couldn't be used.
+    @Binding var problem: String?
+
+    static let size: CGFloat = 96
+
+    @State private var choosingFile = false
+    @State private var choosingPhoto = false
+    @State private var photoItem: PhotosPickerItem?
+    /// "Use a picture for this song?" is showing (the first picture only).
+    @State private var askingConsent = false
+    /// A picture dropped before consent: used if they agree.
+    @State private var droppedPicture: Data?
+    /// Open the picker once the consent sheet or popover has gone.
+    @State private var pickAfterConsent = false
+
+    var body: some View {
         Group {
             if let picture = model.picture {
                 Color.clear
@@ -118,7 +176,7 @@ struct InspireCard: View {
                 choosePictureButton
             }
         }
-        .frame(width: Self.wellSize, height: Self.wellSize)
+        .frame(width: Self.size, height: Self.size)
         #if os(macOS)
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first, let data = try? Data(contentsOf: url) else { return false }
@@ -129,7 +187,7 @@ struct InspireCard: View {
             guard let url = try? result.get() else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            if let data = try? Data(contentsOf: url) { usePicture(data) } else { pictureProblem = ProjectStore.ImageError().errorDescription }
+            if let data = try? Data(contentsOf: url) { usePicture(data) } else { problem = ProjectStore.ImageError().errorDescription }
         }
         #else
         .dropDestination(for: Data.self) { items, _ in items.first.map(receive) ?? false }
@@ -144,7 +202,7 @@ struct InspireCard: View {
             photoItem = nil
             Task {
                 if let data = try? await picked.loadTransferable(type: Data.self) { usePicture(data) }
-                else { pictureProblem = ProjectStore.ImageError().errorDescription }
+                else { problem = ProjectStore.ImageError().errorDescription }
             }
         }
         #endif
@@ -220,59 +278,8 @@ struct InspireCard: View {
     @discardableResult
     private func usePicture(_ data: Data) -> Bool {
         let ok = model.setPicture(data)
-        pictureProblem = ok ? nil : ProjectStore.ImageError().errorDescription
+        problem = ok ? nil : ProjectStore.ImageError().errorDescription
         return ok
-    }
-
-    // MARK: Balance and actions
-
-    private var balance: some View {
-        HStack(spacing: SaudadeSpace.s8) {
-            Label("Words", systemImage: "text.quote").labelStyle(.iconOnly).foregroundStyle(Color.ink2)
-            Slider(value: $model.photoShare, in: 0...1)
-                .accessibilityLabel("Picture or words")
-                .accessibilityValue(balanceDescription)
-                .accessibilityIdentifier("inspire-balance")
-            Label("Picture", systemImage: "photo").labelStyle(.iconOnly).foregroundStyle(Color.ink2)
-        }
-        .help("Which counts more: your words or the picture")
-    }
-
-    private var balanceDescription: String {
-        switch model.photoShare {
-        case ..<0.35: L("Mostly the words")
-        case 0.65...: L("Mostly the picture")
-        default: L("Both the same")
-        }
-    }
-
-    private var actions: some View {
-        HStack(spacing: SaudadeSpace.s8) {
-            if model.state == .reading {
-                ProgressView().controlSize(.small)
-                Text("Reading…").saudadeFont(.label).foregroundStyle(Color.ink2)
-                Button("Cancel") { model.cancel() }.buttonStyle(.saudadePlain)
-            } else {
-                Button(action: read) {
-                    Label(model.idea == nil ? "Find the Mood" : "Find Again", systemImage: "sparkles")
-                }
-                .buttonStyle(.saudadeSecondary)
-                .disabled(!model.canRead)
-                .help("Reads your words and picture on this device")
-                .accessibilityIdentifier("inspire-read")
-            }
-        }
-    }
-
-    private func read() {
-        wordsFocused = false
-        model.read(length: length, avoidingTitles: takenTitles)
-    }
-
-    @ViewBuilder private var notesView: some View {
-        ForEach(model.notes, id: \.self) { note in
-            Label(note, systemImage: "info.circle").saudadeFont(.caption).foregroundStyle(Color.ink3)
-        }
     }
 }
 

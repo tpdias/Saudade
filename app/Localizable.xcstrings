@@ -49328,6 +49328,446 @@
           }
         }
       }
+    },
+    "Here's your own song." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier ist dein eigener Song."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí está tu propia canción."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voici votre propre morceau."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecco il tuo brano."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aqui está a sua própria música."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是你自己的歌。"
+          }
+        }
+      }
+    },
+    "Writing “%@”. It plays as soon as its first part is ready." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ wird geschrieben. Der Song spielt, sobald sein erster Teil fertig ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribiendo «%@». Sonará en cuanto esté lista la primera parte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écriture de « %@ ». Le morceau démarre dès que sa première partie est prête."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrittura di “%@”. Parte appena la prima parte è pronta."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrevendo “%@”. Ela toca assim que a primeira parte ficar pronta."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在写“%@”。第一部分写好后就会播放。"
+          }
+        }
+      }
+    },
+    "**Saudade** is a Portuguese word for the warm ache of missing something. Here, a feeling becomes a song, written on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** ist ein portugiesisches Wort für die warme Sehnsucht nach etwas, das fehlt. Hier wird aus einem Gefühl ein Song, geschrieben auf diesem Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** es una palabra portuguesa: la cálida nostalgia de echar algo de menos. Aquí, un sentimiento se convierte en canción, escrita en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** est un mot portugais : la douce nostalgie de ce qui nous manque. Ici, un sentiment devient un morceau, écrit sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** è una parola portoghese: la dolce nostalgia di ciò che manca. Qui un sentimento diventa un brano, scritto su questo dispositivo."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** é aquela falta boa e doída de alguma coisa. Aqui, um sentimento vira música, escrita neste dispositivo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** 是一个葡萄牙语词，指思念某样东西时那种温暖的惆怅。在这里，一种心情会变成一首歌，就在这台设备上写成。"
+          }
+        }
+      }
+    },
+    "Describe it or add a picture first" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschreib ihn erst oder füge ein Bild hinzu"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero descríbela o añade una imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décrivez-le ou ajoutez d’abord une image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prima descrivilo o aggiungi un’immagine"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primeiro descreva ou adicione uma imagem"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先描述一下或添加图片"
+          }
+        }
+      }
+    },
+    "Now, your own song" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt dein eigener Song"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora, tu propia canción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À vous : votre propre morceau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ora, un brano tutto tuo"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora, a sua própria música"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在，写你自己的歌"
+          }
+        }
+      }
+    },
+    "Or start from one of these:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oder fang mit einem davon an:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O empieza con una de estas:"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ou partez de l’une de ces idées :"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppure parti da una di queste:"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ou comece com uma destas:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或者从这些开始："
+          }
+        }
+      }
+    },
+    "Rainy Sunday, a little hopeful…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verregneter Sonntag, ein wenig hoffnungsvoll …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Domingo lluvioso, con un poco de esperanza…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dimanche pluvieux, un peu plein d’espoir…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Domenica piovosa, un po’ speranzosa…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Domingo chuvoso, um pouco esperançoso…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下雨的星期天，带点希望……"
+          }
+        }
+      }
+    },
+    "What should it feel like? It's written **on this device**. The one you changed is in your **Library**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie soll er sich anfühlen? Er wird **auf diesem Gerät** geschrieben. Der Song, den du geändert hast, liegt in deiner **Mediathek**."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué debe transmitir? Se escribe **en este dispositivo**. La que cambiaste está en tu **Biblioteca**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelle ambiance voulez-vous ? Il est écrit **sur cet appareil**. Celui que vous avez modifié est dans votre **Bibliothèque**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Che sensazione deve dare? Viene scritto **su questo dispositivo**. Quello che hai modificato è nella tua **Libreria**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Que sensação ela deve passar? Ela é escrita **neste dispositivo**. A que você mudou está na sua **Biblioteca**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "想要什么感觉？它会**在这台设备上**写成。你改过的那首在**资料库**中。"
+          }
+        }
+      }
+    },
+    "Write My Song" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meinen Song schreiben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribir mi canción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrire mon morceau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrivi il mio brano"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrever minha música"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写我的歌"
+          }
+        }
+      }
+    },
+    "Saudade is a Portuguese word with no exact match in English: the warm ache of missing a person, a place or a time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade ist ein portugiesisches Wort ohne genaue Entsprechung: die warme Sehnsucht nach einem Menschen, einem Ort oder einer Zeit."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade es una palabra portuguesa sin traducción exacta: la cálida nostalgia de echar de menos a una persona, un lugar o una época."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade est un mot portugais sans équivalent exact : la douce nostalgie d’une personne, d’un lieu ou d’une époque."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade è una parola portoghese senza un equivalente esatto: la dolce nostalgia di una persona, un luogo o un tempo."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade é uma palavra sem tradução exata: a falta boa e doída de uma pessoa, um lugar ou um tempo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade 是一个没有确切译法的葡萄牙语词：思念某个人、某个地方或某段时光时那种温暖的惆怅。"
+          }
+        }
+      }
+    },
+    "The name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Name"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El nombre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nom"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il nome"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O nome"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名称"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

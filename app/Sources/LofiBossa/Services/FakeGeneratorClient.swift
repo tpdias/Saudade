@@ -18,6 +18,8 @@ final class FakeGeneratorClient: GeneratorClient {
     /// take per length here, `partialDelay` apart, then the whole take.
     var partialLengths: [Double] = []
     var partialDelay: Duration = .zero
+    /// Fail once the parts are out, before the whole take.
+    var failsAfterParts = false
     private(set) var generateCalls = 0
     private(set) var rewriteCalls: [(track: TrackID, range: ClosedRange<Double>?, busyness: Double, noteLength: Double, key: String?)] = []
     private(set) var lastGenerateBusyness: [TrackID: Double] = [:]
@@ -58,7 +60,7 @@ final class FakeGeneratorClient: GeneratorClient {
         let seed = seed ?? UInt32.random(in: 0...UInt32.max)
         let failure = failure, delay = delay
         let detectedKey = detectedKey
-        let partialLengths = partialLengths, partialDelay = partialDelay
+        let partialLengths = partialLengths, partialDelay = partialDelay, failsAfterParts = failsAfterParts
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -68,6 +70,7 @@ final class FakeGeneratorClient: GeneratorClient {
                         continuation.yield(.partial(Self.song(style: style, length: part, seed: seed, tracks: tracks, busyness: busyness)))
                         if partialDelay > .zero { try await Task.sleep(for: partialDelay) }
                     }
+                    if failsAfterParts { throw Failure() }
                     var result = Self.song(style: style, length: length, seed: seed, tracks: tracks, busyness: busyness)
                     result.detectedKey = music.key ?? detectedKey
                     result.tempo = music.tempo ?? detectedTempo

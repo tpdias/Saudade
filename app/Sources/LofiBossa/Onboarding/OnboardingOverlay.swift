@@ -66,7 +66,7 @@ private struct StepCopy {
         switch step {
         case .welcome:
             return StepCopy(title: "Make a song",
-                            body: "Saudade writes **piano, guitar, bass and drums**, right on this device.",
+                            body: "**Saudade** is a Portuguese word for the warm ache of missing something. Here, a feeling becomes a song, written on this device.",
                             action: "Start")
         case .newSong:
             return StepCopy(title: "New song",
@@ -131,11 +131,11 @@ private struct StepCopy {
                             actionEnabled: false, actionHint: "Ask for a change first")
         case .done:
             // Its song was made earlier and changed here; only new ones are written on the device.
-            return onboarding.modelReadiness == .unavailable
-                ? StepCopy(title: "It's yours", body: "The song you changed is saved in your **Library**.", action: "Done")
-                : StepCopy(title: "It's yours",
-                           body: "The song you changed is saved in your **Library**. New ones are written **on this device**.",
+            return onboarding.canWriteOwnSong
+                ? StepCopy(title: "Now, your own song",
+                           body: "What should it feel like? It's written **on this device**. The one you changed is in your **Library**.",
                            action: "Done")
+                : StepCopy(title: "It's yours", body: "The song you changed is saved in your **Library**.", action: "Done")
         }
     }
 
@@ -215,8 +215,9 @@ private struct OnboardingLayer: View {
             // of the window when that isn't on screen, as in an iPhone sheet).
             // Or by a sheet's host when it starts in there (the iPhone's Talk sheet), which the
             // root's layer is under.
-            if let celebration = onboarding.celebration, cards || anchors[celebration.origin] != nil {
-                let origin = anchors[celebration.origin].map { geo[$0] }
+            let anchor = onboarding.celebration?.origin.flatMap { anchors[$0] }
+            if let celebration = onboarding.celebration, cards || anchor != nil {
+                let origin = anchor.map { geo[$0] }
                 ConfettiBurst(origin: origin.map { CGPoint(x: $0.midX, y: $0.midY) }
                                 ?? CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.45),
                               colors: confettiColors)
@@ -225,14 +226,15 @@ private struct OnboardingLayer: View {
         }
         .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion),
                    value: onboarding.step.map(stepID))
-        .ignoresSafeArea()
+        // The last card has a text field: it moves up with the keyboard.
+        .ignoresSafeArea(onboarding.step == .done ? .container : .all)
     }
 
     private func stepID(_ step: Onboarding.Step) -> Int { step.rawValue }
 
     /// The song's style, and its four core instruments' colours.
     private var confettiColors: [Color] {
-        let style = SaudadeStyle(onboarding.song?.project.style ?? .lofi)
+        let style = SaudadeStyle(onboarding.celebratedStyle)
         return [style.glow, style.accent] + TrackID.core.map(\.stageColor) + [.white]
     }
 }
@@ -280,62 +282,112 @@ private struct ScrimShape: Shape {
 
 // MARK: - Card
 
-/// On the done card while the music model loads: New Take joins the buttons once it is ready.
-private struct ModelLoadingLine: View {
+/// The last card: an idea for a song of their own (words, a picture, or a ready-made one), the
+/// Radio, and Done. Without the music model, the Radio alone.
+private struct OwnSongForm: View {
+    let onboarding: Onboarding
+    @State private var pictureProblem: String?
+
+    private var isBusy: Bool { onboarding.ownSong != .idle }
+
     var body: some View {
-        HStack(spacing: SaudadeSpace.s8) {
-            ProgressView().controlSize(.small).tint(.white)
-            Text("Getting the music model ready…")
+        @Bindable var inspire = onboarding.inspire
+        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+            if onboarding.canWriteOwnSong {
+                Group {
+                    HStack(alignment: .top, spacing: SaudadeSpace.s12) {
+                        PictureWell(model: inspire, problem: $pictureProblem)
+                        VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                            // One line, so Return writes the song on every device.
+                            TextField("Rainy Sunday, a little hopeful…", text: $inspire.text)
+                                .textFieldStyle(.roundedBorder)
+                                .submitLabel(.go)
+                                .onSubmit { onboarding.writeOwnSong() }
+                                .accessibilityLabel("Describe the song")
+                                .accessibilityIdentifier("onboarding-own-words")
+                            Button("Write My Song") { onboarding.writeOwnSong() }
+                                .buttonStyle(OnboardingNextStyle())
+                                .disabled(!inspire.canRead)
+                                .modifier(OptionalHint(text: inspire.canRead ? nil : "Describe it or add a picture first"))
+                                .accessibilityIdentifier("onboarding-own-write")
+                        }
+                    }
+                    if let problem { message(problem) }
+                    Text("Or start from one of these:")
+                        .saudadeFont(.label).foregroundStyle(.white.opacity(0.85))
+                    WrapLayout(spacing: 8) {
+                        ForEach(Onboarding.ideas) { idea in
+                            Button(idea.name) { onboarding.writeOwnSong(from: idea) }
+                                .buttonStyle(OnboardingNextStyle(quiet: true))
+                                .accessibilityHint(LocalizedStringKey(idea.blurb))
+                                .accessibilityIdentifier("onboarding-idea-\(idea.name)")
+                        }
+                    }
+                }
+                .disabled(isBusy)
+            }
         }
-        .saudadeFont(.label)
-        .foregroundStyle(.white.opacity(0.85))
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Why the picture or the words gave no song.
+    private var problem: String? {
+        if isBusy { return nil }
+        if let pictureProblem { return pictureProblem }
+        if case .failed(let message) = onboarding.inspire.state {
+            return ([message] + onboarding.inspire.notes).joined(separator: " ")
+        }
+        return nil
+    }
+
+    private func message(_ text: String) -> some View {
+        Label(text, systemImage: "info.circle")
+            .saudadeFont(.label)
+            .foregroundStyle(.white)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("onboarding-own-problem")
     }
 }
 
-/// The done card's buttons: what to do next, then Done.
-private struct NextUpButtons: View {
+/// Under the last card's form, always on screen: what is being waited for, the Radio and Done.
+private struct OwnSongButtons: View {
     let onboarding: Onboarding
 
     var body: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: SaudadeSpace.s8) { choices }
-                VStack(alignment: .leading, spacing: SaudadeSpace.s8) { choices }
+            switch onboarding.ownSong {
+            case .reading: waiting("Reading…")
+            case .waitingForModel: waiting("Getting the music model ready…")
+            case .idle: EmptyView()
             }
-            Button("Done") { onboarding.next() }
+            HStack(spacing: SaudadeSpace.s8) {
+                Button("Radio") { onboarding.finishWithRadio() }
+                    .buttonStyle(OnboardingNextStyle(quiet: onboarding.canWriteOwnSong))
+                    .accessibilityHint("Plays music without end")
+                    .accessibilityIdentifier("onboarding-next-radio")
+                Spacer(minLength: 0)
+                Button("Done") { onboarding.next() }
+                    .buttonStyle(OnboardingSkipStyle())
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("onboarding-next")
+            }
+        }
+    }
+
+    private func waiting(_ text: LocalizedStringKey) -> some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            HStack(spacing: SaudadeSpace.s8) {
+                ProgressView().controlSize(.small).tint(.white)
+                Text(text)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button("Cancel") { onboarding.cancelOwnSong() }
                 .buttonStyle(OnboardingSkipStyle())
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("onboarding-next")
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityIdentifier("onboarding-own-cancel")
         }
-    }
-
-    @ViewBuilder private var choices: some View {
-        let offered = onboarding.nextUp
-        ForEach(offered, id: \.self) { choice in
-            Button(title(choice)) { onboarding.finish(with: choice) }
-                .buttonStyle(OnboardingNextStyle(quiet: choice != offered.first))
-                .keyboardShortcut(choice == offered.first ? .defaultAction : nil)
-                .accessibilityHint(hint(choice))
-                .accessibilityIdentifier("onboarding-next-\(choice)")
-        }
-    }
-
-    private func title(_ choice: Onboarding.NextUp) -> LocalizedStringKey {
-        switch choice {
-        case .newSong: "New Song"
-        case .newTake: "New Take"
-        case .radio: "Radio"
-        }
-    }
-
-    private func hint(_ choice: Onboarding.NextUp) -> LocalizedStringKey {
-        switch choice {
-        case .newSong: "Starts another song"
-        case .newTake: "Writes a new take of this song. This one stays in Versions."
-        case .radio: "Plays music without end"
-        }
+        .saudadeFont(.label)
+        .foregroundStyle(.white.opacity(0.85))
     }
 }
 
@@ -372,6 +424,8 @@ private struct OnboardingCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focused: Bool
     @State private var appeared = false
+    /// The last card's words and form, measured.
+    @State private var formHeight: CGFloat = 260
 
     /// The character on top of the card: the DJ to start, the writer while it writes, the
     /// headphones at the end.
@@ -385,13 +439,28 @@ private struct OnboardingCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 // The words scroll when they don't fit (the largest text sizes), so the buttons
                 // are always on screen.
-                ViewThatFits(in: .vertical) {
-                    words
-                    ScrollView { words }.scrollBounceBehavior(.basedOnSize)
+                if step == .done {
+                    // Always the same scroll view, as tall as what's in it: `ViewThatFits` would
+                    // swap the text field for another when the keyboard comes up, and lose it.
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
+                            words
+                            OwnSongForm(onboarding: onboarding)
+                        }
+                        .padding(.bottom, 2)
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { formHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: formHeight)
+                } else {
+                    ViewThatFits(in: .vertical) {
+                        words
+                        ScrollView { words }.scrollBounceBehavior(.basedOnSize)
+                    }
                 }
                 Group {
                     if step == .done {
-                        NextUpButtons(onboarding: onboarding)
+                        OwnSongButtons(onboarding: onboarding)
                     } else {
                         OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
                     }
@@ -399,10 +468,6 @@ private struct OnboardingCard: View {
                 .padding(.top, SaudadeSpace.s20)
                 if step == .writing {
                     WritingBar(progress: onboarding.writingProgress)
-                        .padding(.top, SaudadeSpace.s12)
-                }
-                if step == .done, onboarding.modelReadiness == .loading {
-                    ModelLoadingLine()
                         .padding(.top, SaudadeSpace.s12)
                 }
             }

@@ -202,7 +202,9 @@ private struct ToastModifier: ViewModifier {
                 }
             }
             .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: false), value: toast?.id)
-            .sensoryFeedback(trigger: toast?.id) { _, _ in toast.map { $0.isFailure ? .error : .success } }
+            .sensoryFeedback(trigger: toast?.id) { _, _ in
+                Haptics.areOn ? toast.map { $0.isFailure ? .error : .success } : nil
+            }
     }
 }
 
