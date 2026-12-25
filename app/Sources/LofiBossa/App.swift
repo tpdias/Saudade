@@ -127,7 +127,11 @@ struct LoFiBossaApp: App {
         .defaultSize(width: 1180, height: 760)
         #else
         // iOS can suspend or end the app at any time once it leaves the foreground.
-        .onChange(of: scenePhase) { _, phase in if phase == .background { session.saveEverything() } }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .background else { return }
+            session.saveEverything()
+            session.onboarding.openingSound.cut()   // the rain has no controls outside the app
+        }
         #endif
         .commands { AppCommands(session: session) }
     }

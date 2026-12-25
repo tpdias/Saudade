@@ -22,7 +22,7 @@ struct BackgroundSoundPicker: View {
                     }
                 }
             }
-            .sensoryFeedback(.selection, trigger: background.ambience)
+            .sensoryFeedback(.selection, trigger: background.ambience) { _, _ in Haptics.areOn }
             if background.ambience != .none {
                 LevelSlider(value: $background.level, sound: background.ambience)
                     .transition(.opacity)

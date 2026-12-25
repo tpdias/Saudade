@@ -25,7 +25,7 @@ No server, no account, no internet.
 | 📻 **Radio** | Endless lo-fi or bossa written live while you listen. Each song is written a minute ahead and crossfades into the next, within an Eco, Balanced or Fast budget. |
 | 🎬 **Soundtrack a video** | Pick a video, match the song to its length, and export the video with the music mixed in. |
 | 💬 **Talk to your song** | Ask for a change in your own words ("softer drums", "rain instead", "rewrite the bass"). Apple Intelligence reads it on the device and the change is made at once, on a card with one Undo. |
-| 🧑‍🎤 **A two-minute first launch** | A short tutorial opens a finished song (written ahead of time by the app's own model), has you drag one note in the piano roll, then change the song by talking to it. |
+| 🧑‍🎤 **A two-minute first launch** | A short tutorial opens a finished song (written ahead of time by the app's own model), has you drag one note in the piano roll, change the song by talking to it, then write one of your own from a few words, a picture or a ready-made idea. |
 
 ## What it does
 
@@ -77,7 +77,7 @@ For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run 
 
 ### A three-minute tour
 
-1. **The tutorial (about 2 minutes).** It starts on first launch: press **+**, pick **Rainy study**, press **Generate**. A finished song opens and plays. Drag the highlighted note up or down in the piano roll, then tap **Softer drums** in Talk and hear the change.
+1. **The tutorial (about 2 minutes).** It starts on first launch: press **+**, pick **Rainy study**, press **Generate**. A finished song opens and plays. Drag the highlighted note up or down in the piano roll, then tap **Softer drums** in Talk and hear the change. Last, say what your own song should feel like: the first one plays on until yours can be heard.
 2. **Generate New Take** (`⌘↩`). The model writes a fresh take on the Mac in about twenty seconds. Lock a track first and the new take is written around it.
 3. **Talk to your song** (`⌘T`). Type something like "rain instead" or "rewrite the bass". Each change can be undone from its card.
 4. **Radio** in the sidebar: endless lo-fi or bossa written live, one song ahead.

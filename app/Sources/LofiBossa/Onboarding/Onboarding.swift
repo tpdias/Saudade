@@ -13,7 +13,11 @@ import Accessibility
 ///    hand), so the tour is short and nothing waits on the model loading.
 /// 6. Drag one highlighted piano note; a loop around it plays the change back.
 /// 7. Talk: ask for a change in words.
-/// 8. "It's yours": where the song is kept, and what to do next (`NextUp`).
+/// 8. Their own song: a few words, a picture or a ready-made idea. The tutorial ends on the new
+///    song's page; the first song plays on until the new one can be heard, then confetti. Without
+///    the model: the Radio.
+///
+/// Rain and vinyl crackle play from Start until the first song (`OpeningSound`).
 ///
 /// Only on the first launch (no projects and the tutorial never finished or skipped);
 /// `--onboarding` forces it and `--onboarding-step N` jumps to a step (screenshots).
@@ -67,13 +71,14 @@ final class Onboarding {
     /// The "well done" showing now (confetti, chime): after the note is moved and after each
     /// Talk change. Never after a step that's only a button press.
     private(set) var celebration: Celebration?
+    /// The style of the song being celebrated: the confetti's colours.
+    private(set) var celebratedStyle = MusicStyle.lofi
     /// How many celebrations this run of the tutorial has had (for tests).
     @ObservationIgnored private(set) var celebrationCount = 0
 
     var isRunning: Bool { step != nil }
 
-    /// Whether the music model can write a new take yet: the done card only offers New Take
-    /// once it can (a cold first launch loads the model for ~20 s).
+    /// Whether the music model can write a song yet (a cold first launch loads it for ~20 s).
     enum ModelReadiness: Equatable {
         case ready, loading, unavailable
 
@@ -88,29 +93,100 @@ final class Onboarding {
 
     var modelReadiness: ModelReadiness { ModelReadiness(song?.status) }
 
-    /// What the last card offers besides Done.
-    enum NextUp: CaseIterable { case newSong, newTake, radio }
+    // MARK: Their own song (the last card)
 
-    /// Only what works now, New Take last to come so nothing moves under a finger. Without the
-    /// model there is still the Radio (its bundled songs).
-    var nextUp: [NextUp] {
-        guard modelReadiness != .unavailable else { return [.radio] }
-        // Not while a take asked for in Talk is written: another would only wait in line.
-        let canWriteTake = modelReadiness == .ready && song?.canGenerate == true && song?.isGeneratorBusy == false
-        return canWriteTake ? [.newSong, .radio, .newTake] : [.newSong, .radio]
+    /// Whether the last card asks for an idea. Without the model it offers the Radio (its bundled
+    /// songs) alone.
+    var canWriteOwnSong: Bool { modelReadiness != .unavailable }
+
+    /// Where the person's own song is, between their idea and its page opening.
+    enum OwnSong: Equatable {
+        case idle
+        /// The words or the picture are being read.
+        case reading
+        /// The idea is in, and the model is still loading (a cold first launch).
+        case waitingForModel
     }
+    private(set) var ownSong = OwnSong.idle
+    /// The last card's words and picture.
+    private(set) var inspire = InspireModel()
+    /// Long enough to be a song, short enough to be whole about a minute after it is asked for.
+    static let ownSongSeconds: Double = 60
+    /// The last card's ready-made ideas: one tap, nothing to read.
+    static let ideas: [ScenePreset] = ["Late night drive", "Morning coffee", "Beach sunset"]
+        .compactMap { name in ScenePreset.all.first { $0.name == name } }
+    @ObservationIgnored private var ownTask: Task<Void, Never>?
 
-    /// One of the last card's buttons: the tutorial ends and that starts.
-    func finish(with choice: NextUp) {
-        guard step == .done, let session, nextUp.contains(choice) else { return }
-        let song = song
-        finish()
-        switch choice {
-        case .newSong: session.newProject()
-        case .newTake: song?.generate()
-        case .radio: session.startRadio()
+    /// Write My Song: reads the words and the picture, then writes the song. When no mood is
+    /// found in them, the card says so (`inspire.state`) and stays.
+    func writeOwnSong() {
+        guard step == .done, ownSong == .idle, canWriteOwnSong, inspire.canRead, let session else { return }
+        ownSong = .reading
+        let taken = session.store.active.map(\.name)
+        ownTask = Task { [weak self, inspire] in
+            await inspire.readNow(length: Self.ownSongSeconds, avoidingTitles: taken)
+            guard !Task.isCancelled, let self, self.step == .done else { return }
+            guard let idea = inspire.idea else { self.ownSong = .idle; return }
+            var draft = idea.draft
+            draft.mood = nil   // the nearest mood, not one the person picked
+            draft.picture = inspire.pictureData
+            await self.write(draft, notes: inspire.notes)
         }
     }
+
+    /// One of the ready-made ideas.
+    func writeOwnSong(from idea: ScenePreset) {
+        guard step == .done, ownSong == .idle, canWriteOwnSong, let session else { return }
+        var draft = ProjectDraft()
+        draft.apply(idea)
+        draft.length = Self.ownSongSeconds
+        var rng = SystemRandomNumberGenerator()
+        draft.name = IdeaBlender.title([idea.name], mood: idea, avoiding: session.store.active.map(\.name), using: &rng)
+        ownSong = .waitingForModel
+        ownTask = Task { [weak self] in await self?.write(draft, notes: []) }
+    }
+
+    /// Back to the card's question, with what was typed still there.
+    func cancelOwnSong() {
+        ownTask?.cancel()
+        ownTask = nil
+        inspire.cancel()
+        ownSong = .idle
+    }
+
+    /// Waits for the model if it is still loading, then ends the tutorial on the new song's page.
+    /// The tutorial's song plays on in the mini player until the new one can be heard.
+    private func write(_ draft: ProjectDraft, notes: [String]) async {
+        ownSong = .waitingForModel
+        while session?.generator.currentStatus.acceptsJobs != true {
+            // It couldn't load: the card now offers the Radio.
+            guard canWriteOwnSong else { ownSong = .idle; return }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, step == .done else { return }
+        }
+        guard !Task.isCancelled, step == .done, let session else { return }
+        let first = song
+        session.showWhenFree(Toast(L("Writing “\(draft.name)”. It plays as soon as its first part is ready."), duration: 6))
+        notes.forEach { session.showWhenFree(Toast($0, duration: 6)) }
+        finish()
+        session.createProject(from: draft, generate: true)
+        guard let own = session.activeModel, own !== first else { return }
+        first?.startsOver = { [weak own] in own?.isGeneratorBusy == true }
+        own.onFirstHeard = { [weak self, weak own] in
+            if let own { self?.celebrate(.ownSong, on: own) }
+        }
+    }
+
+    /// The last card's Radio: the tutorial ends and it plays.
+    func finishWithRadio() {
+        guard step == .done, let session else { return }
+        finish()
+        session.startRadio()
+    }
+
+    /// The rain and crackle from Start until the first song plays.
+    @ObservationIgnored let openingSound = OpeningSound()
+
     /// While the New Song flow is under the tutorial, its settings are shown but locked: the
     /// song that opens is Rainy study's.
     var locksSettings: Bool { if let step { step >= .mood && step <= .generate } else { false } }
@@ -173,7 +249,9 @@ final class Onboarding {
     func next() {
         guard let step else { return }
         switch step {
-        case .welcome: go(.newSong)
+        case .welcome:
+            if session?.isAnythingPlaying == false { openingSound.start() }   // (a replay over a song)
+            go(.newSong)
         case .newSong: session?.newProject()            // `newSongOpened()` moves on
         case .mood: go(.generate)                       // the flow picks the mood itself
         case .generate: generate(name: name)            // the callout's own Generate
@@ -205,6 +283,7 @@ final class Onboarding {
             return
         }
         song = model
+        model.startsOver = { [weak self, weak model] in self?.song === model && self?.isRunning == true }
         Self.isDone = true   // the song is made: a relaunch from here starts as usual
         go(.writing)
         writingProgress = 0
@@ -240,6 +319,7 @@ final class Onboarding {
     /// a two-bar loop around it, so a change is heard within a few seconds.
     private func openSong() {
         timer?.cancel()
+        openingSound.stop()   // it fades out under the song
         writingProgress = 1
         song?.notesRevealed = nil
         guard let song, let snapshot = song.project.currentSnapshot else { go(.done); return }
@@ -425,11 +505,14 @@ final class Onboarding {
 
     /// Confetti from what was changed, a chime in the song's key, a success haptic, and a line
     /// for VoiceOver. It clears itself once the confetti has fallen.
-    func celebrate(_ kind: Celebration.Kind) {
+    func celebrate(_ kind: Celebration.Kind, on model: ProjectViewModel? = nil) {
         let celebration = Celebration(kind: kind)
         self.celebration = celebration
         celebrationCount += 1
-        if let song { CelebrationChime.play(on: song) }
+        if let song = model ?? song {
+            celebratedStyle = song.project.style
+            CelebrationChime.play(on: song)
+        }
         CelebrationHaptic.play()
         AccessibilityNotification.Announcement(celebration.spoken).post()
         Task { [weak self] in
@@ -477,6 +560,9 @@ final class Onboarding {
         timer = nil
         opening?.cancel()
         opening = nil
+        cancelOwnSong()
+        inspire = InspireModel()
+        openingSound.stop()
         song = nil
         targetNote = nil
         originalNote = nil

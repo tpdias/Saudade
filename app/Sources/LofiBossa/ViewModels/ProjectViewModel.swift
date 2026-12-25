@@ -152,6 +152,13 @@ final class ProjectViewModel {
     @ObservationIgnored var onWritten: (() -> Void)?
     /// Called when writing failed, with nothing of this song left in line.
     @ObservationIgnored var onWriteFailed: (() -> Void)?
+    /// Called once, when a take first starts playing by itself because it was just written (its
+    /// first part, or all of a short one) with the song in front. While it is set, a short take
+    /// plays by itself too: the tutorial's ending celebrates the person's own song.
+    @ObservationIgnored var onFirstHeard: (() -> Void)?
+    /// At the end of the song: start again instead of stopping (the tutorial's song, under the
+    /// tutorial and while the person's own is written). No loop shows on the ruler.
+    @ObservationIgnored var startsOver: () -> Bool = { false }
     /// Called when a change to a track's notes in the piano roll is finished (a click, or the
     /// end of a drag): the tutorial's note step moves on.
     @ObservationIgnored var onNoteEdit: (() -> Void)?
@@ -348,6 +355,8 @@ final class ProjectViewModel {
                                                          : .takeAroundLocked(seed: snapshot.seed, kept: kept),
                                       changed: Set(snapshot.trackIDs).subtracting(locked), snapshot: snapshot)
                         if resume, place() != .away { play() }
+                        if onFirstHeard != nil, !isPlaying, place() == .front { seek(to: 0); play(); firstHeard() }
+                        onFirstHeard = nil
                     }
                 }
                 // Stop ends the stream without an error: a take still part-written goes away.
@@ -401,13 +410,19 @@ final class ProjectViewModel {
             if isPianoRollOpen { closeEditor() }
             loadIntoAudio(snapshot)
             seek(to: 0)
-            if place == .front { play() }
+            if place == .front { play(); firstHeard() }
         } else {
             let resume = waitingForMore
             waitingForMore = false
             loadIntoAudio(snapshot, resumeIfPlaying: true)
             if resume, place != .away { play() }
         }
+    }
+
+    private func firstHeard() {
+        guard isPlaying, let heard = onFirstHeard else { return }
+        onFirstHeard = nil
+        heard()
     }
 
     /// Stop (or a failure) part-way through a long take: back to the take there was.
@@ -1592,6 +1607,7 @@ final class ProjectViewModel {
             return
         }
         if position >= audio.seconds + 1.5 {   // let the last notes ring out
+            if startsOver() { seek(to: 0); return }
             pause()
             seek(to: 0)
         }

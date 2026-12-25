@@ -16,16 +16,19 @@ struct Celebration: Identifiable, Equatable {
         case talk
         /// A Talk change was made, but is heard later (the next take, or once it's written).
         case talkLater
+        /// The first song of their own started playing.
+        case ownSong
     }
 
     let id = UUID()
     let kind: Kind
 
-    /// Where the burst comes from: the thing the user changed.
-    var origin: OnboardingTarget {
+    /// Where the burst comes from: the thing the user changed; nil is the middle of the window.
+    var origin: OnboardingTarget? {
         switch kind {
         case .note: .note
         case .talk, .talkLater: .talk
+        case .ownSong: nil
         }
     }
 
@@ -35,6 +38,7 @@ struct Celebration: Identifiable, Equatable {
         case .note: L("Nice! You changed a note.")
         case .talk: L("Nice! Your song changed.")
         case .talkLater: L("Nice! Your change is in.")
+        case .ownSong: L("Here's your own song.")
         }
     }
 
@@ -106,8 +110,16 @@ enum CelebrationChime {
 
 // MARK: - Haptics
 
+/// Off while the tests run: the Mac's trackpad would tap all the way through them. (The UI tests
+/// start the app on its own, with the fake generator.)
+enum Haptics {
+    static let areOn = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+        && !CommandLine.arguments.contains("--fake-generator")
+}
+
 @MainActor enum CelebrationHaptic {
     static func play() {
+        guard Haptics.areOn else { return }
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         #else

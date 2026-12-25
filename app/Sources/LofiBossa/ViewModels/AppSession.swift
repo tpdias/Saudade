@@ -259,6 +259,14 @@ final class AppSession {
         backgroundModel?.pause()
         writingModels.values.forEach { $0.pause() }
         radioIfCreated?.pause()
+        onboarding.openingSound.cut()
+    }
+
+    /// Whether a song or the Radio can be heard.
+    var isAnythingPlaying: Bool {
+        if activeModel?.isPlaying == true || backgroundModel?.isPlaying == true { return true }
+        guard let station = radioIfCreated else { return false }
+        return station.state != .idle && station.state != .paused
     }
 
     /// Stops and drops the song playing in the background (the mini player's close button, or
