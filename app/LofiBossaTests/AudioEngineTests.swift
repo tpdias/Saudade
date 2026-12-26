@@ -54,6 +54,7 @@ final class AudioEngineTests: XCTestCase {
         }
         try audio.play()
         Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(audio.engine.deviceVolume, 0, "the tests are heard through the speakers")
         audio.stop()
         XCTAssertGreaterThan(peak, 0.01, "the song played but nothing came out")
     }

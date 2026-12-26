@@ -76,6 +76,7 @@ final class RadioFixesTests: XCTestCase {
             OnDeviceGeneratorClient.radioUnit(budget.computeUnit, hasFixedUnit: fixed)
         }
         XCTAssertEqual(unit(.fast, fixed: true), unit(.balanced, fixed: true))
+        XCTAssertEqual(unit(.eco, fixed: true), .fastest, "the projects' unit: never the Neural Engine's GPU fallback")
         XCTAssertNotEqual(unit(.fast, fixed: false), unit(.balanced, fixed: false), "the Mac has a faster one")
     }
 

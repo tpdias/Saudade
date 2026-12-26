@@ -73,8 +73,8 @@ struct ValueSlider: View {
                                                    lineWidth: contrast == .increased ? 1.5 : 0.5))
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
                     .frame(width: thumb, height: thumb)
+                    .saudadeFocusRing(focused, in: Circle())   // before the offset, which moves only what is drawn
                     .offset(x: x)
-                    .saudadeFocusRing(focused, in: Circle())
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

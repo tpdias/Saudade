@@ -107,7 +107,7 @@ SwiftUI's hit testing ever crashes. `--fx piano.warmth=1,drums.grit=0.8` (with `
 exactly those per-track effects, `--fx none` renders every track unprocessed, and
 `--render-fx-popover out.png` draws the effects popover to an image. `--fake-generator` swaps
 the model for an instant, deterministic one (no Python), with `--fake-delay SECONDS` to make it
-take time. `--radio` opens the Radio and starts it (for screenshots and demo recordings), with
+take time. `--mute` keeps the app silent (the UI tests use it). `--radio` opens the Radio and starts it (for screenshots and demo recordings), with
 `--radio-mood "Beach sunset"`, `--radio-budget eco|balanced|fast` and `--radio-paused` to
 open it without playing; `--radio-history N` (with `--fake-generator`) plays N songs briefly,
 rating two of them, so Recently played and the steering readout have something to show (its

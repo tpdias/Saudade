@@ -186,3 +186,21 @@ Memory: the footprint swings between ~530 and ~640 MB (the 512-token prefill's w
 flat over 8 minutes, against 758 MB on the old path. A shorter prefill entrypoint in the export
 would lower it further (worth doing for iPhone). An fp16 cache (75 → 37 MB) and batching fixed
 notes are left out: not needed for the target, and fixed notes aren't on the radio's path.
+
+## Update: iPhone and iPad run on the CPU only (Dec 26)
+
+A first launch on an iPad Air 13-inch (M2, iOS 27.0.1) crashed while preparing the model:
+`Full compile with ANE as preferred device failed. Falling back to full compile on GPU`, then
+`LLVM ERROR: out of memory`. `SpecializationOptions(preferredComputeUnitKind:)` only prefers a
+unit and leaves the GPU allowed, and the Neural Engine can't take this export's fp32 inputs and
+outputs. `.cpuOnly` has no fallback, so `MusicModel` uses it for `.cpu`, and iPhone and iPad load
+with that. The Mac still lets Core AI decide.
+
+| | first load | peak memory, loading | prefill 512 tokens | decode |
+|---|---|---|---|---|
+| Mac (M1 Pro), Neural Engine preferred | 19.0 s | 2,933 MB | 78 ms | 12.5 ms/token |
+| Mac (M1 Pro), CPU only | 2.6 s | 218 MB | 179 ms | 16.7-19.9 ms/token |
+| iPad Air (M2), CPU only | 10.8 s | 205 MB | 184 ms | 16.7 ms/token |
+
+On the iPad, the first 32 s of a four-track song took 28 s to write, the next 64 s took 38 s, and
+memory peaked at 402 MB. Not measured: an iPhone.

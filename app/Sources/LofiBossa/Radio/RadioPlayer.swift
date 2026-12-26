@@ -157,7 +157,7 @@ final class RadioPlayer: RadioOutput {
                 requeue()
             }
             hasStarted = true
-            if !engine.isRunning { try engine.start() }
+            if !engine.isRunning { try engine.startLive() }
             engine.mainMixerNode.outputVolume = level
             player.play()
         }
