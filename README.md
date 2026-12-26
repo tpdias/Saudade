@@ -66,7 +66,7 @@ No server, no account, no internet.
 - **Model.** The [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620) (`stanford-crfm/music-small-800k`, Apache 2.0), fine-tuned once per style on openly licensed data only. It models notes and can write *around* notes that are held fixed, which is what makes rewriting one track, locking and extending possible.
 - **On the device.** `training/export_coreai.py` exports each style as a Core AI model with two entry points, `prefill` and `decode`, that share a KV cache held as model state. `Engine/Sampler.swift` is the sampling loop: instrument masks, a notes-per-second cap, key and tempo leanings, and retries against silent parts. `Engine/MusicEngine.swift` does whole songs, locked tracks, rewrites and extensions.
 - **Clean-up.** `Engine/Cleanup/` tidies each part (chord caps, thinned repeats, rests) and then arranges the parts against each other, so the piano and guitar take turns instead of stacking.
-- **Sound.** `AVAudioEngine` with one sampler per track and per-track effects. The Mac uses its built-in General MIDI bank; iOS bundles [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS).
+- **Sound.** `AVAudioEngine` with one sampler per track and per-track effects. Between them sits a sound strip of our own (`Audio/Sound/`): a small wavetable synth that blends with the recorded instrument, tone, punch, chorus, tremolo and width. An instrument nobody shaped passes through it sample for sample. The Mac uses its built-in General MIDI bank; iOS bundles [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS).
 - **Radio.** `Radio/` writes each song a minute ahead on a budget, paced so the model only works part of the time, and drops a level when the device is hot or in Low Power Mode.
 
 ## Run it
@@ -95,7 +95,7 @@ The project picks up every file under `app/Sources/LofiBossa/` by itself, so new
 
 Command-line flags, kept for this project's own testing (and handy if you're changing
 the app): `--render song.json style out.wav` renders a generator wire-format song to audio
-without a window; `--screenshot out.png [delaySeconds]` saves a picture of the window and
+without a window (`--sound "piano=Felt"` gives tracks a ready-made sound); `--screenshot out.png [delaySeconds]` saves a picture of the window and
 quits; `--window WIDTHxHEIGHT` sets an exact frame (bypassing AppKit's restored window size);
 `--demo [style] [lengthSeconds]` creates a project and generates, as the UI would, for a
 quick end-to-end check; add `--editor` to also open the piano roll once that finishes.

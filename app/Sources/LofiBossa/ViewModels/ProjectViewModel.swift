@@ -674,6 +674,7 @@ final class ProjectViewModel {
             result.tracks[i].isMuted = previous.isMuted
             result.tracks[i].isSoloed = previous.isSoloed
             result.tracks[i].effects = previous.effects
+            result.tracks[i].sound = previous.sound
             result.tracks[i].busyness = previous.busyness
             result.tracks[i].noteLength = previous.noteLength
         }
@@ -921,6 +922,7 @@ final class ProjectViewModel {
                 restored.versions[i].snapshot.tracks[t].isMuted = was.isMuted
                 restored.versions[i].snapshot.tracks[t].isSoloed = was.isSoloed
                 restored.versions[i].snapshot.tracks[t].effects = was.effects
+                restored.versions[i].snapshot.tracks[t].sound = was.sound
                 restored.versions[i].snapshot.tracks[t].busyness = was.busyness
                 restored.versions[i].snapshot.tracks[t].noteLength = was.noteLength
             }
@@ -981,6 +983,7 @@ final class ProjectViewModel {
     }
 
     func setTrackEffects(_ effects: TrackEffects, for id: TrackID) { mutateCurrentTrack(id) { $0.effects = effects } }
+    func setSound(_ sound: TrackSound?, for id: TrackID) { mutateCurrentTrack(id) { $0.sound = sound } }
     /// nil = follow the song's busyness. Takes effect on the next generate or rewrite.
     func setTrackBusyness(_ value: Double?, for id: TrackID) { mutateCurrentTrack(id) { $0.busyness = value } }
     func setTrackNoteLength(_ value: Double?, for id: TrackID) { mutateCurrentTrack(id) { $0.noteLength = value } }
