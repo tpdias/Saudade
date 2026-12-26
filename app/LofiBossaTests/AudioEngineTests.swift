@@ -306,3 +306,56 @@ final class TapeChainTests: XCTestCase {
         XCTAssertGreaterThan(wobbleDiff, 0.5, "wobble alone changed nothing")
     }
 }
+
+/// Loud moments must not clip. GeneralUser GS (iPhone and iPad) once played a grand piano chord at
+/// up to four times full scale, which was heard as a harsh burst.
+final class LoudnessTests: XCTestCase {
+    private static let phoneBank = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("SoundBank/GeneralUser-GS.sf2")
+
+    private func peak(_ song: SongSnapshot, bank: URL?) throws -> Float {
+        let audio = AudioEngine(soundBank: bank)
+        audio.applyMix(of: song)
+        audio.load(song)
+        let channels = try audio.renderPCM(tail: 0.2, includeVinyl: true, restartsLiveEngine: false)
+        return channels.joined().reduce(0) { max($0, abs($1)) }
+    }
+
+    /// Two seconds of one chord on `id`, on its own unless `band` (then every track plays).
+    private func chord(_ id: TrackID, _ instrument: String, velocity: Int, volume: Double = 0.7, band: Bool = false) -> SongSnapshot {
+        var song = SongSnapshot.empty(style: .bossa, length: 2)
+        song.effects = MixEffects(warmth: 0, reverb: 0, vinyl: 0)
+        if !song.tracks.contains(where: { $0.id == id }) { song.tracks.append(Track(id: id, instrument: instrument)) }
+        for i in song.tracks.indices {
+            guard band || song.tracks[i].id == id else { song.tracks[i].notes = []; continue }
+            if song.tracks[i].id == id { song.tracks[i].instrument = instrument }
+            song.tracks[i].volume = volume
+            song.tracks[i].notes = [36, 48, 55, 60, 64, 67].map { Note(pitch: $0, start: 0.1, duration: 1.5, velocity: velocity) }
+        }
+        return song
+    }
+
+    func testTheLoudestChordsAndAFullBandDontClip() throws {
+        for bank in [AudioEngine.defaultSoundBank, Self.phoneBank] {
+            XCTAssertLessThanOrEqual(try peak(chord(.piano, "Grand Piano", velocity: 127, volume: 1), bank: bank), 1)
+            XCTAssertLessThanOrEqual(try peak(chord(.piano, "Grand Piano", velocity: 127, volume: 1, band: true), bank: bank), 1)
+        }
+    }
+
+    /// The limiter is for the rare peak: at an ordinary velocity these don't reach it.
+    func testNoInstrumentOfThePhonesBankIsNearFullScaleByItself() throws {
+        for (id, name) in [(TrackID.piano, "Grand Piano"), (.guitar, "Steel Guitar"), (.keys, "Warm Pad"), (.vibes, "Marimba")] {
+            let level = try peak(chord(id, name, velocity: 90), bank: Self.phoneBank)
+            XCTAssertGreaterThan(level, 0.1, name)
+            XCTAssertLessThan(level, 0.9, name)
+        }
+    }
+
+    /// Under full scale the limiter does nothing: half the volume is half the level.
+    func testQuietMusicIsLeftAlone() throws {
+        let full = try peak(chord(.piano, "Grand Piano", velocity: 70, volume: 0.8), bank: Self.phoneBank)
+        let half = try peak(chord(.piano, "Grand Piano", velocity: 70, volume: 0.4), bank: Self.phoneBank)
+        XCTAssertLessThan(full, 0.9)
+        XCTAssertEqual(full, half * 2, accuracy: full * 0.02)
+    }
+}
