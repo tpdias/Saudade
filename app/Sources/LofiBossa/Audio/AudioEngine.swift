@@ -151,7 +151,7 @@ final class AudioEngine {
             if let startFailure { throw startFailure }
             if vinylGate { needsRestart = true }
             if hasRun { reloadInstruments() }
-            try engine.start()
+            try engine.startLive()
             hasRun = true
         }
     }

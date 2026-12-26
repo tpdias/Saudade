@@ -254,6 +254,7 @@ final class RadioFeaturesTests: XCTestCase {
         XCTAssertEqual(player.engine.mainMixerNode.outputVolume, 0)
         try player.play()
         XCTAssertEqual(player.engine.mainMixerNode.outputVolume, 1)
+        XCTAssertEqual(player.engine.deviceVolume, 0, "the tests are heard through the speakers")
         player.stop()
     }
 

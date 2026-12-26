@@ -65,7 +65,7 @@ final class OpeningSound {
                 engine.connect(node, to: engine.mainMixerNode, format: format)
             }
             engine.mainMixerNode.outputVolume = 0
-            do { try engine.start() } catch { return nil }
+            do { try engine.startLive() } catch { return nil }
             return engine
         }
     }

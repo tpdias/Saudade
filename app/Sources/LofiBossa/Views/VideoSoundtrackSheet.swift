@@ -138,6 +138,7 @@ struct VideoSoundtrackSheet: View {
             videoURL = url
             info = loaded
             player = AVPlayer(url: url)
+            player?.isMuted = TestRun.isMuted
             stage = .idle
         } catch {
             stage = .failed(error.localizedDescription)

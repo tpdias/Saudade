@@ -113,7 +113,7 @@ enum CelebrationChime {
 /// Off while the tests run: the Mac's trackpad would tap all the way through them. (The UI tests
 /// start the app on its own, with the fake generator.)
 enum Haptics {
-    static let areOn = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+    static let areOn = !TestRun.isUnitTests
         && !CommandLine.arguments.contains("--fake-generator")
 }
 
