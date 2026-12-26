@@ -43,7 +43,7 @@ No server, no account, no internet.
 - **Clean songs.** After the model writes, every part is tidied (chord sizes, repeats, rests, a notes-per-second cap) and the parts are arranged against each other, so they don't all play at once.
 - **Export** WAV, M4A or MIDI, for the whole song or a loop, or a video with the song mixed in.
 - **Song pictures**: a sleeve and a cover for each song, from your photos or drawn from its mood.
-- **Every layout**: Mac (sidebar, stage and inspector), iPad, iPhone, and iPhone Duo (two pages, or tabletop when half-open).
+- **Every layout**: Mac (sidebar, stage and inspector), iPad, iPhone, and iPhone Duo (the iPhone app closed; the song on one page and Sound, Versions, Notes and Talk on the other when open; above and below the fold when half-open like a laptop).
 - **Accessible**: VoiceOver labels on every control and note, Dynamic Type, Reduce Motion (the characters hold still) and Increase Contrast.
 
 ## How it works
@@ -73,7 +73,7 @@ No server, no account, no internet.
 
 **Open `app/LofiBossa.xcodeproj`, choose the `LofiBossa` scheme with My Mac, and press Run.** It needs macOS 27 and Xcode 27 (Core AI). Apple Intelligence makes Talk and Start from a picture or words smarter, but everything works without it. No network is used.
 
-For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run the music model, so it plays and edits songs but can't write new ones; use a real device or the Mac for that. Pick a Simulator on iOS 27.2: the app is built with the 27.2 SDK and won't launch on an older Simulator runtime.
+For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run the music model, so it plays and edits songs but can't write new ones; use a real device or the Mac for that. Pick a Simulator on iOS 27.2 or later: the app is built with the 27.2 SDK and won't launch on an older Simulator runtime.
 
 ### A three-minute tour
 

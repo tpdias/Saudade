@@ -4,11 +4,10 @@ import SwiftUI
 /// and fold, never the device model); everything that must survive a layout change lives in
 /// `AppSession` above this switch.
 ///
-/// Seams for the layout work: each case hands off to one view in its own folder, so the iPhone,
-/// iPad and iPhone Duo layouts can be built in parallel without touching each other's files.
-/// - `.regular` on iOS → `Views/Pad/PadRootView.swift` (the Mac layout, touch-sized)
 /// - `.compact` → `Views/Phone/PhoneRootView.swift`
-/// - `.twoPage`, `.tabletop` → `Views/Duo/DuoRootView.swift`
+/// - `.regular` on iOS → `Views/Pad/PadRootView.swift` (the Mac layout, touch-sized)
+/// - `.twoPage`, `.tabletop` → the same root with the Duo's project and Radio screens
+///   (`Views/Duo`), so the library, the sidebar and open sheets stay put as the hinge moves
 /// The Mac always gets `.regular` and the unchanged `RootView`.
 struct AdaptiveRootView: View {
     @Environment(AppSession.self) private var session
@@ -21,16 +20,17 @@ struct AdaptiveRootView: View {
                 default:
                     RootView()
                 #else
-                case .regular:
-                    PadRootView()
                 case .compact:
                     PhoneRootView()
-                case .twoPage, .tabletop:
-                    DuoRootView(mode: mode)
+                case .regular, .twoPage, .tabletop:
+                    PadRootView(mode: mode)
                 #endif
                 }
             }
             .onChange(of: mode, initial: true) { _, now in session.onboarding.layout = now }
+            // The first-launch tutorial: cards and the + coach mark (the New Song sheet hosts its
+            // own). In here, where the fold is known, so its cards keep clear of it.
+            .onboardingHost(session.onboarding, cards: true)
         }
         .environment(\.saudadeStyle, SaudadeStyle(session.activeModel?.project.style))
         .environment(\.noteClock, NoteClock { [weak session] in
@@ -45,8 +45,6 @@ struct AdaptiveRootView: View {
                 .presentationSizing(.page)
                 #endif
         }
-        // The first-launch tutorial: cards and the + coach mark (the New Song sheet hosts its own).
-        .onboardingHost(session.onboarding, cards: true)
         .onAppear {
             session.syncActiveModel(); DevTools.runDemoIfAsked(session); DevTools.runRadioIfAsked(session)
         }

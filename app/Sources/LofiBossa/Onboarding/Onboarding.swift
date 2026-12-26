@@ -61,8 +61,8 @@ final class Onboarding {
     private(set) var talkResult: TalkResult?
     /// The Talk step's reply is in (whatever it was): its Next is on.
     var talkHeard: Bool { talkResult != nil }
-    /// The layout showing (set by `AdaptiveRootView`): Talk is a sheet on a compact one, and the
-    /// Duo's tabletop pose has no notes or Talk to point at.
+    /// The layout showing (set by `AdaptiveRootView`): Talk is a sheet on a compact one,
+    /// and beside the song on every other.
     var layout: LayoutMode = .regular
     /// The compact layout's Talk sheet is up (set by `PhoneProjectView`); it draws the Talk step.
     private(set) var talkSheetOpen = false
@@ -455,8 +455,6 @@ final class Onboarding {
     enum StandIn: Equatable {
         /// Talk was closed: ask to open it again.
         case openTalk
-        /// The Duo is half folded, watch on top: neither the notes nor Talk is shown.
-        case openFlat
     }
 
     /// What the root draws instead of the step's own words, when `targetOnScreen` is false. nil:
@@ -464,11 +462,8 @@ final class Onboarding {
     func standIn(targetOnScreen: Bool) -> StandIn? {
         guard !targetOnScreen else { return nil }
         switch step {
-        case .note:
-            return layout == .tabletop && !noteMoved ? .openFlat : nil
         case .talk:
             if case .changed? = talkResult { return nil }   // done: the usual words, and Next
-            if layout == .tabletop { return .openFlat }
             if talkIsElsewhere { return nil }
             // Beside the song, a reply being read needs no card: Talk is most likely in view.
             if layout != .compact, talkSent, talkResult == nil { return nil }

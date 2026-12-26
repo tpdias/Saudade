@@ -156,7 +156,7 @@ struct ProjectScreen: View {
 
 /// Up to three band actions: the style switch, Extend, and the one primary, Generate New Take
 /// (Stop while writing).
-private struct BandActions: View {
+struct BandActions: View {
     /// Optional: the render tests draw this screen without a session.
     @Environment(AppSession.self) private var session: AppSession?
     @Bindable var model: ProjectViewModel

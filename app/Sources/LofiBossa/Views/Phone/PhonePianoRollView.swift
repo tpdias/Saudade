@@ -18,6 +18,10 @@ import SwiftUI
 struct PhonePianoRollView: View {
     @Bindable var model: ProjectViewModel
     let track: TrackID
+    /// Set when the roll is a tab of the open Duo's panel, not a screen of its own: the shape of
+    /// that panel picks the layout, and the screen's toolbar and rotation are left alone.
+    var pane: Pane?
+    enum Pane { case tall, wide }
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.saudadeStyle) private var style
     @Environment(\.colorSchemeContrast) private var contrast
@@ -36,6 +40,8 @@ struct PhonePianoRollView: View {
     @State private var topPitch: Double = 76
     @State private var gridSize: CGSize = CGSize(width: 320, height: 400)
     @State private var didPlace = false
+    /// The rows on screen when the grid was last laid out.
+    @State private var laidOutRows: Double?
 
     // gesture state
     @State private var dragKind: DragKind?
@@ -68,7 +74,7 @@ struct PhonePianoRollView: View {
     /// The song's key, when there is one to shade (never for the drums).
     private var keyRows: RollGuides.KeyRows? { RollGuides.KeyRows(key: model.displayedKey, track: track) }
 
-    private var isLandscape: Bool { verticalSizeClass == .compact }
+    private var isLandscape: Bool { pane.map { $0 == .wide } ?? (verticalSizeClass == .compact) }
     private var rowH: CGFloat { isLandscape ? SaudadeSize.Phone.pianoRowHeightLandscape : SaudadeSize.Phone.pianoRowHeight }
     private var keyW: CGFloat { SaudadeSize.Phone.pianoKeyColumn }
     private var notes: [Note] { model.displayedSnapshot?.track(track).notes ?? [] }
@@ -86,14 +92,14 @@ struct PhonePianoRollView: View {
             if !isLandscape { actionBar }
         }
         .background(Color.canvas)
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(pane == nil ? .hidden : .automatic, for: .navigationBar)
         .saudadeStyle(model.project.style)
         .onAppear {
-            PhoneOrientation.set(.allButUpsideDown)
+            if pane == nil { PhoneOrientation.set(.allButUpsideDown) }
             visibleSeconds = min(isLandscape ? 24 : 12, duration)
             if beatGrid != nil, snapChoice == "s:0.25" { snapChoice = "b:0.25" }
         }
-        .onDisappear { PhoneOrientation.set(.portrait) }
+        .onDisappear { if pane == nil { PhoneOrientation.set(.portrait) } }
         .onChange(of: isLandscape) { _, land in
             // Keep the same start; the window widens to 24 s (or back to 12 s) like the artboards.
             visibleSeconds = min(land ? 24 : 12, duration)
@@ -136,7 +142,7 @@ struct PhonePianoRollView: View {
                 undoButton
                 RollEditMenu(commands: editCommands, redo: model)
                 selectionControls
-                PhonePlayDisc(isPlaying: model.isPlaying, size: 40, action: model.togglePlay)
+                if pane == nil { PhonePlayDisc(isPlaying: model.isPlaying, size: 40, action: model.togglePlay) }
             }
         }
         .padding(.horizontal, isLandscape ? 0 : 10)
@@ -242,8 +248,10 @@ struct PhonePianoRollView: View {
     }
 
     @ViewBuilder private var selectionControls: some View {
-        Text(selected.isEmpty ? (isLandscape ? "" : L("Tap a note to select it")) : (isLandscape ? L("\(selected.count) selected") : L("\(selected.count) selected · Loudness")))
-            .saudadeFont(.label).foregroundStyle(.ink2).lineLimit(1).fixedSize()
+        if pane != .wide {
+            Text(selected.isEmpty ? (isLandscape ? "" : L("Tap a note to select it")) : (isLandscape ? L("\(selected.count) selected") : L("\(selected.count) selected · Loudness")))
+                .saudadeFont(.label).foregroundStyle(.ink2).lineLimit(1).fixedSize(horizontal: isLandscape, vertical: true)
+        }
         if !selected.isEmpty {
             Slider(value: loudnessBinding, in: 1...127) { editing in
                 editing ? model.beginNoteGesture() : model.endNoteGesture()
@@ -263,7 +271,8 @@ struct PhonePianoRollView: View {
     private var actionBar: some View {
         HStack(spacing: 6) {
             selectionControls
-            PhonePlayDisc(isPlaying: model.isPlaying, size: 44, action: model.togglePlay)
+            // In the Duo's panel the transport is right beside the roll.
+            if pane == nil { PhonePlayDisc(isPlaying: model.isPlaying, size: 44, action: model.togglePlay) }
         }
         .foregroundStyle(style.accent)
         .tint(style.accent)
@@ -420,6 +429,9 @@ struct PhonePianoRollView: View {
         .contentShape(Rectangle())
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
             gridSize = size
+            // Turned or folded, the same notes stay in the middle, not the same top row.
+            if let laidOutRows { topPitch += (Double(size.height / rowH) - laidOutRows) / 2 }
+            laidOutRows = Double(size.height / rowH)
             placeOnce()
             clampView()
         }

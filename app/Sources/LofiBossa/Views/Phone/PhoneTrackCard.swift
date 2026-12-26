@@ -19,6 +19,10 @@ struct PhoneTrackCard: View {
     let id: TrackID
     /// The Duo's outer display: a shorter lane.
     var isShort = false
+    /// The Duo in the laptop pose: name, Mute, Solo and More beside the lane, not above it.
+    var isRow = false
+    /// The lane's height where the cards share out a page (the open Duo).
+    var fittedLane: CGFloat?
     var isSelected = false
     var onOpenTrack: () -> Void
 
@@ -34,13 +38,22 @@ struct PhoneTrackCard: View {
     private var duration: Double { max(model.duration, 1) }
     private var isEmpty: Bool { track.notes.isEmpty && !isRewriting }
     private var hasSong: Bool { model.displayedSnapshot != nil }
-    private var laneHeight: CGFloat { isShort ? 64 : SaudadeSize.Phone.trackCardLane }
+    private var laneHeight: CGFloat { fittedLane ?? (isShort ? 64 : SaudadeSize.Phone.trackCardLane) }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            lane
+        Group {
+            if isRow {
+                HStack(spacing: 0) {
+                    header.frame(width: 264)
+                    lane
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    lane
+                }
+            }
         }
         .background(style.stage, in: shape)
         .overlay {
@@ -125,8 +138,10 @@ struct PhoneTrackCard: View {
                             .foregroundStyle(Color.stageInk2)
                     }
                 }
-                Text(localizedName(track.instrument)).saudadeFont(.label).foregroundStyle(Color.stageInk2)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                if !isRow {
+                    Text(localizedName(track.instrument)).saudadeFont(.label).foregroundStyle(Color.stageInk2)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -199,7 +214,9 @@ struct PhoneTrackCard: View {
             .gesture(laneGesture(width: w))
         }
         .frame(height: laneHeight)
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: SaudadeRadius.card, bottomTrailingRadius: SaudadeRadius.card,
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: isRow ? 0 : SaudadeRadius.card,
+                                          bottomTrailingRadius: SaudadeRadius.card,
+                                          topTrailingRadius: isRow ? SaudadeRadius.card : 0,
                                           style: .continuous))
         .accessibilityElement()
         .accessibilityLabel(L("\(id.title) lane, \(track.notes.count) notes"))
@@ -318,8 +335,9 @@ struct PhoneHatch: View {
 /// well. At accessibility sizes the time shows the current time only.
 struct PhoneTransport: View {
     @Bindable var model: ProjectViewModel
-    var onSound: () -> Void
-    var onVersions: () -> Void
+    /// nil where Sound and Versions are already on screen (the open Duo).
+    var onSound: (() -> Void)? = nil
+    var onVersions: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.saudadeStyle) private var style
 
@@ -367,14 +385,18 @@ struct PhoneTransport: View {
                 .padding(.leading, SaudadeSpace.s4)
             Spacer(minLength: 0)
 
-            Button(action: onSound) { Image(systemName: "slider.horizontal.3") }
-                .buttonStyle(PhoneStageIconStyle())
-                .accessibilityLabel("Sound")
-                .accessibilityIdentifier("sound")
-            Button(action: onVersions) { Image(systemName: "clock.arrow.circlepath") }
-                .buttonStyle(PhoneStageIconStyle())
-                .accessibilityLabel("Versions")
-                .accessibilityIdentifier("versions")
+            if let onSound {
+                Button(action: onSound) { Image(systemName: "slider.horizontal.3") }
+                    .buttonStyle(PhoneStageIconStyle())
+                    .accessibilityLabel("Sound")
+                    .accessibilityIdentifier("sound")
+            }
+            if let onVersions {
+                Button(action: onVersions) { Image(systemName: "clock.arrow.circlepath") }
+                    .buttonStyle(PhoneStageIconStyle())
+                    .accessibilityLabel("Versions")
+                    .accessibilityIdentifier("versions")
+            }
         }
         .padding(.horizontal, SaudadeSpace.s4)
         .frame(minHeight: SaudadeSize.Phone.transport)
