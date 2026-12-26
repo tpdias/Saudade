@@ -9,6 +9,8 @@ import Foundation
 /// | busy share | 35%  | 60%      | 100%    |
 /// | unit       | ANE  | ANE      | fastest |
 ///
+/// The units are the Mac's: iPhone and iPad always use `OnDeviceGeneratorClient.deviceUnit`.
+///
 /// A stretch is 30 s, so Eco starts the next one with 45 s left: time to write it while resting.
 /// If less than `lowWater` is left all the same, the rests are skipped, unless the device is hot.
 enum RadioBudget: String, CaseIterable, Codable, Identifiable {

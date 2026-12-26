@@ -36,10 +36,16 @@ final class MusicModel: LogitsModel {
         var errorDescription: String? { message }
     }
 
-    /// `computeUnit` nil lets Core AI choose; otherwise it's the preferred unit.
+    /// `computeUnit` nil lets Core AI choose; otherwise it's the preferred unit, with the others
+    /// still allowed. `.cpu` means only the CPU: preferring it would leave Core AI free to
+    /// prepare the model for the GPU, which needs about 3 GB.
     init(contentsOf url: URL, computeUnit: ComputeUnitKind? = nil,
          usesStream: Bool = !CommandLine.arguments.contains("--engine-sync")) async throws {
-        let options = computeUnit.map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default
+        let options: SpecializationOptions = switch computeUnit {
+        case nil: .default
+        case .cpu: .cpuOnly
+        case let unit?: SpecializationOptions(preferredComputeUnitKind: unit)
+        }
         let model = try await AIModel(contentsOf: url, options: options)
         guard let prefill = try model.loadFunction(named: "prefill"),
               let decode = try model.loadFunction(named: "decode") else {

@@ -66,10 +66,10 @@ final class OnDeviceGeneratorClient: GeneratorClient {
     /// The Radio's own model (see `PacedGenerating`), separate from `loaded`.
     private var radioModelSlot: (url: URL, unit: RadioComputeUnit, model: AnyObject)?
 
-    /// What a budget's unit comes to on a device: with one fixed unit (iPhone/iPad), "fastest" is
-    /// that one too, so a change of budget there never loads the same model again.
+    /// What a budget's unit comes to on a device: with one fixed unit (iPhone/iPad, `deviceUnit`)
+    /// every budget uses it, so a change of budget there never loads the same model again.
     nonisolated static func radioUnit(_ unit: RadioComputeUnit, hasFixedUnit: Bool) -> RadioComputeUnit {
-        hasFixedUnit ? .neuralEngine : unit
+        hasFixedUnit ? .fastest : unit
     }
     /// Project jobs and model loads, one at a time. A model holds one cache, so two songs
     /// writing at once (one still writing in the background, a Generate in another) must take
@@ -228,12 +228,13 @@ final class OnDeviceGeneratorClient: GeneratorClient {
         return try await task.value as! MusicModel
     }
 
-    /// iPhone/iPad: the Neural Engine. On the GPU, Metal's compiler turns the int8 weights back
-    /// into full numbers while preparing the model, which needs gigabytes and crashed real
-    /// devices (out of memory in MPSGraph's DequantizeOp lowering). Mac: Core AI decides.
+    /// iPhone/iPad: only the CPU. On the GPU, Metal's compiler turns the int8 weights back into
+    /// full numbers while preparing the model, which needs about 3 GB and crashed real devices
+    /// (out of memory). Preferring the Neural Engine doesn't avoid that: it can't take this
+    /// model's fp32 inputs and outputs, and Core AI then falls back to the GPU. Mac: Core AI decides.
     static var deviceUnit: ComputeUnitKind? {
         #if os(iOS)
-        return .neuralEngine
+        return .cpu
         #else
         return nil
         #endif
