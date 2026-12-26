@@ -24,6 +24,25 @@ final class BundledSoundBankTests: XCTestCase {
         }
     }
 
+    /// Where Apple's sampler loses a loop's end, it reads outside the loop's memory when a note
+    /// loops, which now and then crashes the app. `tools/fix_sound_bank.py` changes the bank so
+    /// that it finds them all.
+    func testTheSamplerFindsTheEndOfEveryLoop() throws {
+        for id in TrackID.allCases {
+            for option in id.instruments {
+                let sampler = AVAudioUnitSampler()
+                let bank = id == .drums ? kAUSampler_DefaultPercussionBankMSB : kAUSampler_DefaultMelodicBankMSB
+                try sampler.loadSoundBankInstrument(at: Self.bank, program: option.program, bankMSB: UInt8(bank), bankLSB: 0)
+                let instrument = try XCTUnwrap(sampler.auAudioUnit.fullState?["Instrument"] as? [String: Any])
+                let layers = try XCTUnwrap(instrument["Layers"] as? [[String: Any]])
+                let zones = layers.flatMap { $0["Zones"] as? [[String: Any]] ?? [] }
+                XCTAssertFalse(zones.isEmpty, option.name)
+                let lost = zones.filter { $0["loop enabled"] as? Bool == true && $0["loop end"] == nil }
+                XCTAssertEqual(lost.count, 0, "\(option.name): loops without an end")
+            }
+        }
+    }
+
     func testChangingAnInstrumentChangesTheSound() throws {
         let piano = try BankRender.render(bank: Self.bank, track: .piano, program: TrackID.piano.program(for: "Grand Piano"))
         let vibes = try BankRender.render(bank: Self.bank, track: .piano, program: TrackID.piano.program(for: "Vibraphone"))

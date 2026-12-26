@@ -2,8 +2,13 @@
 
 `GeneralUser-GS.sf2` is GeneralUser GS v2.0.3 by S. Christian Collins, downloaded from
 https://github.com/mrbumpy409/GeneralUser-GS at commit `684543d5e5efaef08d02be50dcda8d552478fa60`
-(32,319,396 bytes, SHA-256 `9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe`).
+(32,319,396 bytes, SHA-256 of the original `9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe`).
 Its license is in `LICENSE-GeneralUser-GS.txt`.
+
+The file here was changed with `tools/fix_sound_bank.py`, which the license allows. Apple's sampler
+lost the end of some loops (grand piano, strings, warm pad, music box) and now and then crashed the
+app when one of their notes looped. Run the script again after updating the bank. SHA-256 of the
+changed file: `6556d4cd775667eaaa49774e8256c94bcb8fc5ba899cd69e9733c1e17fc51e28`.
 
 It is a resource of the `LofiBossaiOS` target only. iOS has no built-in General MIDI bank, so
 `AudioEngine` loads every track's program from this file there. The Mac keeps using the system
