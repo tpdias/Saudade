@@ -83,9 +83,13 @@ final class RadioPlayer: RadioOutput {
         engine.attach(player)
         engine.attach(outgoing)
         engine.attach(background.node)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        engine.connect(outgoing, to: engine.mainMixerNode, format: format)
-        engine.connect(background.node, to: engine.mainMixerNode, format: format)
+        // The songs come limited already; two of them crossing over the background can still add up.
+        let mix = AVAudioMixerNode(), limiter = PeakLimiter.make()
+        engine.attach(mix)
+        engine.attach(limiter)
+        for node in [player, outgoing, background.node] as [AVAudioNode] { engine.connect(node, to: mix, format: format) }
+        engine.connect(mix, to: limiter, format: format)
+        engine.connect(limiter, to: engine.mainMixerNode, format: format)
         // Posted on a thread of the engine's own, where it must not be touched.
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
