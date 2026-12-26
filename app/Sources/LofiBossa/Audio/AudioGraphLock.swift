@@ -48,3 +48,19 @@ extension AVAudioEngine {
         return volume
     }
 }
+
+/// Apple's peak limiter, for the end of a chain. It leaves anything under full scale alone and
+/// turns louder moments down for an instant, where they would otherwise be cut off (a harsh,
+/// bursting sound).
+enum PeakLimiter {
+    static func make() -> AVAudioUnitEffect {
+        let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+            componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+            componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+        let unit = limiter.audioUnit
+        AudioUnitSetParameter(unit, kLimiterParam_AttackTime, kAudioUnitScope_Global, 0, 0.002, 0)
+        AudioUnitSetParameter(unit, kLimiterParam_DecayTime, kAudioUnitScope_Global, 0, 0.06, 0)
+        AudioUnitSetParameter(unit, kLimiterParam_PreGain, kAudioUnitScope_Global, 0, 0, 0)
+        return limiter
+    }
+}

@@ -2,7 +2,7 @@ import AVFoundation
 
 /// Plays a SongSnapshot: one sampler per track -> track mix -> tape EQ -> saturation -> reverb ->
 /// output, with vinyl noise and the background sound (rain, waves, noise...) mixed in after the
-/// effects. The tape's wobble (pitch bends) and pump (CC11 dips) are written into the song's MIDI
+/// effects, and a limiter last so loud moments are rounded off instead of clipping. The tape's wobble (pitch bends) and pump (CC11 dips) are written into the song's MIDI
 /// by `swapSequencer`, so live playback, exports, stems and Radio renders all sound the same.
 final class AudioEngine {
     enum ExportFormat { case wav, m4a }
@@ -21,6 +21,9 @@ final class AudioEngine {
     /// Soft tape saturation, wet up to 25% with `tape`; bypassed at 0.
     private let saturation = AVAudioUnitDistortion()
     private let reverb = AVAudioUnitReverb()
+    /// The song, the vinyl and the background together, into the limiter.
+    private let masterMix = AVAudioMixerNode()
+    private let limiter = PeakLimiter.make()
     private let vinyl = VinylNoise()
     private let background = BackgroundNoise()
     /// Created by `load` and nowhere else. It must not exist before the first song: a second
@@ -107,7 +110,7 @@ final class AudioEngine {
 
     private func buildGraph() {
         let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
-        for node in [trackMix, masterEQ, saturation, reverb, vinyl.node, background.node] as [AVAudioNode] { engine.attach(node) }
+        for node in [trackMix, masterEQ, saturation, reverb, vinyl.node, background.node, masterMix, limiter] as [AVAudioNode] { engine.attach(node) }
         for id in TrackID.allCases {
             let sampler = AVAudioUnitSampler()
             let chain = TrackChain()
@@ -122,9 +125,9 @@ final class AudioEngine {
         engine.connect(trackMix, to: masterEQ, format: format)
         engine.connect(masterEQ, to: saturation, format: format)
         engine.connect(saturation, to: reverb, format: format)
-        engine.connect(reverb, to: engine.mainMixerNode, format: format)
-        engine.connect(vinyl.node, to: engine.mainMixerNode, format: format)
-        engine.connect(background.node, to: engine.mainMixerNode, format: format)
+        for node in [reverb, vinyl.node, background.node] as [AVAudioNode] { engine.connect(node, to: masterMix, format: format) }
+        engine.connect(masterMix, to: limiter, format: format)
+        engine.connect(limiter, to: engine.mainMixerNode, format: format)
 
         let highPass = masterEQ.bands[0], lowPass = masterEQ.bands[1], bump = masterEQ.bands[2]
         highPass.filterType = .highPass
@@ -227,6 +230,21 @@ final class AudioEngine {
         AudioGraphLock.run {
             try? samplers[id]?.loadSoundBankInstrument(
                 at: soundBank, program: program, bankMSB: UInt8(bank), bankLSB: 0)
+            samplers[id]?.overallGain = id == .drums ? 0 : Self.trim(program, in: soundBank)
+        }
+    }
+
+    /// Decibels to turn a program down by. GeneralUser GS (iPhone and iPad) has a few that are far
+    /// louder than the rest: a grand piano chord came out over full scale by itself. These bring
+    /// them level with the other instruments of their track. Apple's bank (Mac) needs none.
+    static func trim(_ program: UInt8, in soundBank: URL) -> Float {
+        guard soundBank.pathExtension == "sf2" else { return 0 }
+        return switch program {
+        case 0: -8      // Grand Piano
+        case 12: -14    // Marimba
+        case 25: -4     // Steel Guitar
+        case 89: -6     // Warm Pad
+        default: 0
         }
     }
 
