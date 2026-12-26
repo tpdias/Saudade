@@ -22,40 +22,48 @@ struct LibraryContinueBand: View {
     private var showsCharacter: Bool { width >= 860 }
     /// Under this the band shrinks its sleeve and title so the buttons keep one line.
     private var isNarrow: Bool { width > 0 && width < 640 }
+    /// Under this (one page of a half-folded iPhone Duo) the buttons go below the sleeve.
+    private var isTight: Bool { width > 0 && width < 460 }
 
     var body: some View {
         let playing = session.isPlayingInBackground(project.id)
-        HStack(alignment: .center, spacing: SaudadeSpace.s24) {
-            sleeve
-            VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-                Group {
-                    if let writing = session.writingState(of: project.id) {
-                        WritingLabel(state: writing, color: style.bandInk)
-                    } else {
-                        Text("Pick up where you left off · \(ProjectCard.age(of: project.modifiedAt))")
+        VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
+            HStack(alignment: .center, spacing: isTight ? SaudadeSpace.s16 : SaudadeSpace.s24) {
+                sleeve
+                VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                    Group {
+                        if let writing = session.writingState(of: project.id) {
+                            WritingLabel(state: writing, color: style.bandInk)
+                        } else {
+                            Text("Pick up where you left off · \(ProjectCard.age(of: project.modifiedAt))")
+                        }
+                    }
+                        .saudadeFont(.meta)
+                        .foregroundStyle(style.bandInk2)
+                        .lineLimit(isTight ? 2 : 1)
+                    Text(verbatim: project.name)
+                        .saudadeFont(isNarrow ? .displayL : .displayXL)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        .minimumScaleFactor(0.6)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: Self.liner(for: project))
+                        .saudadeFont(.meta)
+                        .foregroundStyle(style.bandInk2)
+                        .lineLimit(isTight ? 2 : 1)
+                        .minimumScaleFactor(0.8)
+                    if !isTight {
+                        actions(playing: playing)
+                            .padding(.top, SaudadeSpace.s8)
                     }
                 }
-                    .saudadeFont(.meta)
-                    .foregroundStyle(style.bandInk2)
-                    .lineLimit(1)
-                Text(verbatim: project.name)
-                    .saudadeFont(isNarrow ? .displayL : .displayXL)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                    .minimumScaleFactor(0.6)
-                    .accessibilityAddTraits(.isHeader)
-                Text(verbatim: Self.liner(for: project))
-                    .saudadeFont(.meta)
-                    .foregroundStyle(style.bandInk2)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                actions(playing: playing)
-                    .padding(.top, SaudadeSpace.s8)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if isTight { actions(playing: playing) }
         }
         .padding(isNarrow ? SaudadeSpace.s20 : SaudadeSpace.s28)
         .padding(.trailing, showsCharacter ? Self.characterWidth : 0)
-        .frame(maxWidth: .infinity, minHeight: isNarrow ? 0 : 232, alignment: .leading)
+        // `minWidth: 0`: the band is as wide as its page, so `width` is the room there really is.
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: isNarrow ? 0 : 232, alignment: .leading)
         .foregroundStyle(style.bandInk)
         .background(alignment: .bottomTrailing) {
             ZStack(alignment: .bottomTrailing) {

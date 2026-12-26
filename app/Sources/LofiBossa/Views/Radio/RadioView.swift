@@ -105,6 +105,10 @@ extension View {
 struct RadioPlayerPanel: View {
     let station: RadioStation
     var compact = false
+    /// A page as short as the open Duo's: a low band with a small sleeve beside the title, so the
+    /// transport stays on the page.
+    var isShort = false
+    var laneHeight: CGFloat?
 
     @Environment(AppSession.self) private var session
     @Environment(\.saudadeStyle) private var style
@@ -121,9 +125,9 @@ struct RadioPlayerPanel: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            RadioHeroBand(station: station, compact: compact)
+            RadioHeroBand(station: station, compact: compact, isShort: isShort)
                 .fixedSize(horizontal: false, vertical: true)   // the stage, not the band, takes spare height
-            RadioLanes(station: station, compact: compact)
+            RadioLanes(station: station, compact: compact, fixedLaneHeight: laneHeight)
                 .frame(maxHeight: .infinity)
             RadioTransport(station: station, compact: compact, saved: station.songToSave.flatMap { session.savedProject(ofRadioSong: $0.id) },
                            save: { save() }, open: open)
@@ -185,15 +189,17 @@ struct RadioPlayerPanel: View {
 struct RadioHeroBand: View {
     let station: RadioStation
     var compact = false
+    var isShort = false
     @Environment(\.saudadeStyle) private var style
 
     var body: some View {
-        let layout = compact
+        let sleeve: CGFloat = isShort ? 96 : compact ? 168 : SaudadeSize.sleeveHero
+        let layout = compact && !isShort
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: SaudadeSpace.s20))
-            : AnyLayout(HStackLayout(alignment: .bottom, spacing: SaudadeSpace.s28))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: isShort ? SaudadeSpace.s16 : SaudadeSpace.s28))
         layout {
             RadioSleeve(style: station.shownStyle, song: station.shownSong, mood: station.settings.mood.name)
-                .frame(width: compact ? 168 : SaudadeSize.sleeveHero, height: compact ? 168 : SaudadeSize.sleeveHero)
+                .frame(width: sleeve, height: sleeve)
                 .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                 RadioOnAir(state: station.shownState)
@@ -690,6 +696,7 @@ struct RadioStageButtonStyle: ButtonStyle {
 struct RadioLanes: View {
     let station: RadioStation
     var compact = false
+    var fixedLaneHeight: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.saudadeStyle) private var style
@@ -698,7 +705,7 @@ struct RadioLanes: View {
     static let playheadShare = 0.4
 
     var body: some View {
-        let laneHeight: CGFloat = compact ? 56 : SaudadePlatform.current.isTouch ? 76 : 68
+        let laneHeight: CGFloat = fixedLaneHeight ?? (compact ? 56 : SaudadePlatform.current.isTouch ? 76 : 68)
         TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : 1.0 / 30, paused: !station.isSounding)) { _ in
             let song = station.currentSong
             let position = station.songPosition() ?? 0
@@ -1167,31 +1174,35 @@ struct RadioLibraryCard: View {
 }
 
 #if os(iOS)
-/// The Radio on the unfolded Duo: the player on one page, its settings on the other.
+/// The Radio on the open Duo: the player on one page, its settings on the other.
 struct DuoRadioView: View {
     let station: RadioStation
     var axis: FoldInfo.Axis = .vertical
-    @Environment(AppSession.self) private var session
 
     var body: some View {
         DuoPages(axis: axis) {
-            VStack(spacing: 0) {
-                HStack {
-                    Button { session.selection = .allProjects } label: {
-                        Label("Projects", systemImage: "chevron.left")
-                    }
-                    .saudadeFont(.body)
-                    .accessibilityIdentifier("duo-radio-back")
-                    Spacer()
+            GeometryReader { geo in
+                ScrollView {
+                    RadioPlayerPanel(station: station, compact: true, isShort: true,
+                                     laneHeight: axis == .horizontal ? 34 : nil)
+                        .frame(minHeight: geo.size.height)   // the stage takes the spare height
                 }
-                .padding(.horizontal, SaudadeSpace.s12).frame(height: SaudadeSize.Phone.hit)
-                ScrollView { RadioPlayerPanel(station: station, compact: true) }
+                .scrollBounceBehavior(.basedOnSize)
             }
+            .clipShape(RoundedRectangle(cornerRadius: axis == .vertical ? SaudadeRadius.card : 0, style: .continuous))
+            .padding(.leading, axis == .vertical ? SaudadeSpace.s16 : 0)
+            .padding(.vertical, axis == .vertical ? SaudadeSpace.s12 : 0)
         } second: {
-            ScrollView { RadioSettingsPanel(station: station).padding(SaudadeSpace.s12) }
-                .background(Color.surface, in: RoundedRectangle(cornerRadius: SaudadeRadius.card))
+            ScrollView { RadioSettingsPanel(station: station).padding(SaudadeSpace.s16) }
+                .background(Color.surface)
+                .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous))
+                .padding(.horizontal, axis == .horizontal ? SaudadeSpace.s16 : 0)
+                .padding(.vertical, axis == .vertical ? SaudadeSpace.s12 : 0)
         }
-        .padding(.top, axis == .vertical ? SaudadeSpace.s8 : 0)
+        .background(Color.canvas.ignoresSafeArea())
+        // Side by side, a title would add a bar across both pages: the band says Radio.
+        .navigationTitle(axis == .horizontal ? L("Radio") : "")
+        .navigationBarTitleDisplayMode(.inline)
         .radioStyle(station)
     }
 }

@@ -23,7 +23,7 @@ struct InspectorView: View {
 
 /// Sound: the song's recipe for the next take, then the mix and the background. Value rows with
 /// short labels; what each one does is in its tooltip.
-private struct SoundTab: View {
+struct SoundTab: View {
     @Bindable var model: ProjectViewModel
     @State private var showSongSettings = false
 
@@ -124,7 +124,7 @@ private struct SoundTab: View {
     }
 }
 
-private struct VersionsTab: View {
+struct VersionsTab: View {
     @Bindable var model: ProjectViewModel
 
     private var groups: [(day: Date, versions: [Version])] {

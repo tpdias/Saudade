@@ -148,10 +148,6 @@ private struct StepCopy {
             StepCopy(title: "Ask for a change",
                      body: "Open **Talk**, then use your own words or tap **Softer drums**.",
                      action: onboarding.talkHeard ? "Next" : nil, opensTalk: true)
-        case .openFlat:
-            StepCopy(title: "Open your phone flat",
-                     body: "This step needs the whole screen.",
-                     action: nil)
         }
     }
 }
@@ -286,6 +282,8 @@ private struct ScrimShape: Shape {
 /// Radio, and Done. Without the music model, the Radio alone.
 private struct OwnSongForm: View {
     let onboarding: Onboarding
+    /// Above the fold of a laptop-posed Duo: the ready-made ones share one line that scrolls.
+    var isShort = false
     @State private var pictureProblem: String?
 
     private var isBusy: Bool { onboarding.ownSong != .idle }
@@ -315,19 +313,27 @@ private struct OwnSongForm: View {
                     if let problem { message(problem) }
                     Text("Or start from one of these:")
                         .saudadeFont(.label).foregroundStyle(.white.opacity(0.85))
-                    WrapLayout(spacing: 8) {
-                        ForEach(Onboarding.ideas) { idea in
-                            Button(idea.name) { onboarding.writeOwnSong(from: idea) }
-                                .buttonStyle(OnboardingNextStyle(quiet: true))
-                                .accessibilityHint(LocalizedStringKey(idea.blurb))
-                                .accessibilityIdentifier("onboarding-idea-\(idea.name)")
+                    if isShort {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: SaudadeSpace.s8) { ideas }
                         }
+                    } else {
+                        WrapLayout(spacing: 8) { ideas }
                     }
                 }
                 .disabled(isBusy)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var ideas: some View {
+        ForEach(Onboarding.ideas) { idea in
+            Button(idea.name) { onboarding.writeOwnSong(from: idea) }
+                .buttonStyle(OnboardingNextStyle(quiet: true))
+                .accessibilityHint(LocalizedStringKey(idea.blurb))
+                .accessibilityIdentifier("onboarding-idea-\(idea.name)")
+        }
     }
 
     /// Why the picture or the words gave no song.
@@ -423,6 +429,7 @@ private struct OnboardingCard: View {
     @Environment(\.saudadeStyle) private var style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var focused: Bool
+    @Environment(\.foldInfo) private var fold
     @State private var appeared = false
     /// The last card's words and form, measured.
     @State private var formHeight: CGFloat = 260
@@ -433,8 +440,11 @@ private struct OnboardingCard: View {
         switch step { case .welcome: .dj; case .done, .note, .talk: .vibing; default: .thinking }
     }
 
+    /// The last card above the fold of a laptop-posed Duo: no character, so all of it shows.
+    private var isShort: Bool { step == .done && fold?.isHalfFolded == true && fold?.axis == .horizontal }
+
     var body: some View {
-        ZStack(alignment: compact ? .bottom : .center) {
+        ZStack {
             Scrim()
             VStack(alignment: .leading, spacing: 0) {
                 // The words scroll when they don't fit (the largest text sizes), so the buttons
@@ -445,7 +455,7 @@ private struct OnboardingCard: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
                             words
-                            OwnSongForm(onboarding: onboarding)
+                            OwnSongForm(onboarding: onboarding, isShort: isShort)
                         }
                         .padding(.bottom, 2)
                         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { formHeight = $0 }
@@ -472,7 +482,7 @@ private struct OnboardingCard: View {
                 }
             }
             .padding(24)
-            .padding(.top, 36)   // room for the character
+            .padding(.top, isShort ? 0 : 36)   // room for the character
             .frame(maxWidth: compact ? .infinity : 420, alignment: .leading)
             .background { OnboardingBubbleFill(radius: 24) }
             .overlay(alignment: .top) {
@@ -480,16 +490,17 @@ private struct OnboardingCard: View {
                     .frame(height: 96)
                     .offset(y: -52)
                     .scaleEffect(appeared || reduceMotion ? 1 : 0.6, anchor: .bottom)
-                    .opacity(appeared || reduceMotion ? 1 : 0)
+                    .opacity(isShort ? 0 : appeared || reduceMotion ? 1 : 0)
             }
             .scaleEffect(appeared || reduceMotion ? 1 : 0.94)
             .opacity(appeared || reduceMotion ? 1 : 0)
             .padding(.horizontal, 16)
             .padding(.bottom, compact ? 16 : 0)
-            .padding(.top, 56)
+            .padding(.top, isShort ? 16 : 56)
             .safeAreaPadding(.bottom)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(step.calloutIsModal ? .isModal : [])
+            .modifier(FirstPage(fold: fold, alignment: compact ? .bottom : .center))
         }
         .onAppear {
             focused = true
@@ -516,6 +527,24 @@ private struct OnboardingCard: View {
                 .padding(.top, SaudadeSpace.s8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// On a half-folded iPhone Duo a card stands on the first page, clear of the fold: the left one of
+/// the book, or the upper one of the laptop (the keyboard comes up on the lower).
+private struct FirstPage: ViewModifier {
+    let fold: FoldInfo?
+    let alignment: Alignment
+
+    func body(content: Content) -> some View {
+        let page = fold.flatMap { $0.isHalfFolded ? $0.frame : nil }
+        // The same views in every pose, so the last card keeps its words as the hinge moves.
+        GeometryReader { geo in
+            content
+                .frame(width: min(fold?.axis == .vertical ? page?.minX ?? .infinity : .infinity, geo.size.width),
+                       height: min(fold?.axis == .horizontal ? page?.minY ?? .infinity : .infinity, geo.size.height),
+                       alignment: alignment)
+        }
     }
 }
 

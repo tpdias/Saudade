@@ -55,7 +55,7 @@ struct PhoneProjectView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                PhoneStyleBand(model: model, compact: false, onTitle: startRename, onMeta: { sheet = .nextTake },
+                PhoneStyleBand(model: model, compact: false, isShort: isShort, onTitle: startRename, onMeta: { sheet = .nextTake },
                                onImage: { model.perform($0, choosing: $choosingImage) })
                 VStack(spacing: 0) {
                     PhoneStatusLine(model: model, showsListening: sheet != .versions, onDetails: { sheet = .log })
@@ -73,7 +73,7 @@ struct PhoneProjectView: View {
         }
         .scrollIndicators(.hidden)
         .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top > SaudadeSize.Phone.band - SaudadeSize.Phone.bandCompact
+            geo.contentOffset.y + geo.contentInsets.top > (isShort ? 80 : SaudadeSize.Phone.band) - SaudadeSize.Phone.bandCompact
         } action: { _, collapsed in
             withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
                 bandCollapsed = collapsed
@@ -107,7 +107,7 @@ struct PhoneProjectView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-        .toolbarColorScheme(style == .lofi || colorScheme == .dark ? .dark : .light, for: .navigationBar)
+        .modifier(BandToolbarScheme(onDarkBand: style == .lofi || colorScheme == .dark))
         .sheet(item: $sheet) { sheetContent($0) }
         .songImagePicker(model: model, isChoosing: $choosingImage)
         .navigationDestination(isPresented: rollIsOpen) {
@@ -137,6 +137,13 @@ struct PhoneProjectView: View {
             sheet = .talk
         }
         .onChange(of: sheet) { _, new in
+            // Opening the Duo with a sheet up: its panel shows the same thing.
+            switch new {
+            case .sound: model.inspectorTab = .sound
+            case .versions: model.inspectorTab = .versions
+            case .talk: model.inspectorTab = .talk
+            default: break
+            }
             if new == nil { sheetDetent = .medium }
             // The tutorial's Talk step is drawn in the sheet; swiped away, the root asks for it back.
             session.onboarding.talkSheetChanged(isOpen: new == .talk)
@@ -231,12 +238,12 @@ struct PhoneProjectView: View {
                 Button(action: model.cancelGenerate) {
                     Image(systemName: "stop.fill").foregroundStyle(style.onBandAction)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(style.bandAction)
+                .modifier(BandActionStyle(style: style, isPainted: isShort))
                 .accessibilityLabel(model.isGenerating ? L("Stop") : L("Leave the Line"))
                 .accessibilityHint(model.isGenerating ? L("Stops writing. Your current take stays.") : "")
                 .accessibilityIdentifier("generate-stop")
             }
+            .sharedBackgroundVisibility(isShort ? .hidden : .automatic)
         } else {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { model.generate() } label: {
@@ -244,14 +251,14 @@ struct PhoneProjectView: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(style.onBandAction)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(style.bandAction)
+                .modifier(BandActionStyle(style: style, isPainted: isShort))
                 .disabled(!model.canAskForTake)
                 .accessibilityLabel(model.project.hasGenerated ? L("Generate New Take") : L("Generate"))
                 .accessibilityHint(model.writingBlocker ?? (model.lockedTracks.isEmpty ? L("Writes a new take of every track")
                                    : L("Writes a new take around the locked tracks")))
                 .accessibilityIdentifier("generate")
             }
+            .sharedBackgroundVisibility(isShort ? .hidden : .automatic)
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) { moreMenu }
@@ -352,6 +359,58 @@ struct PhoneProjectView: View {
     }
 }
 
+/// New Take and Stop, always on the band: the system's tinted glass. On the closed Duo the bar's
+/// glass follows the appearance and deepens the tint, so there the capsule is painted.
+private struct BandActionStyle: ViewModifier {
+    let style: SaudadeStyle
+    let isPainted: Bool
+
+    func body(content: Content) -> some View {
+        if isPainted {
+            content.buttonStyle(Painted(fill: style.bandAction))
+        } else {
+            content.buttonStyle(.glassProminent).tint(style.bandAction)
+        }
+    }
+
+    private struct Painted: ButtonStyle {
+        let fill: Color
+        @Environment(\.isEnabled) private var isEnabled
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .padding(.horizontal, SaudadeSpace.s16)
+                .frame(minWidth: SaudadeSize.Phone.hit, minHeight: SaudadeSize.Phone.hit)
+                .background(fill, in: Capsule())
+                .contentShape(Capsule())
+                .opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.8 : 1)
+        }
+    }
+}
+
+/// The bar's icons match the band they float on. On the closed Duo the bar stands beside the
+/// song instead, over the canvas, and follows the appearance.
+struct BandToolbarScheme: ViewModifier {
+    let onDarkBand: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            BesideOrAbove(onDarkBand: onDarkBand, content: content)
+        } else {
+            content.toolbarColorScheme(onDarkBand ? .dark : .light, for: .navigationBar)
+        }
+    }
+
+    @available(iOS 27.1, *)
+    private struct BesideOrAbove: View {
+        let onDarkBand: Bool
+        let content: Content
+        @Environment(\.toolbarVerticalEdge) private var edge
+        var body: some View {
+            content.toolbarColorScheme(edge != nil ? nil : onDarkBand ? .dark : .light, for: .navigationBar)
+        }
+    }
+}
+
 // MARK: - StyleBand
 
 /// The StyleBand on iPhone (components/StyleBand): 148 pt with the 88 pt sleeve, the liner-note
@@ -361,6 +420,8 @@ struct PhoneProjectView: View {
 struct PhoneStyleBand: View {
     @Bindable var model: ProjectViewModel
     let compact: Bool
+    /// The closed Duo: a smaller sleeve, so more of the song shows.
+    var isShort = false
     var onTitle: () -> Void
     var onMeta: () -> Void
     var onImage: (SongImageAction) -> Void = { _ in }
@@ -380,6 +441,7 @@ struct PhoneStyleBand: View {
     /// At accessibility sizes the sleeve sits above the text, so the meta line and name get the
     /// full width and wrap instead of truncating.
     private var fullBand: some View {
+        let sleeve = isShort ? 64 : SaudadeSize.Phone.sleeve
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: SaudadeSpace.s12))
             : AnyLayout(HStackLayout(alignment: .bottom, spacing: SaudadeSpace.s16))
@@ -388,10 +450,10 @@ struct PhoneStyleBand: View {
                 SongImageMenuItems(hasPicture: model.hasPicture, perform: onImage)
             } label: {
                 SongSleeve(style: style, image: model.picture)
-                    .frame(width: SaudadeSize.Phone.sleeve, height: SaudadeSize.Phone.sleeve)
+                    .frame(width: sleeve, height: sleeve)
                     .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
                     .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
-                    .editablePictureBadge(sleeveSize: SaudadeSize.Phone.sleeve)
+                    .editablePictureBadge(sleeveSize: sleeve)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Song picture")
@@ -417,8 +479,9 @@ struct PhoneStyleBand: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, SaudadeSpace.s16)
-        .padding(.vertical, SaudadeSpace.s16)
-        .frame(minHeight: SaudadeSize.Phone.band, alignment: .bottom)
+        .padding(.top, isShort ? SaudadeSpace.s4 : SaudadeSpace.s16)
+        .padding(.bottom, isShort ? SaudadeSpace.s12 : SaudadeSpace.s16)
+        .frame(minHeight: isShort ? 0 : SaudadeSize.Phone.band, alignment: .bottom)
     }
 
     private var compactBand: some View {

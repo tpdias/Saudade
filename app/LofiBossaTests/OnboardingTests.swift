@@ -355,13 +355,10 @@ final class OnboardingTests: XCTestCase {
         onboarding.generate(name: "Rainy Study")
         onboarding.next()
         XCTAssertNil(onboarding.standIn(targetOnScreen: false), "the note step keeps its own words")
-        onboarding.layout = .tabletop
-        XCTAssertEqual(onboarding.standIn(targetOnScreen: false), .openFlat)
         XCTAssertNil(onboarding.standIn(targetOnScreen: true))
         try moveTheNote(session)
         XCTAssertNil(onboarding.standIn(targetOnScreen: false), "done: Next is all that's left")
         onboarding.next()
-        XCTAssertEqual(onboarding.standIn(targetOnScreen: false), .openFlat)
 
         onboarding.layout = .compact
         XCTAssertTrue(onboarding.talkIsElsewhere, "the sheet is on its way")

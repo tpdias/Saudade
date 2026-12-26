@@ -278,13 +278,24 @@ func phoneLabelStep(for duration: Double) -> Double {
 /// it as they appear. iPad ignores it (`.all`).
 enum PhoneOrientation {
     @MainActor static var allowed: UIInterfaceOrientationMask = .all
+    /// An iPhone that folds is never locked: held upright and opened, its inner display is wide,
+    /// and a portrait lock left the app lying on its side there.
+    @MainActor static var deviceFolds = false {
+        didSet { if deviceFolds, !oldValue { apply(.all) } }
+    }
 
     @MainActor static func set(_ mask: UIInterfaceOrientationMask) {
-        guard UIDevice.current.userInterfaceIdiom == .phone, allowed != mask else { return }
+        guard UIDevice.current.userInterfaceIdiom == .phone, !deviceFolds else { return }
+        apply(mask)
+    }
+
+    @MainActor private static func apply(_ mask: UIInterfaceOrientationMask) {
+        guard allowed != mask else { return }
         allowed = mask
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            if mask == .portrait {
+            // Only when it lies on its side: iOS holds on to the request, also past an unlock.
+            if mask == .portrait, !scene.effectiveGeometry.interfaceOrientation.isPortrait {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
             }
         }

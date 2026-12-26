@@ -16,9 +16,7 @@ import SwiftUI
 struct DuoFoldSensor: ViewModifier {
     @Binding var fold: FoldInfo?
 
-    enum HingeStatus: String { case closed, partiallyOpen, fullyOpen }
-
-    @State private var hinge: HingeStatus?
+    @State private var hinge: FoldInfo.HingeStatus?
     @State private var divisions: [CGRect] = []
 
     func body(content: Content) -> some View {
@@ -26,12 +24,16 @@ struct DuoFoldSensor: ViewModifier {
             content
                 .onHingeChange { _, new in
                     hinge = new.hinge.map(Self.status)
+                    if new.hinge != nil { PhoneOrientation.deviceFolds = true }
                     update()
                 }
                 .onGeometryChange(for: [CGRect].self) { proxy in
                     let origin = proxy.frame(in: .global).origin
-                    return proxy.reservedRegions(kind: .division)
-                        .filter(\.isActive)
+                    // Flat, the fold is still there but inactive: asking for it too keeps the
+                    // same two pages flat and half folded.
+                    return proxy.reservedRegions(kind: .division, options: .includeInactive)
+                        // Only a fold that divides this window (in Split View it runs along its edge).
+                        .filter { FoldInfo.crosses($0.frame, proxy.size) }
                         .map { $0.frame.offsetBy(dx: origin.x, dy: origin.y) }
                 } action: { regions in
                     divisions = regions
@@ -43,7 +45,7 @@ struct DuoFoldSensor: ViewModifier {
     }
 
     @available(iOS 27.1, *)
-    private static func status(_ hinge: DeviceHinge) -> HingeStatus {
+    private static func status(_ hinge: DeviceHinge) -> FoldInfo.HingeStatus {
         switch hinge.status {
         case .closed: .closed
         case .partiallyOpen: .partiallyOpen
@@ -52,18 +54,11 @@ struct DuoFoldSensor: ViewModifier {
     }
 
     private func update() {
-        let new = Self.foldInfo(hinge: hinge, divisions: divisions)
+        let new = FoldInfo(hinge: hinge, divisions: divisions)
         if CommandLine.arguments.contains("--log-fold") {
             print("DUOFOLD hinge=\(hinge?.rawValue ?? "none") divisions=\(divisions) -> \(String(describing: new))")
         }
         if new != fold { fold = new }
-    }
-
-    /// Pure mapping, kept separate so it reads as the rule in HANDOFF §2.1.
-    static func foldInfo(hinge: HingeStatus?, divisions: [CGRect]) -> FoldInfo? {
-        guard hinge != .closed, let division = divisions.first else { return nil }
-        let axis: FoldInfo.Axis = division.height >= division.width ? .vertical : .horizontal
-        return FoldInfo(axis: axis, isHalfFolded: hinge == .partiallyOpen, frame: division)
     }
 }
 #endif

@@ -1,11 +1,10 @@
 import SwiftUI
 
 #if os(iOS)
-// The recipe for the next take: style, length, seed, key and the song settings. On iPhone they
-// live in the Next Take sheet (`PhoneNextTakeSheet`); the iPhone Duo's song page keeps them as a
-// strip of small controls (`PhoneRecipeStrip`).
+// The recipe for the next take, as the iPhone's Next Take sheet (`PhoneNextTakeSheet`) shows it:
+// length, seed, key and the song settings.
 
-/// A small control in the Duo strip: 36 pt, `radius-tile` (not a capsule: capsules are only for
+/// A small control (the piano roll's options): 36 pt, `radius-tile` (not a capsule: capsules are only for
 /// band actions and the play disc), 1 pt `control-stroke`; selected fills with the style wash.
 struct PhoneChipStyle: ButtonStyle {
     var isOn = false
@@ -28,84 +27,6 @@ struct PhoneChipStyle: ButtonStyle {
                 .overlay(shape.strokeBorder(isOn ? style.accent : Color.controlStroke, lineWidth: SaudadeStroke.control))
                 .saudadeHitTarget(shape)
         }
-    }
-}
-
-/// The Duo strip: Style, Length, Seed and song settings, then Generate.
-struct PhoneRecipeStrip: View {
-    @Bindable var model: ProjectViewModel
-    @State private var showLength = false
-    @State private var showSeed = false
-    @State private var showSettings = false
-
-    private var isWaiting: Bool { !model.status.acceptsJobs || model.writingBlocker != nil }
-
-    var body: some View {
-        HStack(spacing: SaudadeSpace.s8) {
-            ScrollView(.horizontal) {
-                HStack(spacing: SaudadeSpace.s8) {
-                    Menu {
-                        Picker("Style", selection: Binding(get: { model.project.style }, set: { model.setStyle($0) })) {
-                            ForEach(MusicStyle.allCases) { Text($0.title).tag($0) }
-                        }
-                    } label: {
-                        Label(model.project.style.title, systemImage: "chevron.down").labelStyle(.titleOnly)
-                    }
-                    .buttonStyle(PhoneChipStyle())
-                    .accessibilityLabel("Style, \(model.project.style.title)")
-
-                    Button { showLength = true } label: { Text(formatTimecode(model.project.lengthSeconds)).monospacedDigit() }
-                        .buttonStyle(PhoneChipStyle())
-                        .accessibilityLabel("Length, \(formatTimecode(model.project.lengthSeconds))")
-                        .popover(isPresented: $showLength) {
-                            PhoneLengthControl(model: model).padding(SaudadeSpace.s16).frame(width: 280)
-                                .presentationCompactAdaptation(.popover)
-                        }
-
-                    Button { showSeed = true } label: {
-                        Label { (model.displaySeed.map { Text(verbatim: String($0)) } ?? Text("Random")).monospacedDigit() }
-                            icon: { Image(systemName: "dice") }
-                    }
-                    .buttonStyle(PhoneChipStyle(isOn: model.isDiceOn))
-                    .accessibilityLabel(model.displaySeed.map { L("Seed, \($0)") } ?? L("Seed, random"))
-                    .accessibilityIdentifier("seed-chip")
-                    .popover(isPresented: $showSeed) {
-                        PhoneSeedControls(model: model).padding(SaudadeSpace.s16).frame(width: 300)
-                            .presentationCompactAdaptation(.popover)
-                    }
-
-                    Button { showSettings = true } label: {
-                        Label(model.musicSummary, systemImage: "tuningfork")
-                    }
-                    .buttonStyle(PhoneChipStyle())
-                    .accessibilityLabel("Key and settings")
-                    .accessibilityIdentifier("songSettings")
-                    .popover(isPresented: $showSettings) {
-                        ScrollView { PhoneSongSettings(model: model).padding(SaudadeSpace.s16) }
-                            .frame(width: 320, height: 420)
-                            .presentationCompactAdaptation(.popover)
-                    }
-
-                    if model.project.hasGenerated {
-                        Button("Extend", systemImage: "arrow.right.to.line") { model.extend() }
-                            .buttonStyle(PhoneChipStyle())
-                            .disabled(!model.canExtend || isWaiting)
-                            .accessibilityIdentifier("extend")
-                    }
-                }
-                .padding(.vertical, SaudadeSpace.s4)
-                .padding(.horizontal, SaudadeSpace.s16)
-            }
-            .scrollIndicators(.hidden)
-
-            Button(model.project.hasGenerated ? L("New Take") : L("Generate")) { model.generate() }
-                .buttonStyle(.saudadePrimary)
-                .controlSize(.small)
-                .disabled(model.isGeneratorBusy || isWaiting || !model.canGenerate)
-                .accessibilityIdentifier("generate")
-                .padding(.trailing, SaudadeSpace.s16)
-        }
-        .padding(.vertical, SaudadeSpace.s8)
     }
 }
 
