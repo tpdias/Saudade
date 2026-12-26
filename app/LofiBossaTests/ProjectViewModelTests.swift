@@ -24,6 +24,7 @@ final class ProjectViewModelTests: XCTestCase {
 
     override func tearDown() async throws {
         model.teardown()
+        model = nil   // XCTest keeps this test until the run ends: its engine would play on
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -1154,6 +1155,39 @@ final class ProjectViewModelTests: XCTestCase {
         XCTAssertEqual(model.displayedSnapshot?.track(.drums).isMuted, true, "the keys answer at once")
         await waitUntilIdle()
         XCTAssertEqual(model.project.currentSnapshot?.track(.drums).isMuted, true)
+        model.pause()
+    }
+
+    /// A shaped instrument goes where the rest of the mix does.
+    func testTheSoundIsKeptByTakesRewritesAndExtensions() async throws {
+        await generate(seed: 1)
+        let first = model.project.currentVersionID
+        var sound = TrackSound(pad: .init(x: 0.7, y: 0.3))
+        sound[.blend] = 0.6
+        model.setSound(sound, for: .piano)
+        XCTAssertEqual(model.project.currentSnapshot?.track(.piano).sound, sound)
+        generator.partialLengths = [8]
+        generator.partialDelay = .milliseconds(200)
+        model.generate()
+        await waitFor { model.writtenUpTo == 8 }
+        XCTAssertEqual(model.displayedSnapshot?.track(.piano).sound, sound, "the part shown while the take is written")
+        await waitUntilIdle()
+        generator.partialLengths = []
+        XCTAssertNotEqual(model.project.currentVersionID, first)
+        XCTAssertEqual(model.project.currentSnapshot?.track(.piano).sound, sound, "a new take")
+        model.rewrite(.piano)
+        await waitUntilIdle()
+        XCTAssertEqual(model.project.currentSnapshot?.track(.piano).sound, sound, "a rewrite")
+        model.extend(by: 15)
+        await waitUntilIdle()
+        XCTAssertEqual(model.project.currentSnapshot?.track(.piano).sound, sound, "an extension")
+        XCTAssertEqual(store.duplicate(model.project).currentSnapshot?.track(.piano).sound, sound, "a copy of the song")
+
+        let point = model.chatRestorePoint
+        model.setSound(nil, for: .piano)
+        XCTAssertNil(model.project.currentSnapshot?.track(.piano).sound)
+        model.restore(chatPoint: point)
+        XCTAssertEqual(model.project.currentSnapshot?.track(.piano).sound, sound, "undoing a Talk change")
         model.pause()
     }
 

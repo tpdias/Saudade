@@ -254,8 +254,11 @@ struct TrackEffects: Codable, Hashable {
     var echo: Double = 0        // short feedback delay, wet amount
     var reverb: Double = 0      // wet amount
     var pan: Double = 0         // -1 (left) ... 1 (right)
+    /// The time between echoes, in beats of the song; nil: 0.375 s, as it was before it could be
+    /// chosen (optional so projects saved then still decode).
+    var echoBeats: Double? = nil
 
-    var isNeutral: Bool { self == TrackEffects() }
+    var isNeutral: Bool { warmth == 0 && grit == 0 && echo == 0 && reverb == 0 && pan == 0 }
 }
 
 struct Track: Identifiable, Codable, Hashable {
@@ -274,6 +277,8 @@ struct Track: Identifiable, Codable, Hashable {
     var noteLength: Double? = nil
     /// Kept as it is by the next Generate: the model writes the other tracks around it.
     var isLocked = false
+    /// How the instrument itself was shaped in the Mixer; nil: it is as recorded.
+    var sound: TrackSound? = nil
 }
 
 // Decoding is written out by hand (in an extension, so the memberwise init survives) because
@@ -282,7 +287,7 @@ struct Track: Identifiable, Codable, Hashable {
 // later needs a decodeIfPresent line here too.
 extension Track {
     private enum CodingKeys: String, CodingKey {
-        case id, instrument, notes, volume, isMuted, isSoloed, effects, busyness, noteLength, isLocked
+        case id, instrument, notes, volume, isMuted, isSoloed, effects, busyness, noteLength, isLocked, sound
     }
 
     init(from decoder: Decoder) throws {
@@ -297,6 +302,7 @@ extension Track {
         busyness = try c.decodeIfPresent(Double.self, forKey: .busyness)
         noteLength = try c.decodeIfPresent(Double.self, forKey: .noteLength)
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+        sound = try c.decodeIfPresent(TrackSound.self, forKey: .sound)
     }
 }
 

@@ -616,6 +616,16 @@ enum DevTools {
                     }
                 }
             }
+            // `--sound "piano=Felt,bass=Deep Synth"` gives tracks a ready-made sound.
+            if let flag = CommandLine.arguments.firstIndex(of: "--sound"), CommandLine.arguments.count > flag + 1 {
+                for item in CommandLine.arguments[flag + 1].split(separator: ",") {
+                    let parts = item.split(separator: "=").map(String.init)
+                    guard parts.count == 2, let id = TrackID(rawValue: parts[0]),
+                          let sound = ReadyMadeSound.all(for: id).first(where: { $0.name == parts[1] }),
+                          let i = snapshot.tracks.firstIndex(where: { $0.id == id }) else { print("no such sound: \(item)"); continue }
+                    snapshot.tracks[i].sound = TrackSound(sound)
+                }
+            }
             snapshot.effects = saved?.effects ?? style.defaultEffects
             // `--mix wobble=0,pump=0,tape=0` overrides master mix amounts (A/B of the tape knobs).
             if let flag = CommandLine.arguments.firstIndex(of: "--mix"), CommandLine.arguments.count > flag + 1 {
@@ -639,6 +649,7 @@ enum DevTools {
                 // A saved song plays at its own track volumes (the tutorial song's mix).
                 audio.setVolume(saved == nil ? 0.8 : snapshot.track(id).volume, for: id)
                 audio.apply(snapshot.track(id).effects, for: id)
+                audio.apply(snapshot.track(id).sound, for: id)
             }
             audio.apply(snapshot.effects)
             audio.load(snapshot)

@@ -37,16 +37,9 @@ final class RadioRenderer: RadioRendering, @unchecked Sendable {
         let audio = engine ?? AudioEngine(soundBank: soundBank)
         engine = audio
         audio.load(song)
-        let anySolo = song.tracks.contains { $0.isSoloed }
-        for track in song.tracks {
-            let audible = anySolo ? track.isSoloed : !track.isMuted
-            audio.setInstrument(track.id.program(for: track.instrument), for: track.id)
-            audio.setVolume(audible ? track.volume : 0, for: track.id)
-            audio.apply(track.effects, for: track.id)
-        }
-        var mix = song.effects
-        mix.background = BackgroundSound()   // mixed live by the player instead
-        audio.apply(mix)
+        var mix = song
+        mix.effects.background = BackgroundSound()   // mixed live by the player instead
+        audio.applyMix(of: mix)
         return try audio.renderPCM(tail: tail, includeVinyl: true, restartsLiveEngine: false)
     }
 }

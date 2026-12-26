@@ -25,6 +25,7 @@ final class UndoBranchTests: XCTestCase {
 
     override func tearDown() async throws {
         model.teardown()
+        model = nil   // XCTest keeps this test until the run ends: its engine would play on
         try? FileManager.default.removeItem(at: folder)
     }
 

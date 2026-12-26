@@ -1,9 +1,11 @@
 import AVFoundation
 
-/// Plays a SongSnapshot: one sampler per track -> track mix -> tape EQ -> saturation -> reverb ->
-/// output, with vinyl noise and the background sound (rain, waves, noise...) mixed in after the
-/// effects, and a limiter last so loud moments are rounded off instead of clipping. The tape's wobble (pitch bends) and pump (CC11 dips) are written into the song's MIDI
-/// by `swapSequencer`, so live playback, exports, stems and Radio renders all sound the same.
+/// Plays a SongSnapshot: one sampler per track -> its sound strip -> its effects -> track mix ->
+/// tape EQ -> saturation -> reverb -> output, with vinyl noise and the background sound (rain,
+/// waves, noise...) mixed in after the effects, and a limiter last so loud moments are rounded off
+/// instead of clipping. The tape's wobble (pitch bends) and pump (CC11 dips) are written into the
+/// song's MIDI by `swapSequencer`, so live playback, exports, stems and Radio renders all sound the
+/// same.
 final class AudioEngine {
     enum ExportFormat { case wav, m4a }
 
@@ -12,8 +14,15 @@ final class AudioEngine {
     /// (Not private for the tests, which stop it the way the system does.)
     var engine: AVAudioEngine { engineStorage! }
     private var samplers: [TrackID: AVAudioUnitSampler] = [:]
+    private var strips: [TrackID: SoundStrip] = [:]
     private var chains: [TrackID: TrackChain] = [:]
     private var loadedPrograms: [TrackID: UInt8] = [:]
+    /// How each instrument is shaped.
+    private var sounds: [TrackID: TrackSound] = [:]
+    /// The song that is loaded, and the length of its beat (echoes and movement follow it).
+    private var song: SongSnapshot?
+    private var beat = AudioEngine.beat(of: nil)
+    private static func beat(of song: SongSnapshot?) -> Double { 60 / (song?.tempo ?? 90) }
     private let trackMix = AVAudioMixerNode()
     /// The master tone: band 0 the tape's high-pass, 1 the Warmth low-pass, 2 the tape's low-mid
     /// bump. The tape bands are bypassed at `tape` 0, leaving exactly the old Warmth filter.
@@ -65,8 +74,8 @@ final class AudioEngine {
         }
     }
 
-    /// One track's effects, in signal order: sampler -> eq -> distortion -> delay -> reverb ->
-    /// pan. The pan stage is a mixer node because pan belongs to a node's connection into a
+    /// One track's effects, in signal order after its sound strip: eq -> distortion -> delay ->
+    /// reverb -> pan. The pan stage is a mixer node because pan belongs to a node's connection into a
     /// mixer (AVAudioMixing), and plain effect units don't carry it.
     private struct TrackChain {
         let eq = AVAudioUnitEQ(numberOfBands: 1)
@@ -103,6 +112,7 @@ final class AudioEngine {
             sequencer = nil
             engineStorage?.stop()
             samplers = [:]
+            strips = [:]
             chains = [:]
             engineStorage = nil
         }
@@ -113,12 +123,14 @@ final class AudioEngine {
         for node in [trackMix, masterEQ, saturation, reverb, vinyl.node, background.node, masterMix, limiter] as [AVAudioNode] { engine.attach(node) }
         for id in TrackID.allCases {
             let sampler = AVAudioUnitSampler()
-            let chain = TrackChain()
+            let strip = SoundStrip(), chain = TrackChain()
             engine.attach(sampler)
+            engine.attach(strip.node)
             for node in chain.nodes { engine.attach(node) }
-            let path: [AVAudioNode] = [sampler] + chain.nodes + [trackMix]
+            let path: [AVAudioNode] = [sampler, strip.node] + chain.nodes + [trackMix]
             for (from, to) in zip(path, path.dropFirst()) { engine.connect(from, to: to, format: format) }
             samplers[id] = sampler
+            strips[id] = strip
             chains[id] = chain
             apply(TrackEffects(), for: id)
         }
@@ -199,18 +211,21 @@ final class AudioEngine {
     /// Plays one note on a track's own sound and effects for a moment (auditioning a note while
     /// editing). Works whether or not the song is playing.
     func preview(pitch: Int, velocity: Int, track id: TrackID, length: Double = 0.35) {
-        guard (0...127).contains(pitch), let sampler = samplers[id] else { return }
+        guard (0...127).contains(pitch), let sampler = samplers[id], let strip = strips[id] else { return }
         try? start()
         let note = UInt8(pitch)
         previewCount += 1
         let count = previewCount
         latestPreview[id, default: [:]][note] = count
-        sampler.startNote(note, withVelocity: UInt8(min(max(velocity, 1), 127)), onChannel: 0)
+        let loudness = UInt8(min(max(velocity, 1), 127))
+        sampler.startNote(note, withVelocity: loudness, onChannel: 0)
+        strip.startNote(note, velocity: loudness)
         DispatchQueue.main.asyncAfter(deadline: .now() + length) { [weak self] in
             // The same note sounded again since then stops at its own time, not at this one's.
             guard let self, self.latestPreview[id]?[note] == count else { return }
             self.latestPreview[id]?[note] = nil
             sampler.stopNote(note, onChannel: 0)
+            strip.stopNote(note)
         }
     }
     private var previewCount = 0
@@ -232,7 +247,32 @@ final class AudioEngine {
                 at: soundBank, program: program, bankMSB: UInt8(bank), bankLSB: 0)
             samplers[id]?.overallGain = id == .drums ? 0 : Self.trim(program, in: soundBank)
         }
+        aimStrip(for: id)
     }
+
+    /// How the instrument itself sounds: the synth blended in, tone, shape, movement and width.
+    /// nil: as recorded, and then the strip passes the sampler's sound on untouched.
+    ///
+    /// The strip does all of it. How a note begins and ends could also be changed in the sampler's
+    /// own saved state (`fullState`), but on macOS and iOS 27.2 giving a state to a sampler that
+    /// holds an instrument makes CoreAudio abort the app when the sampler is released.
+    func apply(_ sound: TrackSound?, for id: TrackID) {
+        guard sounds[id] != sound else { return }
+        sounds[id] = sound
+        aimStrip(for: id)
+    }
+
+    private func aimStrip(for id: TrackID) {
+        guard let strip = strips[id] else { return }
+        guard let sound = sounds[id] else { strip.target = StripTarget(); return }
+        let program = loadedPrograms[id] ?? 0
+        strip.target = StripTarget(
+            sound.values(for: id), for: id, level: sound.level(for: id, program: program, in: soundBank),
+            synthLevel: SoundLevels.synth(id, program: program, in: soundBank), beat: beat)
+    }
+
+    /// The strip of a track, for the level meter and the wave on screen.
+    func strip(for id: TrackID) -> SoundStrip? { strips[id] }
 
     /// Decibels to turn a program down by. GeneralUser GS (iPhone and iPad) has a few that are far
     /// louder than the rest: a grand piano chord came out over full scale by itself. These bring
@@ -275,6 +315,7 @@ final class AudioEngine {
         chain.distortion.wetDryMix = Float(effects.grit * 100)
         chain.delay.bypass = effects.echo <= 0
         chain.delay.wetDryMix = Float(effects.echo * 60)
+        chain.delay.delayTime = min(effects.echoBeats.map { max($0, 0.05) * beat } ?? 0.375, 2)
         chain.reverb.bypass = effects.reverb <= 0
         chain.reverb.wetDryMix = Float(effects.reverb * 60)
         chain.pan.pan = Float(min(max(effects.pan, -1), 1))
@@ -300,15 +341,17 @@ final class AudioEngine {
         background.level = vinylGate ? backgroundLevel : 0
     }
 
-    /// The song's whole mix: every track's instrument, volume (muted and soloed as set) and
-    /// effects, then the master effects.
+    /// The song's whole mix: every track's instrument, volume (muted and soloed as set), effects
+    /// and sound, then the master effects.
     func applyMix(of snapshot: SongSnapshot) {
+        beat = Self.beat(of: snapshot)
         let anySolo = snapshot.tracks.contains { $0.isSoloed }
         for track in snapshot.tracks {
             let audible = anySolo ? track.isSoloed : !track.isMuted
             setInstrument(track.id.program(for: track.instrument), for: track.id)
             setVolume(audible ? track.volume : 0, for: track.id)
             apply(track.effects, for: track.id)
+            apply(track.sound, for: track.id)
         }
         apply(snapshot.effects)
     }
@@ -338,30 +381,42 @@ final class AudioEngine {
         // sequencer from scratch is the path that works; the old one is simply released.
         let sequencer = AVAudioSequencer(audioEngine: engine)
         self.sequencer = sequencer
-        sequencer.tempoTrack.addEvent(AVExtendedTempoEvent(tempo: 60 * Self.beatsPerSecond), at: 0)
-        let bends = Self.wobbleCurve(amount: snapshot.effects.wobble, seconds: snapshot.lengthSeconds)
-        let pumpCurve = Self.pumpCurve(amount: snapshot.effects.pump, snapshot: snapshot)
-        for id in TrackID.allCases {
-            let track = sequencer.createAndAppendTrack()
-            track.destinationAudioUnit = samplers[id]
-            for note in snapshot.track(id).notes {
-                let event = AVMIDINoteEvent(
-                    channel: 0, key: UInt32(note.pitch), velocity: UInt32(note.velocity),
-                    duration: note.duration * Self.beatsPerSecond)
-                track.addEvent(event, at: note.start * Self.beatsPerSecond)
-            }
-            guard id != .drums, !snapshot.track(id).notes.isEmpty else { continue }
-            for (time, value) in bends {
-                track.addEvent(AVMIDIPitchBendEvent(channel: 0, value: UInt32(value)), at: time * Self.beatsPerSecond)
-            }
-            for (time, value) in pumpCurve {
-                track.addEvent(AVMIDIControlChangeEvent(channel: 0, messageType: .expression, value: UInt32(value)),
-                               at: time * Self.beatsPerSecond)
-            }
-        }
+        // A sequencer track plays one instrument, so the strip's synth has its own copy of the notes.
+        Self.write(snapshot, into: sequencer) { id in [samplers[id], strips[id]?.node] }
+        song = snapshot
+        beat = Self.beat(of: snapshot)
+        for id in TrackID.allCases { aimStrip(for: id) }
         seconds = snapshot.lengthSeconds
         sequencer.currentPositionInSeconds = 0
         if wasRunning { try? start() }   // loads the instruments again first
+    }
+
+    /// The song as sequencer tracks: one per track and destination.
+    private static func write(_ snapshot: SongSnapshot, into sequencer: AVAudioSequencer,
+                              to destinations: (TrackID) -> [AVAudioUnit?]) {
+        sequencer.tempoTrack.addEvent(AVExtendedTempoEvent(tempo: 60 * beatsPerSecond), at: 0)
+        let bends = wobbleCurve(amount: snapshot.effects.wobble, seconds: snapshot.lengthSeconds)
+        let pumpCurve = pumpCurve(amount: snapshot.effects.pump, snapshot: snapshot)
+        for id in TrackID.allCases {
+            for destination in destinations(id) {
+                let track = sequencer.createAndAppendTrack()
+                if let destination { track.destinationAudioUnit = destination }
+                for note in snapshot.track(id).notes {
+                    let event = AVMIDINoteEvent(
+                        channel: 0, key: UInt32(note.pitch), velocity: UInt32(note.velocity),
+                        duration: note.duration * beatsPerSecond)
+                    track.addEvent(event, at: note.start * beatsPerSecond)
+                }
+                guard id != .drums, !snapshot.track(id).notes.isEmpty else { continue }
+                for (time, value) in bends {
+                    track.addEvent(AVMIDIPitchBendEvent(channel: 0, value: UInt32(value)), at: time * beatsPerSecond)
+                }
+                for (time, value) in pumpCurve {
+                    track.addEvent(AVMIDIControlChangeEvent(channel: 0, messageType: .expression, value: UInt32(value)),
+                                   at: time * beatsPerSecond)
+                }
+            }
+        }
     }
 
     var isPlaying: Bool { sequencer?.isPlaying ?? false }
@@ -377,14 +432,15 @@ final class AudioEngine {
         if position >= seconds { position = 0 }
         sequencer.prepareToPlay()
         resetControllers()
+        for strip in strips.values { strip.restart(at: position) }
         try sequencer.start()
         vinylGate = true
         needsRestart = false
     }
 
-    /// Pitch bend back to centre and expression full on every sampler. The wobble and pump
-    /// curves leave these wherever the song stopped, and a song without them writes no events
-    /// to put them back.
+    /// Pitch bend back to centre and expression full on every sampler (a strip does it itself when
+    /// it restarts). The wobble and pump curves leave these wherever the song stopped, and a song
+    /// without them writes no events to put them back.
     private func resetControllers() {
         for sampler in samplers.values {
             sampler.sendPitchBend(8192, onChannel: 0)
@@ -449,6 +505,7 @@ final class AudioEngine {
 
     func stop() {
         sequencer?.stop()
+        for strip in strips.values { strip.releaseAll() }
         vinylGate = false
     }
 
@@ -533,6 +590,7 @@ final class AudioEngine {
         let start = range?.lowerBound ?? 0
         let end = range?.upperBound ?? seconds
         sequencer.currentPositionInSeconds = start
+        for strip in strips.values { strip.restart(at: start) }
         sequencer.prepareToPlay()
         try sequencer.start()
 
@@ -593,7 +651,7 @@ final class AudioEngine {
     /// How many pitch-bend and expression (CC11) events the loaded song carries, for tests.
     func tapeEventCounts() -> (bends: Int, expression: Int) {
         var bends = 0, expression = 0
-        for track in sequencer?.tracks ?? [] {
+        for track in sequencer?.tracks ?? [] where track.destinationAudioUnit is AVAudioUnitSampler {
             track.enumerateEvents(in: AVMakeBeatRange(0, AVMusicTimeStampEndOfTrack)) { event, _, _ in
                 if event is AVMIDIPitchBendEvent { bends += 1 }
                 if let cc = event as? AVMIDIControlChangeEvent, cc.messageType == .expression { expression += 1 }
@@ -602,8 +660,12 @@ final class AudioEngine {
         return (bends, expression)
     }
 
+    /// The loaded song as a MIDI file. Written from a sequencer of its own, which belongs to no
+    /// engine: the one that plays has every note twice (sampler and strip).
     func midiData() throws -> Data {
-        guard let sequencer else { return Data() }
+        guard let song else { return Data() }
+        let sequencer = AVAudioSequencer()
+        Self.write(song, into: sequencer) { _ in [nil] }
         var error: NSError?
         let data = sequencer.data(withSMPTEResolution: 0, error: &error)
         if let error { throw error }
