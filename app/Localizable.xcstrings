@@ -23346,6 +23346,46 @@
         }
       }
     },
+    "Hold **Before** to hear it as it was, or ask for more. Press **Next** to finish." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte **Vorher** gedrückt, um es wie zuvor zu hören, oder verlange mehr. Drück **Weiter**, um abzuschließen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén pulsado **Antes** para oírla como era, o pide más. Pulsa **Siguiente** para terminar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maintenez **Avant** pour l’entendre comme avant, ou demandez-en plus. Appuyez sur **Suivant** pour terminer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tieni premuto **Prima** per sentirla com’era, o chiedi altro. Premi **Avanti** per finire."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segure **Antes** para ouvir como era, ou peça mais. Toque em **Próximo** para terminar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住**之前**可听原来的样子，也可以再提要求。按**下一步**完成。"
+          }
+        }
+      }
+    },
     "how busy" : {
       "localizations" : {
         "de" : {

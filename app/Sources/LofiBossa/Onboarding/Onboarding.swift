@@ -772,6 +772,7 @@ final class Onboarding {
             song.tutorialKeyNotes = nil
             if song.isPianoRollOpen { song.closeEditor() }   // the edit becomes a version
             song.clearLoop()
+            song.changesOnTheBar = hearsFirst
             song.chat.suggestsRewrites = false
             song.chat.onTurnAdded = { [weak self] in
                 guard let self, self.step == .talk else { return }
@@ -803,6 +804,7 @@ final class Onboarding {
                     var played = 0.0
                     if let song = self.song {
                         self.answer(heard == .now ? .talk : .talkLater, on: song, isSilent: changes.contains(where: \.isGentler)) { last, now in
+                            guard !song.changeIsComing else { return false }
                             played += min(max(now - last, 0), 0.2)
                             return heard != .now || played >= bar
                         }
@@ -837,6 +839,19 @@ final class Onboarding {
         opening?.cancel()
         talkOpening = false
     }
+
+    /// Something in the song is worth seeing beside what is pointed at: the note being moved and its
+    /// name, or the lanes Talk has changed.
+    var showsTheBand: Bool {
+        switch step {
+        case .note: noteModel?.isInNoteGesture == true
+        case .talk: talkResult == .changed(.now)
+        default: false
+        }
+    }
+
+    /// The last change in Talk has its Before button.
+    var canHearBefore: Bool { song?.chat.turns.last?.mixBefore != nil }
 
     /// The last page: the Talk step's hooks go.
     private func toYours() {
@@ -1002,6 +1017,7 @@ final class Onboarding {
 
     private func unhook(_ song: ProjectViewModel) {
         song.onNoteEdit = nil
+        song.changesOnTheBar = false
         song.tutorialNoteID = nil
         song.tutorialKeyNotes = nil
         song.chat.onTurnAdded = nil
