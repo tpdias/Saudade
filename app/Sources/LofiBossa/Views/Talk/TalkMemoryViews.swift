@@ -14,7 +14,7 @@ struct TalkNoteRow: View {
             Button { chat.openNote() } label: {
                 HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
                     TrackShapeCue(track: note.track, size: 9)
-                    Text(text).saudadeFont(.caption).foregroundStyle(.ink2)
+                    Text("\(Text(note.track.title).foregroundStyle(note.track.inkColor)) \(text)").saudadeFont(.caption).foregroundStyle(.ink2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)

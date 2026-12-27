@@ -78,7 +78,7 @@ final class ChatAnswerTests: XCTestCase {
     private func ask(_ message: String) async -> SongChat.Turn {
         let chat = SongChat(model: model, responder: nil)
         await chat.send(message)
-        return chat.turns[0]
+        return chat.turns.last!   // the song's earlier messages come first
     }
 
     func testAnswersComeFromTheSong() async {
