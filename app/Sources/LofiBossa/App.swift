@@ -316,10 +316,17 @@ enum DevTools {
         }
         var project = store.create(style: style)
         project.lengthSeconds = length
+        // `--demo-song` opens the tutorial's finished song instead of writing one.
+        let song = args.contains("--demo-song") ? DemoSongs.tutorialSong : nil
+        if let song {
+            let version = Version(number: 1, createdAt: .now, kind: .newTake(seed: 17), changedTracks: [], snapshot: song)
+            project.versions = [version]
+            project.currentVersionID = version.id
+        }
         store.update(project)
         session.selection = .project(project.id)
         session.syncActiveModel()
-        session.activeModel?.generate()
+        if song == nil { session.activeModel?.generate() }
         if args.contains("--sections") {
             Task {
                 while session.activeModel?.isGeneratorBusy == true || session.activeModel?.project.currentSnapshot == nil {
@@ -386,6 +393,7 @@ enum DevTools {
         // The song's own chat (shown in the Talk tab, so `--screenshot` can catch it); with
         // `--chat-offline` a keywords-only one.
         let chat = offline ? SongChat(model: model, responder: nil) : model.chat
+        model.chat = chat
         model.inspectorTab = .talk
         say("model available \(SongIdeaModel.isAvailable), offline \(offline)")
         say("song before:\n\(ChatContext.describe(model))")

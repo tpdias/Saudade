@@ -29,7 +29,7 @@ enum ChatTheme: String, CaseIterable, Sendable {
         return switch self {
         case .simpler: ["too much", "too many", "too busy", "messy", "cluttered", "crowded", "zu viel", "uberladen", "demasiad", "recargad", "trop", "charge",
                         "troppo", "confus", "demais", "carregad", "太多", "太满", "太乱"]
-        case .fuller: ["missing", "empty", "thin", "flat", "bare", "fehlt", "leer", "dunn", "falta", "vacia", "manque", "vide", "plat", "manca", "vuot", "vazi",
+        case .fuller: ["missing", "empty", "too thin", "so thin", "sounds thin", "flat", "bare", "fehlt", "leer", "dunn", "falta", "vacia", "manque", "vide", "plat", "manca", "vuot", "vazi",
                        "缺", "少了", "空"]
         case .lively: L.lively + ["boring", "dull", "more life", "energy", "langweilig", "spannend", "interessant", "aburrid", "energia", "ennuyeu", "energie",
                                   "noios", "chat", "vida", "无聊", "活力"]

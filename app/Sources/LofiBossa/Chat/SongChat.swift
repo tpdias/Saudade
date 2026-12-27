@@ -284,7 +284,10 @@ final class SongChat {
         model.hearInTalk(nil)
         defer { save() }
 
-        if BandMeeting.isAsked(message), startMeeting(i) { return }
+        if BandMeeting.isAsked(message) {
+            if !startMeeting(i) { offerPlan(i, for: []) }   // nobody has a remark to make
+            return
+        }
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
         var route = ChatSort.byWords(message)
         let known = route != nil
@@ -478,6 +481,11 @@ final class SongChat {
         guard let model else { return }
         var themes = ChatTheme.named(in: wish)
         if themes.isEmpty, let responder, modelReady(), let theme = await responder.theme(of: wish) { themes = [theme] }
+        offerPlan(i, for: themes)
+    }
+
+    private func offerPlan(_ i: Int, for themes: [ChatTheme]) {
+        guard let model else { return }
         let proposal = MoveBook.propose(themes, for: model, offered: offeredMoves, writes: suggestsRewrites, taste: taste)
         turns[i].said = proposal.said
         turns[i].reply = ChatAnswers.Answer(blocks: proposal.said).spoken
