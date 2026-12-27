@@ -110,6 +110,7 @@ struct PhoneLibraryView: View {
                 titleRow
                 if isHome {
                     if let lastSong { PhoneContinueCard(project: lastSong) }
+                    TutorialCards()
                     PhoneRadioCard()
                     LibraryStartCarousel { mood = $0 }
                 }

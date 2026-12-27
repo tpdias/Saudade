@@ -60,7 +60,7 @@ private struct StepCopy {
     static func of(_ onboarding: Onboarding) -> StepCopy? {
         guard let step = onboarding.step else { return nil }
         switch step {
-        case .feeling, .shape:
+        case .feeling, .shape, .yours:
             return nil   // the stage's
         case .arrive:
             return StepCopy(title: "Here it is", body: arrival(onboarding))
@@ -113,8 +113,6 @@ private struct StepCopy {
                             body: "Use your own words, or tap **Softer drums**.",
                             target: .talk,
                             actionEnabled: false, actionHint: "Ask for a change first")
-        case .yours:
-            return StepCopy(title: "It's yours", body: "“\(onboarding.song?.project.name ?? "")” is saved in your **Library**.", action: "Done")
         }
     }
 
@@ -150,7 +148,7 @@ extension Onboarding.Step {
     var calloutIsModal: Bool { self != .note && self != .talk }
 
     /// Drawn on the stage, over the whole window.
-    var isOnStage: Bool { self == .feeling || self == .shape }
+    var isOnStage: Bool { self == .feeling || self == .shape || self == .yours }
 
     /// Esc is Skip, except on the note and Talk steps, where it means something in the app
     /// (Deselect in the piano roll).
@@ -426,17 +424,10 @@ private struct OnboardingButtons: View {
     }
 
     @ViewBuilder private var skip: some View {
-        if step == .yours {
-            Button("Radio") { onboarding.finishWithRadio() }
-                .buttonStyle(OnboardingNextStyle(quiet: true))
-                .accessibilityHint("Plays music without end")
-                .accessibilityIdentifier("onboarding-next-radio")
-        } else {
-            Button("Skip") { onboarding.skipStep() }
-                .buttonStyle(OnboardingSkipStyle())
-                .keyboardShortcut(step.escSkips ? .cancelAction : nil)
-                .accessibilityIdentifier("onboarding-skip")
-        }
+        Button("Skip") { onboarding.skipStep() }
+            .buttonStyle(OnboardingSkipStyle())
+            .keyboardShortcut(step.escSkips ? .cancelAction : nil)
+            .accessibilityIdentifier("onboarding-skip")
     }
 
     @ViewBuilder private var actions: some View {

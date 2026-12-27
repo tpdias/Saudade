@@ -302,6 +302,7 @@ struct LibraryGridView: View {
                 if isHome {
                     if query.isEmpty {
                         if let lastSong { LibraryContinueBand(project: lastSong) }
+                        TutorialCards()
                         Group {
                             if SaudadePlatform.current.isTouch {
                                 // iPad: the clay covers big, in a carousel, sized for a finger.

@@ -261,6 +261,8 @@ final class SongChat {
         // Changes heard at once first: tempo and busyness are only heard in the next take.
         let background = model.currentEffects.background
         out.append(!background.isOn ? L("Add rain") : background.ambience == .rain ? L("Ocean waves instead") : L("Rain instead"))
+        // The tutorial's: Talk answers questions too.
+        if !suggestsRewrites { out.append(L("What key is this in?")) }
         out.append(L("More wobble"))
         if suggestsRewrites, let piano = snapshot?.tracks.first(where: { $0.id == .piano }), piano.sound == nil, !piano.isMuted {
             out.append(L("Piano like a synth"))
@@ -284,7 +286,7 @@ final class SongChat {
         model.hearInTalk(nil)
         defer { save() }
 
-        if BandMeeting.isAsked(message), startMeeting(i) { return }
+        if BandMeeting.isAsked(message), startMeeting(i) { Explore.shared.tick(.ask); return }
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
         var route = ChatSort.byWords(message)
         let known = route != nil
@@ -293,6 +295,7 @@ final class SongChat {
         if let route, route.kind == .question || route.kind == .mood {
             let answer = ChatAnswers.answer(to: route, about: model)
             turns[i].isPrivate = route.kind == .mood
+            if route.kind == .question { Explore.shared.tick(.ask) }
             turns[i].said = answer.blocks
             turns[i].reply = answer.spoken
             turns[i].suggestions = answer.suggestions

@@ -20,7 +20,11 @@ struct OnboardingStage: View {
                     .frame(width: plan.isSideBySide ? plan.picture : nil, height: plan.isSideBySide ? nil : plan.picture)
                     .opacity(plan.picture > 0 ? 1 : 0)
                 Group {
-                    if onboarding.step == .shape { ShapeControls(onboarding: onboarding) } else { FeelingControls(onboarding: onboarding) }
+                    switch onboarding.step {
+                    case .shape: ShapeControls(onboarding: onboarding)
+                    case .yours: YoursControls(onboarding: onboarding)
+                    default: FeelingControls(onboarding: onboarding)
+                    }
                 }
                 .frame(maxWidth: plan.isSideBySide ? 420 : 560)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,7 +83,7 @@ struct StagePlan: Equatable {
         }
         isSideBySide = false
         // It goes first when room is short: for large text, then the keyboard.
-        picture = hasLargeText || size.height < 440 ? 0 : size.height < 600 ? 88 : size.height * 0.22
+        picture = hasLargeText || size.height < 440 ? 0 : size.height < 720 ? 88 : size.height * (size.height > 1000 ? 0.42 : 0.22)
     }
 }
 
@@ -198,7 +202,7 @@ struct StageProgress: View {
         }
         .frame(maxWidth: 160)
         .accessibilityElement()
-        .accessibilityLabel("Step \(step.rawValue) of \(count)")
+        .accessibilityLabel("Step \(min(step.rawValue, count)) of \(count)")
     }
 }
 
@@ -443,6 +447,74 @@ struct ShapeButtons: View {
             .disabled(!onboarding.canHear && onboarding.band != .late)
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("onboarding-next")
+        }
+    }
+}
+
+// MARK: - 6. Yours
+
+/// The song as a record, what it is made of, and where to go from here. It plays on.
+private struct YoursControls: View {
+    let onboarding: Onboarding
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        StagePage(step: .yours, title: "It's yours") {
+            if let project = onboarding.song?.project {
+                HStack(spacing: SaudadeSpace.s16) {
+                    ProjectSleeve(project: project)
+                        .frame(width: 128, height: 128)
+                        .clipShape(.rect(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
+                        .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                        Text(project.name).saudadeFont(.displayS).foregroundStyle(Color.sgInk)
+                        Text(LibraryContinueBand.liner(for: project)).saudadeFont(.caption).foregroundStyle(Color.sgInk2)
+                        Text("Saved in your Library.").saudadeFont(.caption).foregroundStyle(Color.sgInk2)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Text(verbatim: onboarding.made.map(\.words).joined(separator: " "))
+                .saudadeFont(.headline).foregroundStyle(style.glow)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("onboarding-made")
+            Text("There is more in here: another take, the Mixer, the band's answers.")
+                .saudadeFont(.body).foregroundStyle(Color.sgInk2)
+                .fixedSize(horizontal: false, vertical: true)
+            WrapLayout(spacing: 8) {
+                if onboarding.canMakeLonger {
+                    button("Make It Longer", "arrow.right.to.line", id: "onboarding-longer", onboarding.finishLonger)
+                }
+                button("Radio", "radio", id: "onboarding-next-radio", onboarding.finishWithRadio)
+                button("Explore", "square.grid.2x2", id: "onboarding-explore", onboarding.finishExploring)
+            }
+        } buttons: {
+            HStack {
+                Spacer(minLength: 0)
+                Button("Done") { onboarding.next() }
+                    .buttonStyle(OnboardingNextStyle())
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("onboarding-next")
+            }
+        }
+    }
+
+    private func button(_ title: LocalizedStringKey, _ symbol: String, id: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: symbol) }
+            .buttonStyle(OnboardingNextStyle(quiet: true))
+            .accessibilityIdentifier(id)
+    }
+}
+
+private extension Onboarding.Made {
+    var words: String {
+        switch self {
+        case .memory: L("One memory.")
+        case .sound: L("One sound.")
+        case .note: L("One note.")
+        case .wish: L("One wish.")
         }
     }
 }
