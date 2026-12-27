@@ -222,7 +222,9 @@ final class LofiBossaUITests: XCTestCase {
         let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
         let to = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
         from.click(forDuration: 0.1, thenDragTo: to)
-        app.typeKey(.delete, modifierFlags: [])   // the bar's buttons aren't in the accessibility tree
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "no section bar after dragging on the lane")
+        delete.click()
         XCTAssertTrue(hasVersion(2, timeout: 5))
     }
 }

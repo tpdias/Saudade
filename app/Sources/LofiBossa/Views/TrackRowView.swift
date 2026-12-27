@@ -326,12 +326,6 @@ struct TrackRowView: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onSelect)   // double-click opens the piano roll
         .help(editBlocker ?? "")
-        .modifier(SectionSelectable(
-            track: track.id, duration: duration, selection: sectionSelection,
-            isEnabled: sectionsEnabled && !compact, canPaste: canPasteSection,
-            grid: ProjectViewModel.sectionGrid, window: window,
-            barBelow: sectionBarBelow, showsBarLabels: showsSectionLabels, writingBlocker: writingBlocker,
-            onSelect: onSelectSection, onMove: onMoveSection, onAction: onSectionAction))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(track.id.title)
         .accessibilityValue(laneAccessibilityValue)
@@ -340,6 +334,13 @@ struct TrackRowView: View {
             onNudgePlayhead(direction == .increment ? 1 : -1)
         }
         .accessibilityChartDescriptor(NoteContourDescriptor(title: track.id.title, notes: track.notes, duration: duration))
+        // After the lane became one element, so the section bar's buttons stay reachable.
+        .modifier(SectionSelectable(
+            track: track.id, duration: duration, selection: sectionSelection,
+            isEnabled: sectionsEnabled && !compact, canPaste: canPasteSection,
+            grid: ProjectViewModel.sectionGrid, window: window,
+            barBelow: sectionBarBelow, showsBarLabels: showsSectionLabels, writingBlocker: writingBlocker,
+            onSelect: onSelectSection, onMove: onMoveSection, onAction: onSectionAction))
     }
 
     /// "42 notes, muted, selected 0:28 to 0:44".
