@@ -5825,6 +5825,46 @@
         }
       }
     },
+    "A chord is three or more notes played together. It gives each moment its colour." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Akkord sind drei oder mehr Töne zugleich. Er gibt jedem Moment seine Farbe."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un acorde son tres o más notas a la vez. Da a cada momento su color."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un accord, c’est trois notes ou plus jouées ensemble. Il donne sa couleur à chaque moment."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un accordo è tre o più note suonate insieme. Dà a ogni momento il suo colore."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um acorde são três ou mais notas tocadas juntas. Ele dá a cada momento a sua cor."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "和弦是三个或更多音同时响起，它给每个瞬间带来色彩。"
+          }
+        }
+      }
+    },
     "A little faster" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6064,6 +6104,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一种氛围会填好风格、速度、调、感觉和声音。"
+          }
+        }
+      }
+    },
+    "A take is one complete version of the song, with its own notes. Older takes stay in Versions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Take ist eine vollständige Fassung des Songs mit eigenen Noten. Ältere Takes bleiben unter „Versionen“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una toma es una versión completa de la canción, con sus propias notas. Las anteriores siguen en Versiones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une prise est une version complète du morceau, avec ses propres notes. Les anciennes restent dans Versions."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un take è una versione completa del brano, con le sue note. I precedenti restano in Versioni."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um take é uma versão completa da música, com suas próprias notas. Os antigos ficam em Versões."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一版是歌曲的完整版本，有自己的音符。旧版本会保留在“版本”中。"
           }
         }
       }
@@ -9280,6 +9360,46 @@
         }
       }
     },
+    "Busyness is how many notes the instruments play. New notes follow it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dichte ist, wie viele Noten die Instrumente spielen. Neue Noten richten sich danach."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La densidad es cuántas notas tocan los instrumentos. Las notas nuevas la siguen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La densité est le nombre de notes que jouent les instruments. Les nouvelles notes la suivent."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La densità è quante note suonano gli strumenti. Le nuove note la seguono."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A densidade é quantas notas os instrumentos tocam. As notas novas a seguem."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密度是乐器演奏的音符多少。新音符会按它来写。"
+          }
+        }
+      }
+    },
     "Busyness is how many of the model's notes are kept. Note Length stretches short notes, Groove pulls notes onto the beat, and Dynamics gives the song louder and softer moments." : {
       "localizations" : {
         "de" : {
@@ -10442,6 +10562,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择保存位置，然后渲染音频"
+          }
+        }
+      }
+    },
+    "Chord" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akkord"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acorde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accord"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accordo"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acorde"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "和弦"
           }
         }
       }
@@ -14835,6 +14995,46 @@
         }
       }
     },
+    "Dynamics is the difference between soft and loud notes. More of it sounds more expressive." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dynamik ist der Unterschied zwischen leisen und lauten Noten. Mehr davon klingt ausdrucksvoller."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dinámica es la diferencia entre notas suaves y fuertes. Cuanta más hay, más expresiva suena."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dynamique est l’écart entre les notes douces et fortes. Plus il y en a, plus c’est expressif."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dinamica è la differenza tra note piano e note forti. Più ce n’è, più suona espressiva."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A dinâmica é a diferença entre notas suaves e fortes. Quanto mais, mais expressiva a música soa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "力度变化是轻音和重音之间的差别。变化越大，听起来越有表现力。"
+          }
+        }
+      }
+    },
     "Each instrument gets its channel here once the song is written." : {
       "localizations" : {
         "de" : {
@@ -15032,6 +15232,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回声"
+          }
+        }
+      }
+    },
+    "Echo repeats each note, a little quieter each time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo wiederholt jeden Ton, jedes Mal etwas leiser."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El eco repite cada nota, un poco más suave cada vez."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’écho répète chaque note, un peu moins fort à chaque fois."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’eco ripete ogni nota, ogni volta un po’ più piano."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O eco repete cada nota, um pouco mais baixo a cada vez."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回声会重复每个音符，一次比一次轻。"
           }
         }
       }
@@ -19623,6 +19863,46 @@
         }
       }
     },
+    "Grit roughens an instrument, like an old sampler with worn chips." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rauheit macht ein Instrument körniger, wie ein alter Sampler."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La aspereza vuelve más rugoso un instrumento, como un sampler antiguo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le grain rend un instrument plus rugueux, comme un vieux sampler."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La grana rende uno strumento più ruvido, come un vecchio campionatore."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A aspereza deixa um instrumento mais áspero, como um sampler antigo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "颗粒感会让乐器更粗糙，像一台老式采样器。"
+          }
+        }
+      }
+    },
     "Groove" : {
       "localizations" : {
         "de" : {
@@ -19659,6 +19939,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "律动"
+          }
+        }
+      }
+    },
+    "Groove is how tightly new notes sit on the beat. Loose feels human, tight feels steady." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Groove ist, wie genau neue Noten auf dem Beat sitzen. Locker klingt menschlich, straff klingt stetig."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El groove es cuánto se ajustan las notas nuevas al pulso. Suelto suena humano, ajustado suena firme."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le groove est la précision des nouvelles notes sur le temps. Souple, c’est humain ; serré, c’est régulier."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il groove è quanto le nuove note stanno a tempo. Morbido suona umano, stretto suona regolare."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O groove é o quanto as notas novas seguem o tempo. Solto soa humano, preciso soa firme."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "律动是新音符贴合节拍的程度。松散更有人味，紧凑更稳定。"
           }
         }
       }
@@ -25021,6 +25341,86 @@
         }
       }
     },
+    "Major" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dur"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mayor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Majeur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maggiore"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maior"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大调"
+          }
+        }
+      }
+    },
+    "Major keys usually sound brighter or more settled than minor ones." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dur klingt meist heller oder gelöster als Moll."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las tonalidades mayores suelen sonar más claras o serenas que las menores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les tonalités majeures sonnent souvent plus claires ou plus posées que les mineures."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tonalità maggiori suonano di solito più chiare o serene di quelle minori."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os tons maiores costumam soar mais claros ou tranquilos que os menores."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大调通常比小调更明亮、更安定。"
+          }
+        }
+      }
+    },
     "Make a song" : {
       "localizations" : {
         "de" : {
@@ -25464,6 +25864,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "中频，位置"
+          }
+        }
+      }
+    },
+    "Minor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moll"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mineur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minore"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menor"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小调"
+          }
+        }
+      }
+    },
+    "Minor keys usually sound darker or more wistful than major ones." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moll klingt meist dunkler oder wehmütiger als Dur."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las tonalidades menores suelen sonar más oscuras o melancólicas que las mayores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les tonalités mineures sonnent souvent plus sombres ou mélancoliques que les majeures."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tonalità minori suonano di solito più scure o malinconiche di quelle maggiori."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os tons menores costumam soar mais escuros ou melancólicos que os maiores."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小调通常比大调更暗、更忧郁。"
           }
         }
       }
@@ -29203,6 +29683,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音符长度"
+          }
+        }
+      }
+    },
+    "Note length decides whether new notes are short and separate or long and flowing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Notenlänge bestimmt, ob neue Noten kurz und getrennt oder lang und fließend sind."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La duración decide si las notas nuevas son cortas y separadas o largas y fluidas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La durée décide si les nouvelles notes sont courtes et détachées ou longues et liées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La durata decide se le nuove note sono brevi e staccate o lunghe e legate."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A duração decide se as notas novas são curtas e separadas ou longas e ligadas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音符长度决定新音符是短而分开，还是长而连贯。"
           }
         }
       }
@@ -33262,6 +33782,46 @@
         }
       }
     },
+    "Pump makes the band dip at every kick drum and swell back after it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pumpen lässt die Band bei jeder Bassdrum kurz leiser werden und dann wieder anschwellen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El bombeo baja la banda en cada golpe de bombo y la deja volver después."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pompage baisse le groupe à chaque coup de grosse caisse, puis le laisse remonter."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il pompaggio abbassa la band a ogni colpo di cassa e poi la lascia risalire."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pulsação abaixa a banda a cada batida do bumbo e a deixa voltar depois."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "泵感会让乐队在每次底鼓响起时变轻，然后再涨回来。"
+          }
+        }
+      }
+    },
     "Punch" : {
       "localizations" : {
         "de" : {
@@ -36306,6 +36866,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "混响"
+          }
+        }
+      }
+    },
+    "Reverb is the sound of a room. More of it makes the music feel farther away." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hall ist der Klang eines Raums. Mehr davon lässt die Musik weiter weg wirken."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La reverberación es el sonido de una sala. Cuanta más hay, más lejos parece la música."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La réverbération est le son d’une pièce. Plus il y en a, plus la musique semble loin."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il riverbero è il suono di una stanza. Più ce n’è, più la musica sembra lontana."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O reverb é o som de uma sala. Quanto mais, mais distante a música parece."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "混响是房间的声音。混响越多，音乐听起来越远。"
           }
         }
       }
@@ -44646,6 +45246,46 @@
         }
       }
     },
+    "Take" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prise"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本"
+          }
+        }
+      }
+    },
     "Take %lld" : {
       "localizations" : {
         "de" : {
@@ -45007,6 +45647,46 @@
         }
       }
     },
+    "Tape gives the whole song the rounded, slightly crushed sound of a cassette." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Band gibt dem ganzen Song den runden, leicht gestauchten Klang einer Kassette."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cinta da a toda la canción el sonido redondo y algo comprimido de un casete."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bande donne à tout le morceau le son rond et un peu tassé d’une cassette."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il nastro dà a tutto il brano il suono rotondo e un po’ schiacciato di una cassetta."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A fita dá à música toda o som arredondado e um pouco comprimido de um cassete."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁带会给整首歌带来卡带那种圆润、略微压缩的声音。"
+          }
+        }
+      }
+    },
     "Tape Keys" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -45124,6 +45804,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "速度"
+          }
+        }
+      }
+    },
+    "Tempo is the speed of the beat, counted in beats per minute." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Tempo ist die Geschwindigkeit des Beats, gezählt in Schlägen pro Minute."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El tempo es la velocidad del pulso, contada en pulsos por minuto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tempo est la vitesse de la pulsation, comptée en battements par minute."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tempo è la velocità del battito, contata in battiti al minuto."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O andamento é a velocidade da batida, contada em batidas por minuto."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度是节拍的快慢，以每分钟拍数计算。"
           }
         }
       }
@@ -45725,6 +46445,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "生成器返回了错误。"
+          }
+        }
+      }
+    },
+    "The key is the family of notes the song is built from, and the note that feels like home." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Tonart ist die Tonfamilie, aus der der Song besteht, und der Ton, der sich wie zu Hause anfühlt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tonalidad es la familia de notas de la canción y la nota que se siente como casa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tonalité est la famille de notes du morceau, et la note qui donne l’impression d’être chez soi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tonalità è la famiglia di note del brano e la nota che sa di casa."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O tom é a família de notas da música e a nota que soa como casa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调是构成歌曲的一组音，以及那个让人感觉回到家的音。"
           }
         }
       }
@@ -50034,6 +50794,46 @@
         }
       }
     },
+    "Vinyl adds the hiss and crackle of an old record." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vinyl fügt das Rauschen und Knistern einer alten Platte hinzu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vinilo añade el siseo y el crujido de un disco viejo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le vinyle ajoute le souffle et les craquements d’un vieux disque."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il vinile aggiunge il fruscio e il crepitio di un vecchio disco."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O vinil acrescenta o chiado e o estalo de um disco antigo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黑胶会加入老唱片的嘶声和噼啪声。"
+          }
+        }
+      }
+    },
     "Volume" : {
       "localizations" : {
         "de" : {
@@ -50553,6 +51353,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "温暖度"
+          }
+        }
+      }
+    },
+    "Warmth softens the high notes, as if the song played in the next room." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wärme macht die hohen Töne weicher, als liefe der Song im Nebenzimmer."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La calidez suaviza los agudos, como si la canción sonara en la habitación de al lado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La chaleur adoucit les aigus, comme si le morceau jouait dans la pièce d’à côté."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il calore ammorbidisce gli acuti, come se il brano suonasse nella stanza accanto."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O calor suaviza os agudos, como se a música tocasse no quarto ao lado."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "温暖度会柔化高音，就像歌曲在隔壁房间播放。"
           }
         }
       }
@@ -51158,6 +51998,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "抖动"
+          }
+        }
+      }
+    },
+    "Wobble bends the pitch slowly up and down, like a worn cassette." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leiern zieht die Tonhöhe langsam auf und ab, wie eine abgenutzte Kassette."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La ondulación sube y baja el tono lentamente, como un casete gastado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pleurage fait monter et descendre la hauteur lentement, comme une cassette usée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’oscillazione alza e abbassa lentamente l’intonazione, come una cassetta consumata."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A oscilação sobe e desce a afinação devagar, como uma fita gasta."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抖动会让音高缓慢起伏，像一盘磨损的磁带。"
           }
         }
       }
