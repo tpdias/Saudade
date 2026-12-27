@@ -290,15 +290,13 @@ struct PianoRollView: View {
                     .lineLimit(1).fixedSize()
                 HStack(spacing: 6) {
                     Image(systemName: "speaker.wave.1").font(.caption).accessibilityHidden(true)
-                    Slider(value: loudnessBinding, in: 1...127) {
-                        Text("Loudness of the selected notes")
-                    } onEditingChanged: { editing in
+                    Slider(value: loudnessBinding, in: 1...127) { editing in
                         editing ? model.beginNoteGesture() : model.endNoteGesture()
                     }
-                    .labelsHidden()
                     .frame(minWidth: 36, maxWidth: 90)
+                    .help("Loudness of the selected notes")
+                    .accessibilityIdentifier("roll-loudness").accessibilityLabel("Loudness")
                 }
-                .help("Loudness of the selected notes")
                 Button(role: .destructive, action: deleteSelection) { Image(systemName: "trash") }
                     .buttonStyle(.plain)
                     .help("Delete the selected notes (⌫)")
@@ -717,7 +715,7 @@ struct PianoRollView: View {
         case .rightArrow: nudgeSelection(by: effectiveSnap); return .handled
         case .upArrow: transposeSelection(by: shift ? 12 : 1); return .handled
         case .downArrow: transposeSelection(by: shift ? -12 : -1); return .handled
-        case .delete, .deleteForward: deleteSelection(); return .handled
+        case .delete, .macDelete, .deleteForward: deleteSelection(); return .handled
         case .escape: model.selectedNoteIDs = []; return .handled
         default: break
         }

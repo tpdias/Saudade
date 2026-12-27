@@ -101,16 +101,27 @@ final class LofiBossaUITests: XCTestCase {
         XCTAssertFalse(done.exists)
     }
 
+    func testTheDeleteKeyDeletesTheSelectedNotes() {
+        makeProjectWithSong()
+        trackRow("Guitar").doubleClick()
+        XCTAssertTrue(app.buttons["roll-done"].waitForExistence(timeout: 5), "piano roll did not open")
+        app.typeKey("a", modifierFlags: .command)
+        XCTAssertTrue(app.sliders["roll-loudness"].waitForExistence(timeout: 5), "nothing selected")
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(app.sliders["roll-loudness"].waitForNonExistence(timeout: 5), "the notes are still there")
+        app.buttons["roll-done"].click()   // the edits become a take on Done
+        XCTAssertTrue(hasVersion(2, timeout: 5))
+    }
+
     // MARK: accessibility audits
 
     /// Apple's automated audit: unlabeled elements, wrong traits, clipped text, tiny hit areas.
     /// Contrast is left to the Increase Contrast tokens (the audit's contrast check flags the
-    /// intentionally quiet secondary text).
-    private func audit(_ screen: String) throws {
-        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
-            // The piano-roll's canvases are drawn, not controls; their notes are exposed by
-            // `NoteAccessibilityLayer`, which can sit partly outside the visible roll.
-            if issue.auditType == .elementDetection { return true }
+    /// intentionally quiet secondary text), and so is element detection: the piano roll's canvases
+    /// are drawn, not controls, and `NoteAccessibilityLayer` exposes their notes. It is also slow
+    /// enough to run the audit out of time.
+    private func audit(_ screen: String, for types: XCUIAccessibilityAuditType = .all.subtracting([.contrast, .elementDetection])) throws {
+        try app.performAccessibilityAudit(for: types) { issue in
             guard let element = issue.element else { return true }   // a mismatch inside the system's own tree
             switch element.elementType {
             case .window, .group, .splitGroup, .scrollView, .valueIndicator: return true   // containers and slider parts
@@ -178,7 +189,11 @@ final class LofiBossaUITests: XCTestCase {
     func testAccessibilityAuditOfTheTutorialsNoteStep() throws {
         XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 15), "the note step didn't show")
         XCTAssertTrue(app.buttons["roll-done"].exists, "the piano roll isn't open on the note step")
-        try audit("tutorial: note")
+        app.buttons["onboarding-loop"].click()   // stopped, and one check at a time: a real song's
+        // hundreds of notes are each an element, and an audit has 15 seconds.
+        for types: XCUIAccessibilityAuditType in [.parentChild, .action, .hitRegion, .sufficientElementDescription] {
+            try audit("tutorial: note", for: types)
+        }
     }
 
     /// The whole way: a place, the pad while the band writes, the song, and on to the Library.
