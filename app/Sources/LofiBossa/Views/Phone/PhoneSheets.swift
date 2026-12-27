@@ -94,14 +94,12 @@ struct PhoneTrackSheet: View {
                     .disabled(model.mixBlocker != nil)
 
                     PhoneSectionHead(L("Notes"))
-                    NavigationLink {
-                        PhoneTrackEffectsPage(model: model, id: id)
-                    } label: {
-                        PhoneSheetRow(symbol: "slider.horizontal.3", title: L("Effects"),
-                                      detail: track.effects.isNeutral && track.busyness == nil && track.noteLength == nil ? nil : L("Adjusted"),
-                                      chevron: true)
+                    Button { dismiss(); model.openInstrument(id) } label: {
+                        PhoneSheetRow(symbol: "waveform.path", title: L("Shape Sound"),
+                                      detail: track.sound == nil && track.effects == model.defaultEffects(of: id) ? nil : L("Adjusted"), chevron: true)
                     }
                     .buttonStyle(.plain)
+                    .disabled(!hasSong || !model.canOpenMixer)
                     Button(action: onEditNotes) { PhoneSheetRow(symbol: "pianokeys", title: L("Edit Notes"), chevron: true) }
                         .buttonStyle(.plain).disabled(!hasSong || model.noteEditBlocker(for: id) != nil)
                         .accessibilityIdentifier("edit-notes")
@@ -138,53 +136,6 @@ struct PhoneTrackSheet: View {
         .toggleStyle(.button)
         .buttonBorderShape(.roundedRectangle(radius: SaudadeRadius.tile))
         .onChange(of: isOn.wrappedValue) { PhoneHaptics.light() }
-    }
-}
-
-/// The track's own effects (warmth, grit, echo, reverb, pan) and its busyness and note length.
-struct PhoneTrackEffectsPage: View {
-    @Bindable var model: ProjectViewModel
-    let id: TrackID
-    private var track: Binding<Track> { trackBinding(model, id) }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-                OlderVersionNote(model: model)
-                Group {
-                    PhoneSectionHead(title: L("Effects")) {
-                        Button("Reset") { model.resetTrackEffects(for: id) }.buttonStyle(.saudadePlain).controlSize(.small)
-                    }
-                    PhoneValueRow(title: L("Warmth"), value: track.effects.warmth, tint: id.inkColor)
-                    PhoneValueRow(title: L("Grit"), value: track.effects.grit, tint: id.inkColor)
-                    PhoneValueRow(title: L("Echo"), value: track.effects.echo, tint: id.inkColor)
-                    PhoneValueRow(title: L("Reverb"), value: track.effects.reverb, tint: id.inkColor)
-                    PhoneValueRow(title: L("Pan"), value: track.effects.pan, range: -1...1, tint: id.inkColor,
-                                  format: { v in v.magnitude < 0.02 ? "C" : (v < 0 ? "L\(Int(-v * 100))" : "R\(Int(v * 100))") })
-                    PhoneSectionHead(L("Next Rewrite"))
-                    override(L("Busyness"), value: track.busyness, song: model.project.songBusyness)
-                    override(L("Note Length"), value: track.noteLength, song: model.project.songNoteLength)
-                }
-                .disabled(model.mixBlocker != nil)
-            }
-            .phoneSheetPadding()
-        }
-        .background(Color.surface)
-        .navigationTitle(L("\(id.title) Effects"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func override(_ title: String, value: Binding<Double?>, song: Double) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Toggle(isOn: Binding(get: { value.wrappedValue == nil }, set: { value.wrappedValue = $0 ? nil : song })) {
-                Text(L("\(title): Same as Song")).saudadeFont(.body)
-            }
-            .frame(minHeight: SaudadeSize.Phone.hit)
-            if value.wrappedValue != nil {
-                PhoneValueRow(title: title, value: Binding(get: { value.wrappedValue ?? song }, set: { value.wrappedValue = $0 }),
-                              tint: id.inkColor)
-            }
-        }
     }
 }
 

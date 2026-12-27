@@ -467,8 +467,6 @@ private struct StageView: View {
             compact: compact,
             mixBlocker: model.mixBlocker,
             editBlocker: model.noteEditBlocker(for: id),
-            songBusyness: model.project.songBusyness,
-            songNoteLength: model.project.songNoteLength,
             onSeek: { model.clearSectionSelection(); model.seek(to: $0) },   // a click anywhere else deselects
             onSelect: { model.openEditor(for: id) },
             onFocusTrack: { model.selectTrack(id) },

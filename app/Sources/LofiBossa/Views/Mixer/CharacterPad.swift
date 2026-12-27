@@ -218,7 +218,7 @@ private struct PadDrawing: View, Animatable {
 
 /// A press anywhere on the pad and wherever it goes. On iOS it is the pad's from the first touch:
 /// the page around it doesn't scroll away under the finger.
-private struct PadPress: ViewModifier {
+struct PadPress: ViewModifier {
     enum Phase { case began, moved, ended }
     let onPress: (Phase, CGPoint) -> Void
     @State private var isPressed = false

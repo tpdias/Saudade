@@ -40,6 +40,52 @@ enum SoundControl: String, CaseIterable {
     }
 }
 
+extension SoundControl {
+    /// The band a tone place moves through, low to high in even steps of pitch.
+    var hertz: ClosedRange<Double>? {
+        switch self {
+        case .lowPlace: 60...400
+        case .middlePlace: 300...3400
+        case .highPlace: 2000...12000
+        default: nil
+        }
+    }
+    func hertz(at value: Double) -> Double {
+        guard let hertz else { return 0 }
+        return hertz.lowerBound * pow(hertz.upperBound / hertz.lowerBound, value)
+    }
+    func value(atHertz hz: Double) -> Double {
+        guard let hertz else { return neutral }
+        return min(max(log(hz / hertz.lowerBound) / log(hertz.upperBound / hertz.lowerBound), 0), 1)
+    }
+}
+
+/// A sound the player saved under a name, for any song's same instrument: how it was shaped and its
+/// effects. Not where it sits from left to right, which belongs to the song.
+struct SavedSound: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    let track: TrackID
+    let sound: TrackSound?
+    let effects: TrackEffects
+
+    init(name: String, of track: Track) {
+        self.name = name
+        self.track = track.id
+        sound = track.sound
+        effects = Self.unplaced(track.effects)
+    }
+
+    func matches(_ track: Track) -> Bool {
+        track.id == self.track && track.sound == sound && Self.unplaced(track.effects) == effects
+    }
+    private static func unplaced(_ effects: TrackEffects) -> TrackEffects {
+        var effects = effects
+        effects.pan = 0
+        return effects
+    }
+}
+
 /// A value for every control. Neutral ones leave the recorded instrument exactly as it is.
 struct SoundValues: Hashable {
     private var changed: [SoundControl: Double] = [:]

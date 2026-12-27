@@ -30,15 +30,15 @@ struct StripTarget: Equatable {
 extension StripTarget {
     /// `synthLevel`: decibels that make this instrument's synth as loud as its recording.
     init(_ values: SoundValues, for id: TrackID, level: Double, synthLevel: Double, beat: Double) {
-        func place(_ control: SoundControl, _ low: Double, _ high: Double) -> Float { Float(low * pow(high / low, values[control])) }
+        func place(_ control: SoundControl) -> Float { Float(control.hertz(at: values[control])) }
         blend = Float(values[.blend])
         synthGain = Float(pow(10, synthLevel / 20))
         shape = Float(values[.shape])
         octave = Float(values[.octave])
         thickness = Float(values[.thickness])
-        lowGain = Float(values[.low]); lowHz = place(.lowPlace, 60, 400)
-        middleGain = Float(values[.middle]); middleHz = place(.middlePlace, 300, 3400)
-        highGain = Float(values[.high]); highHz = place(.highPlace, 2000, 12000)
+        lowGain = Float(values[.low]); lowHz = place(.lowPlace)
+        middleGain = Float(values[.middle]); middleHz = place(.middlePlace)
+        highGain = Float(values[.high]); highHz = place(.highPlace)
         start = Float(values[.start])
         attack = Float(0.004 * pow(250, values[.start]))
         release = Float(values[.fade] < 0 ? 0.2 * pow(0.15, -values[.fade]) : 0.2 * pow(12, values[.fade]))

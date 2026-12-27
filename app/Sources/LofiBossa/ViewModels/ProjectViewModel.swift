@@ -30,7 +30,7 @@ final class ProjectViewModel {
     @ObservationIgnored private(set) var audio = AudioEngine()
     /// The mixed output, for tests that listen to what the app plays.
     var audioOutput: AVAudioNode { audio.outputNode }
-    private let store: ProjectStore
+    let store: ProjectStore
 
     // Generation
     private(set) var phase: GenerationPhase = .idle {
@@ -987,8 +987,14 @@ final class ProjectViewModel {
         return notes.map(\.pitch).sorted()[notes.count / 2]
     }
 
-    func setTrackEffects(_ effects: TrackEffects, for id: TrackID) { mutateCurrentTrack(id) { $0.effects = effects } }
-    func setSound(_ sound: TrackSound?, for id: TrackID) { mutateCurrentTrack(id) { $0.sound = sound } }
+    func setTrackEffects(_ effects: TrackEffects, for id: TrackID) {
+        endCompare()
+        mutateCurrentTrack(id) { $0.effects = effects }
+    }
+    func setSound(_ sound: TrackSound?, for id: TrackID) {
+        endCompare()   // a change is heard at once
+        mutateCurrentTrack(id) { $0.sound = sound }
+    }
     /// nil = follow the song's busyness. Takes effect on the next generate or rewrite.
     func setTrackBusyness(_ value: Double?, for id: TrackID) { mutateCurrentTrack(id) { $0.busyness = value } }
     func setTrackNoteLength(_ value: Double?, for id: TrackID) { mutateCurrentTrack(id) { $0.noteLength = value } }
@@ -1108,8 +1114,10 @@ final class ProjectViewModel {
         return id
     }
     private var openInstrumentID: TrackID?
-    /// How the instruments sounded when the page opened, for Compare. None: as recorded.
-    private var soundsOnOpening: [TrackID: TrackSound] = [:]
+    /// The iPhone and the Duo show "Shape It Yourself" on a page after the instrument's.
+    var isShapingSound = false
+    /// The instruments as they sounded when the page opened, for Compare.
+    private var tracksOnOpening: [TrackID: Track] = [:]
     /// Compare: the instrument is heard as it was when the page opened. Never saved or exported.
     private(set) var isComparing = false
     /// Hear Alone: only the open instrument is heard, whatever Mute and Solo say. Never saved.
@@ -1121,8 +1129,8 @@ final class ProjectViewModel {
         openMixer()
         guard isMixerOpen, openInstrumentID != id else { return }
         if mixerTrack == nil {
-            soundsOnOpening = [:]
-            for track in displayedSnapshot?.tracks ?? [] { soundsOnOpening[track.id] = track.sound }
+            tracksOnOpening = [:]
+            for var track in displayedSnapshot?.tracks ?? [] { track.notes = []; tracksOnOpening[track.id] = track }
         }
         stopPhrase()
         isComparing = false
@@ -1135,6 +1143,7 @@ final class ProjectViewModel {
         guard openInstrumentID != nil else { return }
         stopListeningAside()
         openInstrumentID = nil
+        isShapingSound = false
     }
 
     private func stopListeningAside() {
@@ -1147,8 +1156,8 @@ final class ProjectViewModel {
 
     /// Whether there is a change to compare with.
     var canCompare: Bool {
-        guard let id = mixerTrack else { return false }
-        return displayedSnapshot?.track(id).sound != soundsOnOpening[id]
+        guard let id = mixerTrack, let before = tracksOnOpening[id], let now = displayedSnapshot?.track(id) else { return false }
+        return now.sound != before.sound || now.effects != before.effects
     }
     func toggleCompare() {
         guard isComparing || canCompare else { return }
@@ -1169,17 +1178,30 @@ final class ProjectViewModel {
         for i in heard.tracks.indices {
             let isOpen = heard.tracks[i].id == open
             if isHearingAlone { heard.tracks[i].isSoloed = isOpen }
-            if isComparing, isOpen { heard.tracks[i].sound = soundsOnOpening[open] }
+            if isComparing, isOpen, let before = tracksOnOpening[open] {
+                heard.tracks[i].sound = before.sound
+                heard.tracks[i].effects = before.effects
+            }
         }
         return heard
     }
 
     /// The sound an instrument is heard with; nil: as recorded.
     func shownSound(_ id: TrackID) -> TrackSound? {
-        isComparing && mixerTrack == id ? soundsOnOpening[id] : displayedSnapshot?.track(id).sound
+        shownTrack(id)?.sound
     }
-    /// "Felt", or "My Sound" for one between the ready-made ones.
+    func shownEffects(_ id: TrackID) -> TrackEffects { shownTrack(id)?.effects ?? TrackEffects() }
+    private func shownTrack(_ id: TrackID) -> Track? {
+        if isComparing, mixerTrack == id, let before = tracksOnOpening[id] { return before }
+        return displayedSnapshot?.track(id)
+    }
+    /// The saved sound an instrument has, if any.
+    func savedSound(_ id: TrackID) -> SavedSound? {
+        shownTrack(id).flatMap { track in store.savedSounds.first { $0.matches(track) } }
+    }
+    /// "Felt", the name it was saved under, or "My Sound" for any other.
     func soundName(_ id: TrackID) -> String {
+        if let saved = savedSound(id) { return saved.name }
         guard let sound = shownSound(id) else { return localizedName("Natural") }
         return sound.readyMade(for: id).map { localizedName($0.name) } ?? L("My Sound")
     }
@@ -1211,6 +1233,74 @@ final class ProjectViewModel {
         }
         change(to: TrackSound(pad: ReadyMadeSound.settled(place, for: id)), for: id)
         playPhrase(of: id)
+    }
+
+    // MARK: Shape It Yourself
+
+    /// What a control is at, by hand or by the pad.
+    func value(of control: SoundControl, for id: TrackID) -> Double {
+        (shownSound(id) ?? TrackSound()).values(for: id)[control]
+    }
+    /// What the pad alone has it at.
+    func padValue(of control: SoundControl, for id: TrackID) -> Double {
+        TrackSound(pad: (shownSound(id) ?? TrackSound()).pad).values(for: id)[control]
+    }
+    func isSetByHand(_ control: SoundControl, for id: TrackID) -> Bool { shownSound(id)?[control] != nil }
+
+    /// Sets controls by hand; nil, or the value the pad has anyway, gives one back to the pad.
+    func setControls(_ values: [SoundControl: Double?], for id: TrackID) {
+        guard mixBlocker == nil else { return }
+        var sound = displayedSnapshot?.track(id).sound ?? TrackSound()
+        let pad = TrackSound(pad: sound.pad).values(for: id)
+        for (control, value) in values {
+            let value = value.map { min(max($0, control.range.lowerBound), control.range.upperBound) }
+            sound[control] = value == pad[control] ? nil : value
+        }
+        setSound(sound == TrackSound() ? nil : sound, for: id)
+        if !isHearingPhrase { playPhrase(of: id) }
+    }
+
+    /// Warmth, Grit, Echo, Reverb and Pan, heard like the controls above.
+    func changeEffects(of id: TrackID, _ body: (inout TrackEffects) -> Void) {
+        guard mixBlocker == nil, var effects = displayedSnapshot?.track(id).effects else { return }
+        body(&effects)
+        setTrackEffects(effects, for: id)
+        if !isHearingPhrase { playPhrase(of: id) }
+    }
+
+    func defaultEffects(of id: TrackID) -> TrackEffects { project.style.defaultTrackEffects[id] ?? TrackEffects() }
+
+    // MARK: My Sounds
+
+    /// Whether there is something to save: not a ready-made sound, nor one saved already.
+    func canSaveSound(_ id: TrackID) -> Bool {
+        guard mixBlocker == nil, let track = displayedSnapshot?.track(id), savedSound(id) == nil else { return false }
+        var effects = track.effects, usual = defaultEffects(of: id)
+        effects.pan = 0; usual.pan = 0
+        return effects != usual || (track.sound.map { $0.readyMade(for: id) == nil } ?? false)
+    }
+    /// "My Sound 2": the first of these names that isn't taken.
+    func suggestedSoundName(_ id: TrackID) -> String {
+        let taken = Set(store.savedSounds(for: id).map(\.name))
+        return (1...).lazy.map { L("My Sound \($0)") }.first { !taken.contains($0) }!
+    }
+    func saveSound(_ id: TrackID, as name: String) {
+        guard canSaveSound(id), let track = displayedSnapshot?.track(id) else { return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        store.add(SavedSound(name: name.isEmpty ? suggestedSoundName(id) : name, of: track))
+    }
+    func pick(_ saved: SavedSound) {
+        guard mixBlocker == nil else { return }
+        endCompare()
+        endMixGesture()
+        mutateCurrentTrack(saved.track) {
+            let pan = $0.effects.pan
+            $0.sound = saved.sound
+            $0.effects = saved.effects
+            $0.effects.pan = pan
+        }
+        endMixGesture()
+        playPhrase(of: saved.track)
     }
 
     private func change(to sound: TrackSound, for id: TrackID) {
@@ -1276,6 +1366,8 @@ final class ProjectViewModel {
     private(set) var mixRedoStack: [MixStep] = []
     @ObservationIgnored private var mixStepsVersion: Version.ID?
     @ObservationIgnored private var isInMixGesture = false
+    /// This drag has its step already: whatever else it moves belongs to it.
+    @ObservationIgnored private var mixGestureHasStep = false
     /// Until when another change of the same kind belongs to the last step. (Sliders outside the
     /// Mixer don't say when a drag ends.)
     @ObservationIgnored private var mixStepGrowsUntil = Date.distantPast
@@ -1287,15 +1379,21 @@ final class ProjectViewModel {
     private var mixState: MixState? { project.currentSnapshot.map(MixState.init) }
 
     /// Changes until `endMixGesture()` (one drag) undo as a single step.
-    func beginMixGesture() { isInMixGesture = true; mixStepGrowsUntil = .distantPast }
+    func beginMixGesture() { isInMixGesture = true; mixGestureHasStep = false; mixStepGrowsUntil = .distantPast }
     func endMixGesture() { isInMixGesture = false; mixStepGrowsUntil = .distantPast }
 
     private func recordMix(from before: MixState?) {
         guard isMixerOpen, let before, let after = mixState, let change = MixChange(from: before, to: after) else { return }
         if mixStepsVersion != project.currentVersionID {
             mixUndoStack = []; mixRedoStack = []
+            mixGestureHasStep = false
             mixStepsVersion = project.currentVersionID
         }
+        if isInMixGesture, mixGestureHasStep, let step = mixUndoStack.last {
+            mixUndoStack[mixUndoStack.count - 1].change = MixChange(from: step.state, to: after) ?? step.change
+            return
+        }
+        mixGestureHasStep = isInMixGesture
         let grows = change.isGradual && mixUndoStack.last?.change == change && mixRedoStack.isEmpty && mixStepGrowsUntil > .now
         if !grows {
             mixUndoStack.append(MixStep(state: before, change: change))

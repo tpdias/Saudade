@@ -49,6 +49,11 @@ struct DuoPanel: View {
                 Text(id.title).saudadeFont(.displayS).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                 InstrumentChoice(track: trackBinding(model, id), height: SaudadeSize.Phone.hit)
                 Spacer(minLength: 0)
+                if model.isShapingSound {
+                    Button("Back") { model.isShapingSound = false }
+                        .buttonStyle(.saudadePlain)
+                        .saudadeHitTarget()
+                }
                 Button("Done", action: model.closeInstrument)
                     .buttonStyle(.saudadePlain)
                     .saudadeHitTarget()
@@ -56,7 +61,9 @@ struct DuoPanel: View {
             }
             .padding(.horizontal, SaudadeSpace.s8)
             GeometryReader { geo in
-                if isWide {
+                if model.isShapingSound {
+                    ScrollView { PhoneShapePage(model: model, id: id, isWide: isWide) }.scrollBounceBehavior(.basedOnSize)
+                } else if isWide {
                     PhoneInstrumentPage(model: model, id: id, showsInstruments: false, padHeight: nil)
                 } else {
                     ScrollView {

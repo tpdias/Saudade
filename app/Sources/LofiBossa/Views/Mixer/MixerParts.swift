@@ -80,6 +80,7 @@ struct MixerCard: ViewModifier {
     private let model: ProjectViewModel
     private var shown: [TrackID?: (level: Double, at: Date)] = [:]
     private var waves: [TrackID: [Double]] = [:]
+    private var spectra: [TrackID: [Double]] = [:]
 
     init(_ model: ProjectViewModel) { self.model = model }
 
@@ -125,6 +126,29 @@ struct MixerCard: ViewModifier {
             let from = start + Int(Double(i) * step), to = min(max(from + Int(step), from + 1), samples.count)
             let mean = samples[from..<to].reduce(0, +) / Float(to - from)
             return min(max(Double(mean) * size, -1), 1)
+        }
+    }
+
+    /// How much there is of each pitch (0...1), low to high like the tone picture's width.
+    func spectrum(_ id: TrackID) -> [Double]? {
+        guard model.isSounding, let samples = model.audio.wave(of: id, count: 2048) else { spectra[id] = nil; return nil }
+        let now = Self.spectrum(of: samples, bars: 24), last = spectra[id] ?? now
+        let shown = zip(now, last).map { max($0, $1 - 0.04) }
+        spectra[id] = shown
+        return shown
+    }
+
+    /// One tuned filter per bar (Goertzel): far less work than a full transform for so few.
+    nonisolated static func spectrum(of samples: [Float], bars: Int, sampleRate: Double = 44100) -> [Double] {
+        guard samples.count > 1 else { return [Double](repeating: 0, count: bars) }
+        let count = Double(samples.count)
+        let faded = samples.enumerated().map { Double($1) * (0.5 - 0.5 * cos(2 * .pi * Double($0) / (count - 1))) }
+        return (0..<bars).map { bar in
+            let turn = 2 * cos(2 * .pi * ShapePicture.hertz(x: Double(bar) + 0.5, width: Double(bars)) / sampleRate)
+            var a = 0.0, b = 0.0
+            for s in faded { (a, b) = (s + turn * a - b, a) }
+            let size = max(a * a + b * b - turn * a * b, 0).squareRoot() * 4 / count
+            return min(max(1 + 20 * log10(max(size, 1e-6)) / 60, 0), 1)   // 60 dB from bottom to top
         }
     }
 

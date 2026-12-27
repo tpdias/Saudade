@@ -18,7 +18,11 @@ struct ValueSlider: View {
     var help: LocalizedStringKey? = nil
     var showsRule = true
     var accessibilityIdentifier: String? = nil
+    var onEditingChanged: (Bool) -> Void = { _ in }
+    /// Set by hand in the Mixer: a dot after the title, which gives it back.
+    var giveBack: (() -> Void)? = nil
 
+    @State private var isDragging = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.saudadeStyle) private var style
     @Environment(\.colorSchemeContrast) private var contrast
@@ -33,6 +37,7 @@ struct ValueSlider: View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).saudadeFont(.body).foregroundStyle(isEnabled ? Color.ink : .ink3)
+                if let giveBack { HandSetDot(giveBack: giveBack) }
                 Spacer(minLength: SaudadeSpace.s8)
                 Text(verbatim: format(value)).saudadeFont(.readout).monospacedDigit()
                     .foregroundStyle(isEnabled ? Color.ink2 : .ink3)
@@ -47,6 +52,7 @@ struct ValueSlider: View {
         .accessibilityRepresentation {
             Slider(value: $value, in: range) { Text(title) }
                 .accessibilityValue(format(value))
+                .modifier(OptionalGiveBack(giveBack: giveBack))
                 .modifier(OptionalHint(hint: help))
                 .modifier(OptionalIdentifier(id: accessibilityIdentifier))
         }
@@ -80,7 +86,11 @@ struct ValueSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
                 focused = true
+                if !isDragging { isDragging = true; onEditingChanged(true) }
                 set(range.lowerBound + Double((g.location.x - thumb / 2) / max(w, 1)) * span)
+            }.onEnded { _ in
+                isDragging = false
+                onEditingChanged(false)
             })
             // simultaneous: the drag claims every press, so a plain tap gesture would never hear a click
             .simultaneousGesture(TapGesture(count: 2).onEnded { if let defaultValue { set(defaultValue) } })
@@ -112,6 +122,13 @@ private struct OptionalHelp: ViewModifier {
     let help: LocalizedStringKey?
     func body(content: Content) -> some View {
         if let help { content.help(help) } else { content }
+    }
+}
+
+private struct OptionalGiveBack: ViewModifier {
+    let giveBack: (() -> Void)?
+    func body(content: Content) -> some View {
+        if let giveBack { content.accessibilityAction(named: "Give Back to the Character Pad", giveBack) } else { content }
     }
 }
 
