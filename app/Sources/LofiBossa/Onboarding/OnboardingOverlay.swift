@@ -78,6 +78,11 @@ private struct StepCopy {
         case .talk:
             switch onboarding.talkResult {
             case .changed(.now)?:
+                if onboarding.canHearBefore {
+                    return StepCopy(title: "Your song changed",
+                                    body: "Hold **Before** to hear it as it was, or ask for more. Press **Next** to finish.",
+                                    target: .talk)
+                }
                 return StepCopy(title: "Your song changed",
                                 body: "Ask for more any time. Press **Next** to finish.",
                                 target: .talk)
@@ -229,7 +234,7 @@ private struct OnboardingLayer: View {
 private struct Scrim: View {
     var holes: [CGRect] = []
     var radius: CGFloat = 12
-    /// A lighter dimming, for the song's arrival: its notes stay easy to see.
+    /// A lighter dimming, for the song's arrival and a change to it: its notes stay easy to see.
     var light = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -243,6 +248,7 @@ private struct Scrim: View {
         GeometryReader { geo in
             let shape = ScrimShape(holes: holes, radius: radius)
             shape.fill(color.opacity(opacity))
+                .animation(.easeOut(duration: 0.2), value: light)
                 .contentShape(shape)
                 .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -607,7 +613,7 @@ private struct CoachMark: View {
         let arrowX = min(max(hole.midX - x, 24), calloutWidth - 24)
 
         ZStack(alignment: .topLeading) {
-            Scrim(holes: [hole] + (alsoOpen.map { [$0.insetBy(dx: -pad, dy: -pad)] } ?? []))
+            Scrim(holes: [hole] + (alsoOpen.map { [$0.insetBy(dx: -pad, dy: -pad)] } ?? []), light: onboarding.showsTheBand)
             PulsingRing(size: hole.size)
                 .offset(x: hole.minX, y: hole.minY)
                 .allowsHitTesting(false)

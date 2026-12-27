@@ -582,7 +582,7 @@ final class SongChat {
         let wantsUndo = reply.changes.contains { $0.action == .undo }
         let undid = wantsUndo && undoLastTurn(before: i)
         let before = model.chatRestorePoint
-        let outcome = ChatApplier.apply(reply.changes.filter { $0.action != .undo }, to: model)
+        let outcome = model.hearTalkChange { ChatApplier.apply(reply.changes.filter { $0.action != .undo }, to: model) }
         var turn = turns[i]
         turn.usedKeywords = keywords
         turn.outcome = outcome
@@ -725,7 +725,7 @@ final class SongChat {
         model.hearInTalk(nil)
         let before = model.chatRestorePoint
         // Ticking the steps and tapping is the go-ahead, so nothing asks again.
-        let outcome = ChatApplier.apply(plan.chosen.flatMap(\.changes), to: model, confirmed: true)
+        let outcome = model.hearTalkChange { ChatApplier.apply(plan.chosen.flatMap(\.changes), to: model, confirmed: true) }
         turns[i].plan?.state = .done
         turns[i].outcome = outcome
         turns[i].restorePoint = outcome.made.isEmpty ? nil : before

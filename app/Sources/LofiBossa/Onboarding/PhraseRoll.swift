@@ -59,6 +59,7 @@ struct PhraseRoll: View {
             .fill(track.stageColor)
             .overlay { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.white, lineWidth: 2) }
             .frame(width: rect.width + 6, height: rect.height + 6)
+            .overlay { TutorialNoteMark(model: model, note: note) }
             .scaleEffect(isHeld ? 1.12 : 1)
             // A finger's size to take hold of, and as wide as the note.
             .frame(width: max(rect.width + 24, 64), height: 64)

@@ -165,7 +165,7 @@ final class ProjectViewModel {
     /// end of a drag): the tutorial's note step moves on.
     @ObservationIgnored var onNoteEdit: (() -> Void)?
     /// The note the tutorial points at in the piano roll (the roll zooms to it).
-    var tutorialNoteID: Note.ID?
+    var tutorialNoteID: Note.ID? { didSet { if tutorialNoteID == nil, oldValue != nil { letBandBack() } } }
     /// The key's pitch classes: while set, the tutorial's note only lands on these, so every move
     /// sounds right.
     @ObservationIgnored var tutorialKeyNotes: Set<Int>?
@@ -1047,7 +1047,7 @@ final class ProjectViewModel {
         let old = project.versions[vi].snapshot.effects
         project.versions[vi].snapshot.effects = effects
         persist()
-        audio.apply(effects)
+        if !changeIsComing { audio.apply(effects) }
         if old.wobble != effects.wobble || old.pump != effects.pump { scheduleTapeReload() }
     }
 
@@ -1241,10 +1241,78 @@ final class ProjectViewModel {
         else { pushMixToAudio() }
     }
 
+    // MARK: The tutorial's own ways of hearing a change
+
+    /// In the tutorial, what Talk changes in the mix is heard from the next bar on.
+    @ObservationIgnored var changesOnTheBar = false
+    /// Such a change is made, and not heard yet.
+    private(set) var changeIsComing = false
+    @ObservationIgnored private var coming: Task<Void, Never>?
+    /// The lanes that light up for a moment, because Talk changed them.
+    private(set) var flashing: Set<TrackID> = []
+
+    /// Makes Talk's changes: heard at once or, in the tutorial, from the next bar on. The lanes they
+    /// are in light up as they are heard.
+    func hearTalkChange(_ change: () -> ChatOutcome) -> ChatOutcome {
+        let waits = changesOnTheBar && isPlaying
+        if waits { changeIsComing = true }
+        let outcome = change()
+        let heard = outcome.realChanges.filter { $0.kind == .mix && $0.action != .rename }
+        let lanes = heard.contains { $0.track == nil } ? displayedSnapshot?.tracks.map(\.id) ?? [] : heard.compactMap(\.track)
+        coming?.cancel()
+        coming = Task { [weak self] in
+            if waits, let self {
+                let grid = self.displayedSnapshot?.beatGrid
+                try? await Task.sleep(for: .seconds(CelebrationChime.untilNextBeat(at: self.audio.position, grid: grid.map { BeatGrid(bpm: $0.bpm / 4, offset: $0.offset) })))
+            }
+            guard !Task.isCancelled, let self else { return }
+            if self.changeIsComing {
+                self.changeIsComing = false
+                self.pushMixToAudio()
+            }
+            self.flashing = Set(lanes)
+            try? await Task.sleep(for: .milliseconds(180))
+            if !Task.isCancelled { self.flashing = [] }
+        }
+        return outcome
+    }
+
+    /// The rest of the band while the tutorial's note is moved: at half, so the note is heard.
+    private(set) var bandLevel = 1.0
+    @ObservationIgnored private var stepping: Task<Void, Never>?
+
+    private func stepBand(to level: Double, whenHeard note: Note? = nil) {
+        stepping?.cancel()
+        guard bandLevel != level || note != nil else { return }
+        stepping = Task { [weak self] in
+            // The note plays in its place once first.
+            var last = self?.position ?? 0
+            let start = ContinuousClock.now
+            while let note, let self, self.isPlaying, ContinuousClock.now - start < .seconds(12) {
+                let end = note.start + min(note.duration, 1), now = self.position
+                if last < end, now >= end, now < end + 1 { break }
+                last = now
+                try? await Task.sleep(for: .milliseconds(30))
+                guard !Task.isCancelled else { return }
+            }
+            let from = self?.bandLevel ?? 1
+            for i in 1...6 {
+                guard !Task.isCancelled, let self else { return }
+                self.bandLevel = from + (level - from) * Double(i) / 6
+                self.pushMixToAudio()
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }
+    }
+    private func letBandBack() { stepBand(to: 1) }
+
     /// The mix as it is heard now: the song's own, but for Compare, Hear Alone and Talk.
     func heard(_ snapshot: SongSnapshot) -> SongSnapshot {
         var snapshot = snapshot
         talkMix?.apply(to: &snapshot)
+        if bandLevel < 1 {
+            for i in snapshot.tracks.indices where snapshot.tracks[i].id != editingTrack { snapshot.tracks[i].volume *= bandLevel }
+        }
         guard isComparing || isHearingAlone else { return snapshot }
         let open = mixerTrack
         for i in snapshot.tracks.indices {
@@ -1539,6 +1607,7 @@ final class ProjectViewModel {
     }
 
     private func pushMixToAudio() {
+        guard !changeIsComing else { return }
         if let snapshot = displayedSnapshot { audio.applyMix(of: heard(snapshot)) }
     }
 
@@ -1774,7 +1843,7 @@ final class ProjectViewModel {
     /// the whole session is one version and Undo steps through versions again.
     private(set) var noteUndoStack: [NoteEditStep] = []
     private(set) var noteRedoStack: [NoteEditStep] = []
-    private var isInNoteGesture = false
+    private(set) var isInNoteGesture = false
     private var gestureRecorded = false
     static let maxNoteUndoSteps = 200
 
@@ -1804,11 +1873,13 @@ final class ProjectViewModel {
         guard !isInNoteGesture else { return }
         isInNoteGesture = true; gestureRecorded = false
         tutorialPitchBeforeGesture = editingNotes.first { $0.id == tutorialNoteID }?.pitch
+        if tutorialNoteID != nil { stepBand(to: 0.5) }
     }
     func endNoteGesture() {
         let changed = isInNoteGesture && gestureRecorded
         isInNoteGesture = false; gestureRecorded = false
         loadGestureEdits()
+        if let id = tutorialNoteID { stepBand(to: 1, whenHeard: changed ? editingNotes.first { $0.id == id } : nil) }
         if changed { onNoteEdit?() }
     }
 

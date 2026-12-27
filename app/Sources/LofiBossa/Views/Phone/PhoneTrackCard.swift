@@ -63,6 +63,7 @@ struct PhoneTrackCard: View {
                 shape.strokeBorder(Color.stageLineStrong, lineWidth: 1)
             }
         }
+        .overlay { LaneFlash(isOn: model.flashing.contains(id)).clipShape(shape) }
         .opacity(isDimmed || model.isAside(id) ? 0.55 : 1)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("track-card-\(id.rawValue)")

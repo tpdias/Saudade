@@ -643,6 +643,63 @@ final class OnboardingTests: XCTestCase {
         session.onboarding.skip()
     }
 
+    /// While the tutorial's note is held the band steps back; it returns once the note has played.
+    func testTheBandStepsBackForTheNote() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient()), onboarding = session.onboarding
+        onboarding.hearsFirst = false
+        onboarding.replay(session)
+        session.generatorIsMissing()
+        onboarding.writeIt()
+        onboarding.next()
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .note)
+        let song = try XCTUnwrap(onboarding.song), snapshot = try XCTUnwrap(song.displayedSnapshot), id = try XCTUnwrap(song.editingTrack)
+        let other = try XCTUnwrap(snapshot.tracks.first { $0.id != id })
+        song.pause()
+        song.beginNoteGesture()
+        XCTAssertTrue(song.isInNoteGesture)
+        await waitUntil { song.bandLevel == 0.5 }
+        XCTAssertEqual(song.heard(snapshot).track(other.id).volume, other.volume / 2, accuracy: 0.001)
+        XCTAssertEqual(song.heard(snapshot).track(id).volume, snapshot.track(id).volume)
+        XCTAssertEqual(song.displayedSnapshot, snapshot, "only heard, never saved")
+        song.endNoteGesture()
+        await waitUntil { song.bandLevel == 1 }
+
+        song.beginNoteGesture()
+        await waitUntil { song.bandLevel == 0.5 }
+        song.endNoteGesture()
+        onboarding.skip()
+        await waitUntil { song.bandLevel == 1 }
+        song.beginNoteGesture()
+        XCTAssertEqual(song.bandLevel, 1, "only in the tutorial")
+        song.endNoteGesture()
+    }
+
+    /// Talk's change waits for the next bar in the tutorial; the lane it is in lights up as it is heard.
+    func testTalksChangeComesInWithTheBar() async throws {
+        let project = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
+        let song = ProjectViewModel(project: project, store: store, generator: FakeGeneratorClient())
+        song.changesOnTheBar = true
+        song.play()
+        try XCTSkipUnless(song.isPlaying, "no audio here")
+        let outcome = song.hearTalkChange { ChatApplier.apply([ChatChange(action: .volume, track: .drums, direction: .less)], to: song) }
+        XCTAssertFalse(outcome.realChanges.isEmpty)
+        XCTAssertTrue(song.changeIsComing, "made, and not heard yet")
+        XCTAssertEqual(song.flashing, [])
+        await waitUntil { song.flashing == [.drums] }
+        XCTAssertFalse(song.changeIsComing)
+        await waitUntil { song.flashing.isEmpty }
+        song.changesOnTheBar = false
+        _ = song.hearTalkChange { ChatApplier.apply([ChatChange(action: .volume, track: .drums, direction: .less)], to: song) }
+        XCTAssertFalse(song.changeIsComing, "anywhere else at once")
+        song.teardown()
+    }
+
+    func testTheNotesNameHasNoOctave() {
+        XCTAssertEqual(TutorialNoteMark.name(67), "G")
+        XCTAssertEqual(TutorialNoteMark.name(5), "F")
+    }
+
     /// Replayed while a song plays: that one stops when the tutorial's starts.
     func testTheTutorialsSongStopsTheOneInTheMiniPlayer() throws {
         let kept = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
