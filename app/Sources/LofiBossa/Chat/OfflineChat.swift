@@ -202,7 +202,7 @@ enum OfflineChat {
             .guitar: ["guitar", "gitarre", "guitarra", "guitare", "chitarra", "violão", "violao", "吉他"],
             .bass: ["bass", "bajo", "basse", "basso", "baixo", "贝斯", "低音"],
             .drums: ["drum", "beat", "percussion", "schlagzeug", "trommel", "bateria", "batería", "batterie", "batteria", "tambor", "鼓"],
-            .keys: ["keys", "pad", "teclado", "clavier", "tastiera", "键盘"],
+            .keys: ["keys", "pad", "teclado", "clavier", "tastiera", "tastiere", "键盘"],
             .lead: ["lead", "主奏", "melody", "melodie", "melodía", "melodia", "mélodie", "旋律", "主音"],
             .vibes: ["vibes", "vibraphone", "vibrafon", "vibráfono", "vibrafono", "vibrafone", "颤音琴"],
         ]

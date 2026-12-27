@@ -254,7 +254,7 @@ final class ChatTests: XCTestCase {
         }
 
         responder.next = .failure(InterpretProblem.tooSlow)
-        await chat.send("sing me something")
+        await chat.send("paint me something")
         XCTAssertEqual(chat.turns.last?.reply, L("Couldn’t match that. Try one of these:"))
         XCTAssertFalse(chat.turns.last!.suggestions.isEmpty)
     }

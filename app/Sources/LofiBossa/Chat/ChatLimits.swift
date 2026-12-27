@@ -61,7 +61,7 @@ enum ChatLimit: Equatable, Sendable {
                             "voz", "voces", "cantante", "cantar", "letra", "coro", "la voix", "chanteur", "chanteuse", "chanter", "paroles", "choeur", "una voce", "la voce", "voci", "cantare", "testo",
                             "vozes", "vocais", "cantor", "cantora", "coral", "人声", "唱", "歌词", "歌手", "合唱"]
         static let instruments: [(closest: TrackID, words: [String])] = [
-            (.lead, ["sax", "saxophone", "saxofon", "saxofono", "saxofone", "sassofono", "trumpet", "trompete", "trompeta", "trompette", "tromba", "trombone", "horn", "horns", "brass",
+            (.lead, ["sax", "saxophone", "saxophon", "saxofon", "saxofono", "saxofone", "sassofono", "trumpet", "trompete", "trompeta", "trompette", "tromba", "trombone", "horn", "horns", "brass",
                      "flute", "flote", "flauta", "flauto", "clarinet", "klarinette", "clarinete", "clarinette", "clarinetto", "violin", "geige", "violine", "violon", "violino", "cello",
                      "strings", "streicher", "cuerdas", "cordes", "archi", "cordas", "harmonica", "mundharmonika", "armonica", "gaita", "whistle", "萨克斯", "小号", "长笛", "单簧管", "小提琴", "大提琴", "弦乐", "口琴"]),
             (.keys, ["organ", "orgel", "organo", "orgue", "orgao", "accordion", "akkordeon", "acordeon", "accordeon", "fisarmonica", "sanfona", "管风琴", "风琴", "手风琴"]),
