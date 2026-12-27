@@ -7,7 +7,7 @@ import Observation
 @MainActor
 @Observable
 final class TalkTaste {
-    static let shared = TalkTaste(defaults: AudioGraphLock.isUnitTests ? nil : .standard)
+    static let shared = TalkTaste(defaults: TestRun.isMuted ? nil : .standard)
 
     /// One knob moved one way: "volume|drums|less".
     typealias Key = String
@@ -22,7 +22,7 @@ final class TalkTaste {
     private static let scoresKey = "lfb.talkTaste", offKey = "lfb.talkTasteOff", quietKey = "lfb.talkNotesOff"
     @ObservationIgnored private let defaults: UserDefaults?
 
-    /// `defaults` nil = nothing is kept (unit tests).
+    /// `defaults` nil = nothing is kept (test runs).
     init(defaults: UserDefaults?) {
         self.defaults = defaults
         scores = defaults?.dictionary(forKey: Self.scoresKey) as? [String: Int] ?? [:]
