@@ -122,7 +122,7 @@ struct LoFiBossaApp: App {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .background else { return }
             session.saveEverything()
-            session.onboarding.openingSound.cut()   // the rain has no controls outside the app
+            session.onboarding.pauseMusic()   // it has no controls outside the app
         }
         #endif
         .commands { AppCommands(session: session) }

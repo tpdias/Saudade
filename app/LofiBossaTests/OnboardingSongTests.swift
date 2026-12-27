@@ -316,6 +316,94 @@ final class OnboardingSongTests: XCTestCase {
         XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsWriting)
     }
 
+    // MARK: Music from the first choice
+
+    func testEveryChoiceIsHeard() async throws {
+        let session = start(FakeGeneratorClient()), onboarding = session.onboarding
+        XCTAssertNil(onboarding.pad)
+        XCTAssertFalse(onboarding.isMusicOn, "nothing plays by itself")
+        onboarding.choose(.sea)
+        XCTAssertTrue(onboarding.isMusicOn)
+        await waitUntil({ onboarding.pad?.isPlaying == true })
+        let pad = try XCTUnwrap(onboarding.pad)
+        let first = try XCTUnwrap(pad.displayedSnapshot)
+        XCTAssertEqual(first.detectedKey, onboarding.feeling.draft().key)
+        XCTAssertTrue(first.tracks.filter { $0.id != onboarding.feeling.phraseTrack }.allSatisfy { $0.volume == 0 }, "alone at first")
+
+        onboarding.choose(IdeaBrightness.bright)
+        onboarding.choose(IdeaEnergy.lively)
+        let wanted = onboarding.feeling.draft()
+        await waitUntil({ pad.displayedSnapshot?.detectedKey == wanted.key && pad.displayedSnapshot?.tempo == wanted.tempo })
+        XCTAssertTrue(onboarding.pad === pad)
+        XCTAssertTrue(pad.isPlaying, "it goes on")
+        XCTAssertNotEqual(pad.displayedSnapshot?.tempo, first.tempo)
+
+        let loads = pad.audioLoadCount
+        onboarding.writeIt()
+        XCTAssertTrue(onboarding.pad === pad, "the same phrase, on the next page")
+        XCTAssertEqual(pad.audioLoadCount, loads, "without a break")
+        onboarding.skip()
+        XCTAssertFalse(pad.isPlaying)
+        session.pauseAll()
+    }
+
+    func testTheFirstPageCanBeQuiet() async {
+        let session = start(FakeGeneratorClient()), onboarding = session.onboarding
+        onboarding.toggleMusic()
+        XCTAssertTrue(onboarding.isMusicOn, "Play works before any choice")
+        await waitUntil({ onboarding.pad?.isPlaying == true })
+        onboarding.toggleMusic()
+        XCTAssertFalse(onboarding.isMusicOn || onboarding.openingSound.isOn || onboarding.pad?.isPlaying == true)
+        onboarding.choose(.fire)
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertFalse(onboarding.openingSound.isOn || onboarding.pad?.isPlaying == true, "choices stay quiet until Play")
+        onboarding.toggleMusic()
+        await waitUntil({ onboarding.pad?.isPlaying == true })
+        session.pauseAll()
+        XCTAssertFalse(onboarding.isMusicOn, "a call")
+        onboarding.skip()
+    }
+
+    /// The phrase plays until the song's first note, which is on a half bar.
+    func testThePhraseLeadsIntoTheSong() async throws {
+        let session = start(FakeGeneratorClient()), onboarding = session.onboarding
+        onboarding.hearsFirst = true
+        onboarding.writeIt()
+        await waitUntil({ onboarding.band == .ready })
+        let pad = try XCTUnwrap(onboarding.pad), song = try XCTUnwrap(onboarding.song)
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .arrive, "the press is answered at once")
+        XCTAssertTrue(pad.isPlaying)
+        XCTAssertFalse(song.isPlaying)
+        await waitUntil({ song.isPlaying })
+        XCTAssertFalse(pad.isPlaying)
+        XCTAssertNil(onboarding.pad)
+        XCTAssertFalse(onboarding.openingSound.isOn)
+        onboarding.skip()
+        session.pauseAll()
+
+        let grid = BeatGrid(bpm: 60)
+        XCTAssertEqual(Onboarding.handOver(at: 0, grid: grid), 2, accuracy: 0.001)
+        XCTAssertEqual(Onboarding.handOver(at: 1.5, grid: grid), 2.5, accuracy: 0.001, "a whole beat for the fill")
+    }
+
+    func testTheBandAroundThePhrase() throws {
+        for style in [MusicStyle.lofi, .bossa] {
+            let classes = try XCTUnwrap(MusicKey.pitchClasses["A minor"])
+            XCTAssertTrue(TutorialPhrase.bass(key: "A minor", bpm: 70, style: style).allSatisfy { classes.contains($0.pitch % 12) && $0.pitch < 52 })
+            XCTAssertFalse(TutorialPhrase.brushes(bpm: 70, style: style).contains { [35, 36].contains($0.pitch) }, "a kick would pump the mix")
+            let counts = [TutorialPhrase.Pace.sparse, .medium, .busy].map { TutorialPhrase.notes(key: "A minor", bpm: 70, style: style, pace: $0).count }
+            XCTAssertEqual(counts, counts.sorted())
+            XCTAssertEqual(Set(counts).count, 3, "Feeling is heard")
+        }
+    }
+
+    func testTheLanesArriveOneByOne() {
+        XCTAssertEqual(TrackID.core.map { NoteRevealMask.share(of: $0, at: 0.375) }, [1, 0.5, 0, 0])
+        XCTAssertEqual(NoteRevealMask.share(of: .drums, at: 1), 1)
+        XCTAssertEqual(NoteRevealMask.share(of: .keys, at: 0.875), 0.5, "the rest with the last")
+    }
+
     // MARK: Nobody waits for the band
 
     private func moveThePhrasesNote(_ onboarding: Onboarding) throws {

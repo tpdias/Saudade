@@ -62,6 +62,9 @@ struct Feeling: Codable, Equatable {
         }
     }
 
+    /// The instrument that plays the phrase.
+    var phraseTrack: TrackID { TutorialPhrase.track(for: style) }
+
     enum Control: String, Codable { case place, energy, light, style }
 
     var words = ""
@@ -154,16 +157,15 @@ struct Feeling: Codable, Equatable {
         return L("Because you said \(list):")
     }
 
-    /// "62 BPM · A minor · long notes": what it becomes, beside the style.
-    func becomes(from read: SongIdea? = nil) -> String {
+    /// "62 BPM", "A minor", "long notes": what it becomes, beside the style.
+    func becomes(from read: SongIdea? = nil) -> [String] {
         let draft = draft(from: read)
         let notes = switch idea(from: read).noteFeel {
         case .long: L("long notes")
         case .mixed: L("long and short notes")
         case .short: L("short notes")
         }
-        return [draft.tempo.map { L("\(Int($0)) BPM") }, draft.key.map { MusicKey.display($0) }, notes]
-            .compactMap { $0 }.joined(separator: " · ")
+        return [draft.tempo.map { L("\(Int($0)) BPM") }, draft.key.map { MusicKey.display($0) }, notes].compactMap { $0 }
     }
 }
 

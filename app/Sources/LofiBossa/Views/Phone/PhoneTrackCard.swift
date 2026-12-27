@@ -201,7 +201,7 @@ struct PhoneTrackCard: View {
                         .offset(x: CGFloat(range.lowerBound / duration) * w)
                 }
                 PhoneLaneNotes(notes: track.notes, duration: duration, color: id.stageColor,
-                               thickness: isShort ? 6 : SaudadeSize.Touch.note)
+                               thickness: isShort ? 6 : SaudadeSize.Touch.note, track: id)
                     .overlay {
                         if !track.isMuted {
                             NoteGlowLayer(notes: track.notes, color: id.stageColor, isDrums: id == .drums) { n, size in

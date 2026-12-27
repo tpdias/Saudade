@@ -292,9 +292,9 @@ final class Onboarding {
     // MARK: 1. What do you miss?
 
     func choose(_ place: Feeling.Place) { feeling.choose(place); playPlace() }
-    func choose(_ energy: IdeaEnergy) { feeling.choose(energy) }
-    func choose(_ light: IdeaBrightness) { feeling.choose(light) }
-    func choose(_ style: MusicStyle) { feeling.choose(style); prepareModel() }
+    func choose(_ energy: IdeaEnergy) { feeling.choose(energy); playMusic() }
+    func choose(_ light: IdeaBrightness) { feeling.choose(light); playMusic() }
+    func choose(_ style: MusicStyle) { feeling.choose(style); playPlace() }
 
     func surprise() {
         var rng = SystemRandomNumberGenerator()
@@ -352,14 +352,109 @@ final class Onboarding {
     private func follow() {
         let before = feeling
         feeling.follow(words: wordsIdea, picture: pictureIdea)
-        if feeling.place != before.place { playPlace() }
-        if feeling.style != before.style { prepareModel() }
+        if feeling.place != before.place || feeling.style != before.style { playPlace() } else if feeling != before { playMusic() }
     }
 
-    /// The place's sound fades in, unless a song is playing (a replay).
+    /// The place's sound fades in, and the phrase over it, unless a song is playing (a replay).
     private func playPlace() {
         prepareModel()
-        guard session?.isAnythingPlaying == false else { return }
+        playMusic()
+    }
+
+    /// Paused on the first page: choices are quiet until Play.
+    private(set) var isMuted = false
+    /// The place, or the phrase, can be heard.
+    var isMusicOn: Bool { !isMuted && hasMusic }
+    private var hasMusic = false
+
+    /// Play and Pause on the first page.
+    func toggleMusic() {
+        guard step == .feeling else { return }
+        if isMusicOn {
+            pauseMusic()
+        } else {
+            if session?.isAnythingPlaying == true { session?.pauseAll() }
+            isMuted = false
+            playMusic()
+        }
+    }
+
+    /// At once: Pause, a call, headphones coming out, or the app leaving the screen.
+    func pauseMusic() {
+        tuning?.cancel()
+        openingSound.cut()
+        pad?.pause()
+        if step == .feeling { isMuted = true }
+    }
+
+    /// Every choice is heard: the phrase in its key and tempo, from the next beat on.
+    private func playMusic() {
+        guard !isMuted, session?.isAnythingPlaying == false else { return }
+        hasMusic = true
+        playPlaceSound()
+        guard step == .feeling else { return }
+        tuning?.cancel()
+        tuning = Task { [weak self] in
+            // The place first, then the phrase; a slider pulled along the way only counts where it stops.
+            try? await Task.sleep(for: .milliseconds(self?.pad == nil ? 900 : 180))
+            guard !Task.isCancelled, let self, self.step == .feeling, let session = self.session else { return }
+            let draft = self.feeling.draft(from: self.readIdea)
+            guard let pad = self.pad else { self.openPad(in: session, for: draft); return }
+            let isPaused = !pad.isPlaying
+            if self.padDraft.map({ Self.sound(alike: $0, draft) }) != true {
+                if !isPaused { try? await Task.sleep(for: .seconds(CelebrationChime.untilNextBeat(at: pad.audio.position, grid: pad.displayedSnapshot?.beatGrid))) }
+                guard !Task.isCancelled, self.pad === pad else { return }
+                self.tune(pad, to: draft)
+            }
+            if isPaused { pad.play() }
+        }
+    }
+    @ObservationIgnored private var tuning: Task<Void, Never>?
+    /// What the phrase was made from.
+    @ObservationIgnored private var padDraft: ProjectDraft?
+
+    private static func sound(alike a: ProjectDraft, _ b: ProjectDraft) -> Bool {
+        a.style == b.style && a.key == b.key && a.tempo == b.tempo && a.effects == b.effects
+            && TutorialPhrase.Pace(busyness: a.busyness) == TutorialPhrase.Pace(busyness: b.busyness)
+    }
+
+    private func tune(_ pad: ProjectViewModel, to draft: ProjectDraft) {
+        padDraft = draft
+        pad.replacePhrase(quietPhrase(draft))
+    }
+
+    /// The lead alone, and softly: the rest comes in while the song is written.
+    private func quietPhrase(_ draft: ProjectDraft) -> SongSnapshot {
+        var song = TutorialPhrase.song(from: draft)
+        let lead = TutorialPhrase.track(for: draft.style)
+        fullVolumes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.volume) })
+        for i in song.tracks.indices { song.tracks[i].volume *= song.tracks[i].id == lead ? 0.65 : 0 }
+        return song
+    }
+    @ObservationIgnored private var fullVolumes: [TrackID: Double] = [:]
+    @ObservationIgnored private var joining: Task<Void, Never>?
+
+    /// The band arrives: the lead comes forward, two bars later the bass, then the brushes.
+    private func joinIn() {
+        joining?.cancel()
+        joining = Task { [weak self] in
+            guard let self, let pad = self.pad else { return }
+            let lead = self.padTrack, bars = 2 * (pad.displayedSnapshot?.beatGrid?.bar ?? 3)
+            for id in [lead, .bass, .drums] {
+                if id != lead {
+                    try? await Task.sleep(for: .seconds(bars - pad.audio.position.truncatingRemainder(dividingBy: bars)))
+                }
+                let from = pad.displayedSnapshot?.track(id).volume ?? 0, to = self.fullVolumes[id] ?? from
+                for i in 1...8 {
+                    guard !Task.isCancelled, self.pad === pad else { return }
+                    pad.setVolume(from + (to - from) * Double(i) / 8, for: id)
+                    try? await Task.sleep(for: .milliseconds(id == lead ? 90 : 40))
+                }
+            }
+        }
+    }
+
+    private func playPlaceSound() {
         openingSound.play(feeling.place.sound.background, vinyl: feeling.style == .lofi ? OpeningSound.vinylLevel : 0)
     }
 
@@ -381,15 +476,24 @@ final class Onboarding {
         isReading = false
         asked = feeling.draft(from: readIdea, avoidingTitles: session.store.active.map(\.name))
         asked.picture = inspire.pictureData
-        playPlace()
+        prepareModel()
+        if !isMuted, !session.isAnythingPlaying { playPlaceSound() }
         write(session, into: nil)
     }
 
     private func write(_ session: AppSession, into project: Project?) {
         band = .gettingReady
         hasShaped = false
+        tuning?.cancel()
         go(.shape)
-        openPad(in: session)
+        // The phrase carries on from the first page, or starts now: Write It asked for it.
+        if let pad {
+            if padDraft.map({ Self.sound(alike: $0, asked) }) != true { tune(pad, to: asked) }
+            if !pad.isPlaying, !isMuted { pad.play() }
+        } else {
+            openPad(in: session, for: asked)
+        }
+        joinIn()
         guard modelReadiness != .unavailable else {
             if let project { own = make(project, in: session) }
             goOnWithEarlier(.noModel)
@@ -400,16 +504,22 @@ final class Onboarding {
         watch(from: .now)
     }
 
-    /// The phrase starts at once: it was asked for with a click, and shows what the pad is for.
-    private func openPad(in session: AppSession) {
+    private func openPad(in session: AppSession, for draft: ProjectDraft) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tutorial-pad-\(UUID().uuidString)", isDirectory: true)
         let store = ProjectStore(root: folder)
-        let phrase = store.createTutorialSong(from: asked, snapshot: TutorialPhrase.song(from: asked))
+        let phrase = store.createTutorialSong(from: draft, snapshot: quietPhrase(draft))
         let model = ProjectViewModel(project: phrase, store: store, generator: session.generator)
         model.startsOver = { [weak self, weak model] in model != nil && self?.pad === model }
+        // Write It in a replay: whatever was playing makes room.
+        model.onWillPlay = { [weak session] in
+            session?.activeModel?.pause()
+            session?.stopBackground()
+            session?.radioIfCreated?.pause()
+        }
         padFolder = folder
+        padDraft = draft
         pad = model
-        model.play()
+        if !isMuted { model.play() }
     }
 
     /// What was found on the pad; nil: still as recorded.
@@ -418,8 +528,16 @@ final class Onboarding {
     /// The pad goes; what was found on it is in the song. One still being written gets it when it is there.
     private func closePad() {
         guard let pad else { return }
-        let padSound = padSound
+        keepPadSound()
         self.pad = nil
+        padDraft = nil
+        joining?.cancel()
+        pad.teardown()
+        if let padFolder { try? FileManager.default.removeItem(at: padFolder) }
+        padFolder = nil
+    }
+
+    private func keepPadSound() {
         if let sound = padSound {
             own?.firstSounds = [padTrack: sound]
             madeSound = true
@@ -427,9 +545,6 @@ final class Onboarding {
                 if let model, model.project.currentSnapshot?.hasTrack(padTrack) == true { model.setSound(sound, for: padTrack) }
             }
         }
-        pad.teardown()
-        if let padFolder { try? FileManager.default.removeItem(at: padFolder) }
-        padFolder = nil
     }
 
     /// Starts the writing once the model is there, and waits for the song.
@@ -502,27 +617,62 @@ final class Onboarding {
         guard step == .shape || isWritingUnderNote else { return }
         if !canHear { goOnWithEarlier(.late) }
         guard step == .shape || isWritingUnderNote, let song else { return }
-        openingSound.stop()   // it fades out under the song
-        closePad()
         song.seek(to: 0)
         song.notesRevealed = 0
-        song.play()
         go(.arrive)
-        // The song is the event: nothing plays or falls over it.
+        guard hearsFirst, let pad, pad.isPlaying, let grid = pad.displayedSnapshot?.beatGrid else {
+            keepPadSound()
+            start(song)
+            return
+        }
+        // The phrase leads into it: a fill over the last beat of the half bar, and the song on the one.
+        keepPadSound()
+        song.warmUp()
+        let wait = Self.handOver(at: pad.audio.position, grid: grid), style = pad.project.style
+        joining?.cancel()
+        pad.setVolume(fullVolumes[.drums] ?? 0.7, for: .drums)
+        timer?.cancel()
+        timer = Task { [weak self, weak song] in
+            let fill = wait - grid.beat
+            try? await Task.sleep(for: .seconds(fill))
+            var at = 0.0
+            for hit in TutorialPhrase.fill(style: style) {
+                try? await Task.sleep(for: .seconds(hit.beats * grid.beat - at))
+                guard !Task.isCancelled else { return }
+                at = hit.beats * grid.beat
+                pad.previewNote(pitch: hit.pitch, velocity: hit.velocity, track: .drums, length: 0.12)
+            }
+            try? await Task.sleep(for: .seconds(grid.beat - at))
+            guard !Task.isCancelled, let self, let song, self.step == .arrive else { return }
+            self.start(song)
+        }
+    }
+
+    /// Seconds until the phrase's next half bar, with a whole beat before it for the fill.
+    static func handOver(at position: Double, grid: BeatGrid) -> Double {
+        CelebrationChime.untilNextBeat(at: position, grid: BeatGrid(bpm: grid.bpm / 2, offset: grid.offset), least: grid.beat * 1.1)
+    }
+
+    /// The song's first note: the phrase stops, and the place fades out under it. The song is the
+    /// event: nothing else plays or falls over it.
+    private func start(_ song: ProjectViewModel) {
+        song.play()
+        closePad()
+        openingSound.stop()
         StageHaptics.impactMedium()
         timer?.cancel()
+        // The band comes in one by one, a beat each.
+        let seconds = 4 * (song.displayedSnapshot?.beatGrid?.beat ?? 1)
         timer = Task { [weak self, weak song] in
             let ticks = 60
             for i in 1...ticks {
-                try? await Task.sleep(for: .seconds(Self.arrivalSeconds / Double(ticks)))
+                try? await Task.sleep(for: .seconds(seconds / Double(ticks)))
                 guard !Task.isCancelled, self?.step == .arrive else { return }
                 song?.notesRevealed = Double(i) / Double(ticks)
             }
             song?.notesRevealed = nil
         }
     }
-    /// How long the notes take to draw in.
-    static let arrivalSeconds: Double = 4
 
     // MARK: 4. Move one note
 
@@ -530,6 +680,8 @@ final class Onboarding {
     /// heard within a few seconds.
     private func toNote() {
         timer?.cancel()
+        closePad()   // Next, before the phrase had handed over
+        openingSound.stop()
         guard let song, let snapshot = song.project.currentSnapshot else { toYours(); return }
         song.notesRevealed = nil
         guard let pick = TutorialNote.pick(in: snapshot) else { toTalk(); return }   // an empty song: nobody is stuck
@@ -610,6 +762,8 @@ final class Onboarding {
 
     private func toTalk() {
         timer?.cancel()
+        closePad()
+        openingSound.stop()
         if let song {
             song.onNoteEdit = nil
             song.tutorialNoteID = nil
@@ -856,7 +1010,11 @@ final class Onboarding {
     }
 
     private func reset() {
+        tuning?.cancel()
+        joining?.cancel()
         closePad()
+        isMuted = false
+        hasMusic = false
         timer?.cancel()
         timer = nil
         opening?.cancel()

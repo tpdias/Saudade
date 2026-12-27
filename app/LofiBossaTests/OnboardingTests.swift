@@ -604,6 +604,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(onboarding.openingSound.isOn)
         session.pauseAll()
         XCTAssertFalse(onboarding.openingSound.isOn, "a call, or headphones out")
+        XCTAssertFalse(onboarding.isMusicOn)
         onboarding.skip()
     }
 

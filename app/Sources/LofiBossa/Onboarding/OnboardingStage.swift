@@ -320,11 +320,18 @@ private struct FeelingControls: View {
                 .help("Change the style")
                 .accessibilityHint("Changes the style")
                 .accessibilityIdentifier("onboarding-style")
-                Text(feeling.becomes(from: onboarding.readIdea))
-                    .saudadeFont(.label).foregroundStyle(Color.sgInk)
-                    .contentTransition(.numericText())
+                BecomesLine(parts: feeling.becomes(from: onboarding.readIdea))
                     .frame(minHeight: SaudadePlatform.current.isTouch ? 44 : 22)
-                    .accessibilityIdentifier("onboarding-becomes")
+                Button { onboarding.toggleMusic() } label: {
+                    Image(systemName: onboarding.isMusicOn ? "pause.fill" : "play.fill")
+                        .frame(width: SaudadePlatform.current.isTouch ? 44 : 28, height: SaudadePlatform.current.isTouch ? 44 : 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.sgInk)
+                .help(onboarding.isMusicOn ? L("Pause") : L("Play"))
+                .accessibilityLabel(onboarding.isMusicOn ? L("Pause") : L("Play"))
+                .accessibilityIdentifier("onboarding-music")
             }
         }
         .animation(.easeOut(duration: 0.2), value: feeling)
@@ -346,6 +353,32 @@ private struct FeelingControls: View {
             .buttonStyle(OnboardingNextStyle())
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("onboarding-next")
+    }
+}
+
+/// What the choices are in music. What one of them has just changed lights up for a moment.
+private struct BecomesLine: View {
+    let parts: [String]
+    @State private var lit: Set<Int> = []
+    @State private var change = 0
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        parts.enumerated().reduce(Text(verbatim: "")) { line, part in
+            Text("\(line)\(Text(verbatim: part.offset == 0 ? "" : " · "))\(Text(verbatim: part.element).foregroundStyle(lit.contains(part.offset) ? style.glow : Color.sgInk))")
+        }
+        .saudadeFont(.label).foregroundStyle(Color.sgInk)
+        .contentTransition(.numericText())
+        .accessibilityIdentifier("onboarding-becomes")
+        .onChange(of: parts) { old, new in
+            lit = Set(new.indices.filter { !old.indices.contains($0) || old[$0] != new[$0] })
+            change += 1
+        }
+        .task(id: change) {
+            guard change > 0 else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.4)) { lit = [] } }
+        }
     }
 }
 

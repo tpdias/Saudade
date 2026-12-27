@@ -248,6 +248,7 @@ struct PhoneLaneNotes: View {
     let duration: Double
     let color: Color
     var thickness: CGFloat = SaudadeSize.Touch.note
+    var track = TrackID.piano
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -262,7 +263,7 @@ struct PhoneLaneNotes: View {
                 }
             }
         }
-        .modifier(NoteRevealMask())
+        .modifier(NoteRevealMask(track: track))
     }
 }
 
