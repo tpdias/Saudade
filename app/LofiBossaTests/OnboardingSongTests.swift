@@ -32,6 +32,7 @@ final class OnboardingSongTests: XCTestCase {
         session.onboarding.startIfFirstLaunch(session)
         XCTAssertEqual(session.onboarding.step, .feeling)
         session.onboarding.inspire.offlineOnly = true
+        session.onboarding.hearsFirst = false
         return session
     }
 
@@ -146,7 +147,7 @@ final class OnboardingSongTests: XCTestCase {
 
     // MARK: Their song
 
-    func testTheirSongIsWrittenHeardAndCelebratedOnce() async throws {
+    func testTheirSongIsWrittenAndHeard() async throws {
         let fake = FakeGeneratorClient()
         fake.delay = .milliseconds(300)
         let session = start(fake), onboarding = session.onboarding
@@ -168,8 +169,7 @@ final class OnboardingSongTests: XCTestCase {
 
         onboarding.next()
         XCTAssertEqual(onboarding.step, .arrive)
-        XCTAssertEqual(onboarding.celebration?.kind, .ownSong)
-        XCTAssertEqual(onboarding.celebrationCount, 1)
+        XCTAssertNil(onboarding.celebration, "nothing over the first moment of their song")
         XCTAssertNotNil(onboarding.song?.notesRevealed, "its notes draw in")
         onboarding.next()
         XCTAssertNil(onboarding.song?.notesRevealed, "all there for the next step")

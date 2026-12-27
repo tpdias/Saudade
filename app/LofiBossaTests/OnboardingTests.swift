@@ -40,6 +40,7 @@ final class OnboardingTests: XCTestCase {
         session.onboarding.startIfFirstLaunch(session)
         XCTAssertEqual(session.onboarding.step, .feeling)
         session.onboarding.inspire.offlineOnly = true
+        session.onboarding.hearsFirst = false
     }
 
     /// Walks the tutorial to its note step on the ready-made song, as on a device that can't write
@@ -144,9 +145,62 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(onboarding.step, .talk, "no auto-advance: the user presses Next")
         onboarding.next()
         XCTAssertEqual(onboarding.step, .yours)
+        XCTAssertEqual(onboarding.celebration?.kind, .finale, "the one large one, at the end")
         onboarding.next()
         XCTAssertNil(onboarding.step)
-        XCTAssertEqual(onboarding.celebrationCount, 2, "Done is only a button")
+        XCTAssertEqual(onboarding.celebrationCount, 3, "Done is only a button")
+    }
+
+    /// The answer to a moved note comes after the loop has played it.
+    func testAMovedNoteIsHeardBeforeItIsAnswered() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toNote(session)
+        onboarding.hearsFirst = true
+        let song = try XCTUnwrap(onboarding.song)
+        try moveTheNote(session)
+        XCTAssertTrue(onboarding.noteMoved, "Next is on at once")
+        XCTAssertEqual(onboarding.celebrationCount, 0)
+        await waitUntil({ onboarding.celebrationCount == 1 }, timeout: 11)
+        let note = try XCTUnwrap(song.project.currentSnapshot?.track(.piano).notes.first { $0.id == onboarding.targetNote })
+        XCTAssertGreaterThan(song.position, note.start)
+        XCTAssertEqual(onboarding.celebration?.kind, .note)
+        onboarding.skip()
+        session.pauseAll()
+    }
+
+    func testMovingOnLeavesTheAnswerBehind() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        let onboarding = session.onboarding
+        toNote(session)
+        onboarding.hearsFirst = true
+        try moveTheNote(session)
+        onboarding.next()
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(onboarding.celebrationCount, 0)
+        onboarding.skip()
+        session.pauseAll()
+    }
+
+    func testAnAnswerIsTwoNotesOnTheBeat() {
+        XCTAssertEqual(CelebrationChime.answer(key: "A minor"), [76, 81])
+        XCTAssertEqual(CelebrationChime.answer(key: "A major"), [76, 81], "neither major nor minor")
+        let grid = BeatGrid(bpm: 60, offset: 0.25)
+        XCTAssertEqual(CelebrationChime.untilNextBeat(at: 1, grid: grid), 0.25, accuracy: 0.001)
+        XCTAssertEqual(CelebrationChime.untilNextBeat(at: 0, grid: grid), 0.25, accuracy: 0.001)
+        XCTAssertEqual(CelebrationChime.untilNextBeat(at: 1.24, grid: grid), 1.01, accuracy: 0.001, "too close to make")
+        XCTAssertEqual(CelebrationChime.untilNextBeat(at: 3, grid: nil), 0)
+    }
+
+    func testLessIsAnsweredInSilence() {
+        func change(_ action: ChatAction, _ before: String?, _ after: String?) -> Bool {
+            AppliedChange(action: action, kind: .mix, label: "", before: before, after: after).isGentler
+        }
+        XCTAssertTrue(change(.volume, "75%", "60%"))
+        XCTAssertTrue(change(.tempo, "90 BPM", "78 BPM"))
+        XCTAssertTrue(change(.mute, "On", "Muted"))
+        XCTAssertFalse(change(.volume, "60%", "75%"))
+        XCTAssertFalse(change(.reverb, "40%", "20%"))
     }
 
     /// The Talk callout steps aside the moment a message is added, not on the next poll, so it

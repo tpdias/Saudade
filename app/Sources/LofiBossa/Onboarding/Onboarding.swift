@@ -116,13 +116,16 @@ final class Onboarding {
     /// Talk was just asked to open: nothing says it is closed until it has had time to.
     private(set) var talkOpening = false
 
-    /// The "well done" showing now (confetti, chime): when their song arrives, after the note is
-    /// moved and after each Talk change. Never after a step that's only a button press.
+    /// The "well done" showing now: a small one once the moved note, or a Talk change, has been
+    /// heard, and the large one on the last page.
     private(set) var celebration: Celebration?
     /// The style of the song being celebrated: the confetti's colours.
     private(set) var celebratedStyle = MusicStyle.lofi
     /// How many celebrations this run of the tutorial has had (for tests).
     @ObservationIgnored private(set) var celebrationCount = 0
+    /// A change is heard before it is answered (tests that aren't about that turn it off).
+    @ObservationIgnored var hearsFirst = true
+    @ObservationIgnored private var answering: Task<Void, Never>?
 
     /// The sound of the place, from the first choice until the song plays.
     @ObservationIgnored let openingSound = OpeningSound()
@@ -428,6 +431,8 @@ final class Onboarding {
                 } else if own.project.currentSnapshot != nil, !own.isGeneratorBusy {
                     self.song = own
                     self.band = .ready
+                    if let pad = self.pad, pad.isPlaying { CelebrationChime.answer(on: pad) }
+                    CelebrationHaptic.play()
                     return
                 }
                 if self.band != .late, ContinuousClock.now - start > .seconds(self.lateAfter) { self.band = .late }
@@ -479,7 +484,8 @@ final class Onboarding {
         song.notesRevealed = 0
         song.play()
         go(.arrive)
-        if band == .ready { celebrate(.ownSong) }
+        // The song is the event: nothing plays or falls over it.
+        StageHaptics.impactMedium()
         timer?.cancel()
         timer = Task { [weak self, weak song] in
             let ticks = 60
@@ -537,7 +543,31 @@ final class Onboarding {
         guard now.pitch != originalNote.pitch else { return }
         song.onNoteEdit = nil
         noteMoved = true
-        celebrate(.note)
+        // Heard in its place first.
+        let until = now.start + min(now.duration, 0.5)
+        answer(.note, on: song) { last, position in last < until && position >= until && position < until + 1 }
+    }
+
+    /// Answers a change after it has been heard: once `heard(before, now)` is true of two places the
+    /// song has just been at. Stopped, or never there, it doesn't wait for ever.
+    private func answer(_ kind: Celebration.Kind, on song: ProjectViewModel, isSilent: Bool = false,
+                        once heard: @escaping (Double, Double) -> Bool) {
+        answering?.cancel()
+        guard hearsFirst else { celebrate(kind, isSilent: isSilent); return }
+        let from = step
+        answering = Task { [weak self, weak song] in
+            let start = ContinuousClock.now
+            var last = song?.position ?? 0
+            while ContinuousClock.now - start < .seconds(12) {
+                try? await Task.sleep(for: .milliseconds(30))
+                guard !Task.isCancelled, let self, let song, self.step == from else { return }
+                let now = song.position
+                if !song.isPlaying || heard(last, now) { break }
+                last = now
+            }
+            guard !Task.isCancelled, let self, self.step == from else { return }
+            self.celebrate(kind, isSilent: isSilent)
+        }
     }
 
     // MARK: 5. Ask for a change
@@ -576,7 +606,15 @@ final class Onboarding {
                 if case .changed(let heard)? = result, self.celebratedTurn != turn.id, !turn.outcome.realChanges.isEmpty {
                     self.celebratedTurn = turn.id
                     self.madeWish = true
-                    self.celebrate(heard == .now ? .talk : .talkLater)
+                    // After a bar of the new version; without a sound where less was asked for.
+                    let changes = turn.outcome.realChanges, bar = self.song?.displayedSnapshot?.beatGrid?.bar ?? 3
+                    var played = 0.0
+                    if let song = self.song {
+                        self.answer(heard == .now ? .talk : .talkLater, on: song, isSilent: changes.contains(where: \.isGentler)) { last, now in
+                            played += min(max(now - last, 0), 0.2)
+                            return heard != .now || played >= bar
+                        }
+                    }
                 }
             }
         }
@@ -616,6 +654,8 @@ final class Onboarding {
             song.opensTalk = false
         }
         go(.yours)
+        // The one large celebration, for a song they wrote or changed.
+        if band == .ready || noteMoved || madeWish { celebrate(.finale) }
     }
 
     /// Play and Pause in the note step's callout. It only starts and stops the loop: the step
@@ -674,15 +714,19 @@ final class Onboarding {
     /// during the tutorial. What is asked for in Talk is still written.
     var allowsWriting: Bool { step == nil }
 
-    /// Confetti from what was changed, a chime in the song's key, a success haptic, and a line
-    /// for VoiceOver. It clears itself once the confetti has fallen.
-    func celebrate(_ kind: Celebration.Kind, on model: ProjectViewModel? = nil) {
+    /// Confetti from what was changed, notes in the song's key, a success haptic, and a line for
+    /// VoiceOver. It clears itself once the confetti has fallen.
+    func celebrate(_ kind: Celebration.Kind, on model: ProjectViewModel? = nil, isSilent: Bool = false) {
         let celebration = Celebration(kind: kind)
         self.celebration = celebration
         celebrationCount += 1
         if let song = model ?? song {
             celebratedStyle = song.project.style
-            CelebrationChime.play(on: song)
+            switch kind {
+            case .ownSong: break   // it has just started: nothing over it
+            case .finale: CelebrationChime.play(on: song)
+            case .note, .talk, .talkLater: if !isSilent { CelebrationChime.answer(on: song) }
+            }
         }
         CelebrationHaptic.play()
         AccessibilityNotification.Announcement(celebration.spoken).post()
@@ -781,6 +825,8 @@ final class Onboarding {
         timer = nil
         opening?.cancel()
         opening = nil
+        answering?.cancel()
+        answering = nil
         reading?.cancel()
         reading = nil
         isReading = false

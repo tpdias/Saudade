@@ -5,9 +5,10 @@ import UIKit
 import AppKit
 #endif
 
-/// A short "well done" after a tutorial step the user *did* (not one they only pressed Next on):
-/// confetti from the thing they changed, a ta-da in the song's key and tempo, a success
-/// haptic, and a spoken line for VoiceOver. With Reduce Motion the confetti is a gentle glow.
+/// A "well done" in one of two sizes. An *answer*, after something the person did in the tutorial and
+/// once they have heard it: a few pieces of paper from the thing they changed, two soft notes on the
+/// beat, a success haptic and a line for VoiceOver. And one *finale*, on the last page: the full
+/// confetti and the ta-da. Neither ever plays over what it is about.
 struct Celebration: Identifiable, Equatable {
     enum Kind: Equatable {
         /// The note in the piano roll was moved.
@@ -16,8 +17,10 @@ struct Celebration: Identifiable, Equatable {
         case talk
         /// A Talk change was made, but is heard later (the next take, or once it's written).
         case talkLater
-        /// The first song of their own started playing.
+        /// Their first song, written after the tutorial was skipped, started playing.
         case ownSong
+        /// The last page.
+        case finale
     }
 
     let id = UUID()
@@ -28,9 +31,12 @@ struct Celebration: Identifiable, Equatable {
         switch kind {
         case .note: .note
         case .talk, .talkLater: .talk
-        case .ownSong: nil
+        case .ownSong, .finale: nil
         }
     }
+
+    /// Everything at once, or only a few pieces of paper.
+    var isLarge: Bool { kind == .ownSong || kind == .finale }
 
     /// What VoiceOver says.
     var spoken: String {
@@ -39,10 +45,11 @@ struct Celebration: Identifiable, Equatable {
         case .talk: L("Nice! Your song changed.")
         case .talkLater: L("Nice! Your change is in.")
         case .ownSong: L("Here's your own song.")
+        case .finale: L("Your song is finished.")
         }
     }
 
-    /// How long the confetti (or the glow) lasts.
+    /// How long the confetti lasts.
     static let duration: Double = 2
 }
 
@@ -85,18 +92,48 @@ enum CelebrationChime {
         return ((root + 12) % 12, key.lowercased().contains("minor") || key.hasSuffix("m"))
     }
 
+    /// The two notes of an answer: the fifth and the home note over it. Both are in every key's
+    /// scale, and neither says major or minor over whatever chord is playing.
+    static func answer(key: String?) -> [Int] { Array(pitches(key: key).suffix(2)) }
+
+    /// Seconds until the song's next beat, at least `least` away.
+    static func untilNextBeat(at position: Double, grid: BeatGrid?, least: Double = 0.03) -> Double {
+        guard let grid, grid.beat > 0 else { return 0 }
+        let into = (position + least - grid.offset).truncatingRemainder(dividingBy: grid.beat)
+        return least + (into <= 0 ? -into : grid.beat - into)
+    }
+
+    /// Two soft notes on the next beat, half a beat apart, no louder than the band.
+    @MainActor static func answer(on song: ProjectViewModel) {
+        let grid = song.displayedSnapshot?.beatGrid, track = lead(of: song)
+        let start = song.isPlaying ? untilNextBeat(at: song.position, grid: grid) : 0
+        let step = min(max((grid?.beat ?? 0.7) / 2, 0.2), 0.4)
+        for (i, pitch) in answer(key: song.displayedKey).enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + start + step * Double(i)) {
+                song.previewNote(pitch: pitch, velocity: 58 + 6 * i, track: track, length: i == 0 ? step : 0.9)
+            }
+        }
+    }
+    /// The piano, or what the song has instead.
+    @MainActor private static func lead(of song: ProjectViewModel) -> TrackID {
+        let has = song.displayedSnapshot?.trackIDs ?? []
+        return [TrackID.piano, .guitar, .keys].first(where: has.contains) ?? .piano
+    }
+
     /// A ta-da on the song's own piano, through the song's audio engine (it follows the song's
     /// volume and output): a quick rising run of the home chord, then that chord an octave up,
     /// held and louder than the band, with a soft cymbal under it.
     @MainActor static func play(on song: ProjectViewModel) {
         let run = pitches(key: song.displayedKey)
-        let step = gap(bpm: song.project.currentSnapshot?.beatGrid?.bpm)
+        let grid = song.project.currentSnapshot?.beatGrid, step = gap(bpm: grid?.bpm)
+        // The "da" is on a beat, after the run.
+        let da = song.isPlaying ? untilNextBeat(at: song.position, grid: grid, least: step * Double(run.count) + 0.05)
+                                : step * Double(run.count) + 0.05
         for (i, pitch) in run.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + step * Double(i)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + da - step * Double(run.count - i)) {
                 song.previewNote(pitch: pitch, velocity: 72 + 8 * i, track: .piano)
             }
         }
-        let da = step * Double(run.count) + 0.05
         DispatchQueue.main.asyncAfter(deadline: .now() + da) {
             for pitch in chord(key: song.displayedKey) {
                 song.previewNote(pitch: pitch, velocity: 108, track: .piano, length: 1.1)
@@ -117,6 +154,22 @@ enum Haptics {
         && !CommandLine.arguments.contains("--fake-generator")
 }
 
+extension AppliedChange {
+    /// Less of something: an answer with a sound would be the opposite of what was asked for.
+    var isGentler: Bool {
+        switch action {
+        case .mute, .removeTrack: return true
+        case .volume, .tempo, .dynamics, .busyness, .punch, .grit, .high:
+            func number(_ text: String?) -> Int? {
+                text.flatMap { $0.firstMatch(of: /-?\d+/) }.flatMap { Int($0.output) }
+            }
+            guard let before = number(before), let after = number(after) else { return false }
+            return after < before
+        default: return false
+        }
+    }
+}
+
 @MainActor enum CelebrationHaptic {
     static func play() {
         guard Haptics.areOn else { return }
@@ -132,24 +185,32 @@ enum Haptics {
 
 /// A brief burst of confetti in the style's colours from `origin`, falling under gravity and
 /// fading out within `Celebration.duration`. Drawn with `Canvas`, no hit testing. With Reduce
-/// Motion: the pieces fade in and out in place, around a soft glow.
+/// Motion: the pieces fade in and out in place, around a check.
 struct ConfettiBurst: View {
     let origin: CGPoint
     let colors: [Color]
+    let isLarge: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // Made with the view, not in `onAppear`: the timeline's drawing closure could keep the empty
     // list from before it, and the whole burst was then drawn with no pieces.
     @State private var start = Date()
-    @State private var pieces = Piece.burst()
-    @State private var glow = false
+    @State private var pieces: [Piece]
+    @State private var isGone = false
+
+    init(origin: CGPoint, colors: [Color], isLarge: Bool) {
+        self.origin = origin
+        self.colors = colors
+        self.isLarge = isLarge
+        _pieces = State(initialValue: Piece.burst(isLarge: isLarge))
+    }
 
     struct Piece {
         var angle: Double, speed: Double, spin: Double, size: CGSize, color: Int, delay: Double
 
-        static func burst(count: Int = 90) -> [Piece] {
-            (0..<count).map { i in
+        static func burst(isLarge: Bool) -> [Piece] {
+            (0..<(isLarge ? 90 : 12)).map { i in
                 Piece(angle: .random(in: -.pi * 0.95 ... -.pi * 0.05),   // upwards, in a fan
-                      speed: .random(in: 500...1300),
+                      speed: .random(in: isLarge ? 500...1300 : 180...460),
                       spin: .random(in: -9...9),
                       size: CGSize(width: .random(in: 6...10), height: .random(in: 9...15)),
                       color: i,   // taken modulo the colours, so every colour shows
@@ -182,19 +243,13 @@ struct ConfettiBurst: View {
                             }
                         }
                     }
-                    Circle()
-                        .fill(RadialGradient(colors: [colors.first?.opacity(0.55) ?? .clear, .clear],
-                                             center: .center, startRadius: 0, endRadius: 70))
-                        .frame(width: 140, height: 140)
-                        .overlay {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 30, weight: .semibold))
-                                .foregroundStyle(.white, colors.first ?? .accentColor)
-                        }
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(.white, colors.first ?? .accentColor)
                         .position(origin)
-                        .opacity(glow ? 0 : 1)
+                        .opacity(isGone ? 0 : 1)
                         .onAppear {
-                            withAnimation(.easeOut(duration: Celebration.duration).delay(0.3)) { glow = true }
+                            withAnimation(.easeOut(duration: Celebration.duration).delay(0.3)) { isGone = true }
                         }
                 }
             } else {
