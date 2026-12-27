@@ -6,6 +6,8 @@ import SwiftUI
 struct TalkView: View {
     @Bindable var model: ProjectViewModel
     @State private var draft = ""
+    /// What the draft would do, when that is sure.
+    @State private var understood: [ChatChange] = []
     @FocusState private var fieldFocused: Bool
     @Environment(\.saudadeStyle) private var style
     /// Optional: the render tests draw Talk without a session.
@@ -60,7 +62,14 @@ struct TalkView: View {
             }
             if let note = chat.currentNote { TalkNoteRow(chat: chat, note: note) }
             if let section = model.sectionSelection, model.mixBlocker == nil { TalkPartChip(model: model, section: section) }
+            if !understood.isEmpty { TalkUnderstoodLine(model: model, changes: understood) }
             inputBar
+        }
+        // Read when the typing rests.
+        .task(id: draft) {
+            guard !draft.isEmpty else { understood = []; return }
+            try? await Task.sleep(for: .milliseconds(180))
+            if !Task.isCancelled { understood = chat.understood(draft) }
         }
         .onAppear { chat.prewarm() }
         // What Talk plays only to compare ends with it.
@@ -126,6 +135,7 @@ struct TalkView: View {
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty, !chat.isThinking else { return }
         draft = ""
+        understood = []
         Task { await chat.send(message) }
     }
 

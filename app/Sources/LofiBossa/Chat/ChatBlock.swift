@@ -44,6 +44,8 @@ extension SongChat.Turn {
     /// The answer, in reading order; empty until there is one. Made from the turn itself, so an
     /// undone or confirmed change can't leave an old bubble behind.
     var blocks: [ChatBlock] {
+        // The first half of a message is on its card while the rest is worked out.
+        if waiting != nil, state == .thinking, !outcome.applied.isEmpty { return [.changes] }
         guard state == .answered else { return [] }
         var out = said
         if plan?.state == .offered { out.append(.plan) }

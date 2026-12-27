@@ -106,7 +106,10 @@ enum ChatFollowUp: Equatable, Sendable {
         }
         /// One of these and nothing else but small words, and `besides` (which match by their start).
         func isOnly(_ phrases: [String], besides stems: [String] = []) -> Bool {
-            guard has(phrases) else { return false }
+            has(phrases) && isMadeOf(phrases, stems: stems)
+        }
+        /// Nothing but these phrases, words that start like `stems`, and small words.
+        func isMadeOf(_ phrases: [String], stems: [String]) -> Bool {
             var left = spaced
             for phrase in phrases.sorted(by: { $0.count > $1.count }) { left = left.replacingOccurrences(of: Self.find(phrase), with: " ") }
             let stems = stems.map(OfflineIdeas.fold)

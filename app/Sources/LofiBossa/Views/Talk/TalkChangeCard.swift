@@ -19,6 +19,10 @@ struct TalkChangeCard: View {
                 TalkChangeRow(model: model, change: change)
                 Divider().overlay(Color.hairline)
             }
+            if turn.state == .thinking, let waiting = turn.waiting {
+                TalkWaitingRow(text: waiting)
+                Divider().overlay(Color.hairline)
+            }
             if let confirm = turn.outcome.confirmation {
                 VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
                     Text(confirm.question).saudadeFont(.headline).foregroundStyle(.ink)
@@ -32,7 +36,7 @@ struct TalkChangeCard: View {
                 }
                 .padding(.vertical, SaudadeSpace.s12)
             }
-            if isNewest, let before = turn.mixBefore, let song = model.displayedSnapshot {
+            if isNewest, turn.state == .answered, let before = turn.mixBefore, let song = model.displayedSnapshot {
                 let own = MixState(song)
                 TalkSwitch(options: [(L("Before"), before), (L("After"), own)], selected: model.talkMix ?? own) { model.listen(toMix: $0, own: own) }
                     .padding(.top, SaudadeSpace.s8)
@@ -103,6 +107,27 @@ struct TalkChangeCard: View {
                 .compactMap { $0 }.joined(separator: " ")
         }
         return ([L("Changes")] + rows + (turn.isUndone ? [L("Undone")] : [])).joined(separator: ", ")
+    }
+}
+
+/// The part of the message that is still being worked out.
+private struct TalkWaitingRow: View {
+    let text: String
+    private var track: TrackID? { OfflineChat.track(in: text) }
+
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            Group {
+                if let track { TrackShapeCue(track: track, size: 9) } else { ProgressView().controlSize(.mini) }
+            }
+            .frame(width: 14)
+            Text(text).saudadeFont(.label).foregroundStyle(.ink2).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("Finding…").saudadeFont(.caption).foregroundStyle(.ink2).fixedSize()
+        }
+        .frame(minHeight: 32)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("talk-waiting")
     }
 }
 

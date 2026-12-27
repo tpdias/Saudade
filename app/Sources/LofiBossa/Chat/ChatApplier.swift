@@ -49,6 +49,12 @@ struct ChatOutcome: Equatable {
     /// This turn started (or lined up) a new take or Extend.
     var startedTake = false
 
+    /// This and what came of the rest of the same message.
+    func joined(by next: ChatOutcome) -> ChatOutcome {
+        ChatOutcome(applied: applied + next.applied, confirmation: next.confirmation ?? confirmation, wantsUndo: wantsUndo || next.wantsUndo,
+                    rewrites: rewrites.union(next.rewrites), startedTake: startedTake || next.startedTake)
+    }
+
     var made: [AppliedChange] { applied.filter { $0.kind != .skipped } }
     /// The changes that made a difference: a knob already at its end reads "0 → 0" and isn't one.
     var realChanges: [AppliedChange] { made.filter { $0.before == nil || $0.before != $0.after } }

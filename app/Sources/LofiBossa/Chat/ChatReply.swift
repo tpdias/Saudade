@@ -108,8 +108,6 @@ struct ModelChatChange {
 
 @Generable(description: "The answer to someone asking to change the song they are listening to")
 struct ModelChatReply {
-    @Guide(description: "One or two short sentences in the person's language saying what changes, such as Softened the drums. Never say I, no exclamation marks, no emoji")
-    var reply: String
     @Guide(description: "The changes asked for, in order. Empty if the request is unclear or not about the music", .maximumCount(4))
     var changes: [ModelChatChange]
     @Guide(description: "A short question only when the request is unclear, such as which track; otherwise empty")
@@ -119,7 +117,7 @@ struct ModelChatReply {
 
     var chatReply: ChatReply {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ChatReply(reply: reply.trimmingCharacters(in: .whitespacesAndNewlines),
+        return ChatReply(reply: "",   // the app says what happened, from what did
                          changes: changes.compactMap(\.change),
                          question: q.isEmpty ? nil : q,
                          choices: q.isEmpty ? [] : choices.filter { !$0.isEmpty })
