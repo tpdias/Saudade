@@ -32,6 +32,7 @@ struct CharacterPad: View {
                     .allowsHitTesting(false)
             }
             .overlay { names(in: field, blob: blob) }
+            .overlay { directions }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .contentShape(Rectangle())
             .modifier(PadPress { press, at in
@@ -81,8 +82,8 @@ struct CharacterPad: View {
         .help("Drag the blob, or click where it should go; the arrow keys move it too")
         .accessibilityRepresentation {
             VStack {
-                axis(L("Character, left to right"), \.x)
-                axis(L("Character, bottom to top"), \.y)
+                axis(L("From recorded to synth"), \.x)
+                axis(ReadyMadeSound.getsBrighterUpward(id) ? L("From soft to bright") : L("Character, bottom to top"), \.y)
             }
         }
         .accessibilityIdentifier("character-pad")
@@ -105,7 +106,26 @@ struct CharacterPad: View {
             to[keyPath: along] = new
             model.movePad(to: to, for: id)
         }), in: 0...1, step: 0.1) { Text(verbatim: title) }
-            .accessibilityValue(model.soundName(id))
+            .accessibilityValue(model.soundDescription(id))
+    }
+
+    /// What lies each way, along the edges, where neither the blob nor a sound comes.
+    private var directions: some View {
+        ZStack {
+            direction("Recorded").modifier(Sideways(clockwise: false)).frame(maxWidth: .infinity, alignment: .leading)
+            direction("Synth").modifier(Sideways(clockwise: true)).frame(maxWidth: .infinity, alignment: .trailing)
+            if ReadyMadeSound.getsBrighterUpward(id) {
+                direction("Bright").frame(maxHeight: .infinity, alignment: .top)
+                direction("Soft").frame(maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .padding(5)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    private func direction(_ word: String) -> some View {
+        Text(verbatim: localizedName(word)).saudadeFont(.caption).foregroundStyle(Color.sgInk2.opacity(0.75))
+            .lineLimit(1).fixedSize().dynamicTypeSize(...DynamicTypeSize.large)
     }
 
     /// Each ready-made sound's name under its spot; the one the blob is on is covered by it.
@@ -137,6 +157,32 @@ struct CharacterPad: View {
         func place(_ point: CGPoint) -> TrackSound.Place {
             TrackSound.Place(x: Double((point.x - inset.width) / room.width), y: Double(1 - (point.y - inset.height) / room.height))
         }
+    }
+}
+
+/// Turned a quarter, and as wide as it then looks.
+private struct Sideways: ViewModifier {
+    let clockwise: Bool
+    @State private var size = CGSize.zero
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .rotationEffect(.degrees(clockwise ? 90 : -90))
+            .frame(width: size.height, height: size.width)
+    }
+}
+
+/// Where the blob is, in words, under the pad.
+struct PadDescription: View {
+    let model: ProjectViewModel
+    let id: TrackID
+    var body: some View {
+        Text(verbatim: model.soundDescription(id)).saudadeFont(.label).foregroundStyle(Color.sgInk)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity)
+            .contentTransition(.opacity)
+            .accessibilityHidden(true)   // the pad says it
+            .accessibilityIdentifier("pad-description")
     }
 }
 

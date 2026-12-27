@@ -1354,11 +1354,15 @@ final class ProjectViewModel {
     func savedSound(_ id: TrackID) -> SavedSound? {
         shownTrack(id).flatMap { track in store.savedSounds.first { $0.matches(track) } }
     }
-    /// "Felt", the name it was saved under, or "My Sound" for any other.
+    /// "Felt", the name it was saved under, or what it is made of: "Felt + Glass".
     func soundName(_ id: TrackID) -> String {
         if let saved = savedSound(id) { return saved.name }
         guard let sound = shownSound(id) else { return localizedName("Natural") }
-        return sound.readyMade(for: id).map(\.title) ?? L("My Sound")
+        return sound.title(for: id)
+    }
+    /// The same with room for a few words: "Mostly Felt, a little Glass".
+    func soundDescription(_ id: TrackID) -> String {
+        savedSound(id)?.name ?? (shownSound(id) ?? TrackSound()).description(for: id)
     }
 
     /// A ready-made sound takes the place of everything set before. One step of undo.

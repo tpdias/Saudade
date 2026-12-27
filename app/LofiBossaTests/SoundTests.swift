@@ -396,6 +396,32 @@ final class ShapedSongTests: XCTestCase {
         }
     }
 
+    /// The words on the pad's edges say what is heard.
+    func testThePadGoesFromRecordedToSynthAndFromSoftToBright() throws {
+        for id in TrackID.allCases {
+            let sounds = ReadyMadeSound.all(for: id)
+            for (left, right) in [(1, 4), (0, 5), (1, 3), (3, 4), (2, 5)] {
+                XCTAssertLessThan(sounds[left].values[.blend], sounds[right].values[.blend] + 1e-9, "\(id): \(sounds[left].name), \(sounds[right].name)")
+            }
+            /// How fast the wave moves for its size: more with more highs.
+            let bright = try sounds.map { sound -> Float in
+                var song = SongSnapshot.empty(style: .lofi, length: 3, tracks: [id])
+                song.effects = MixEffects(warmth: 0, reverb: 0, vinyl: 0)
+                song.tracks[0].effects = TrackEffects()
+                song.tracks[0].sound = TrackSound(sound)
+                let pitches: [TrackID: [Int]] = [.drums: [36, 42, 38, 42], .bass: [33, 40, 38, 45], .lead: [69, 72, 76, 74]]
+                song.tracks[0].notes = (pitches[id] ?? [57, 60, 64, 67]).enumerated().map { Note(pitch: $1, start: Double($0) * 0.6, duration: 0.5, velocity: 85) }
+                let x = try render(song)[0]
+                return rms(zip(x, x.dropFirst()).map { $1 - $0 }) / rms(x)
+            }
+            print("BRIGHT", id, zip(sounds, bright).map { "\($0.name) \($1)" })
+            guard ReadyMadeSound.getsBrighterUpward(id) else { continue }
+            for (up, down) in [(0, 1), (2, 3), (5, 4)] {
+                XCTAssertGreaterThan(bright[up], bright[down], "\(id): \(sounds[up].name) over \(sounds[down].name)")
+            }
+        }
+    }
+
     func testShapingIsTheSameEveryTime() throws {
         let shaped = song([.piano: try named("Retro", .piano), .drums: try named("Machine", .drums), .bass: try named("Growl", .bass)])
         let audio = AudioEngine()

@@ -423,7 +423,7 @@ private struct SoundPad: View {
                 .foregroundStyle(Color.sgInk)
                 .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("onboarding-phrase-play")
-                Text(model.soundName(id)).saudadeFont(.label).foregroundStyle(Color.sgInk)
+                Text(verbatim: model.soundDescription(id)).saudadeFont(.label).foregroundStyle(Color.sgInk)
                 Spacer(minLength: 0)
                 SurpriseButton(model: model, id: id, height: 44)
             }

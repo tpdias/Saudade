@@ -154,6 +154,26 @@ struct TrackSound: Codable, Hashable {
     func readyMade(for id: TrackID) -> ReadyMadeSound? {
         hasHandSetControls ? nil : ReadyMadeSound.all(for: id).first { $0.spot == pad }
     }
+
+    /// The two ready-made sounds that count the most here, and how much of the two the first is.
+    private func nearest(for id: TrackID) -> (first: String, second: String?, share: Double)? {
+        let near = zip(ReadyMadeSound.all(for: id), ReadyMadeSound.weights(at: pad)).sorted { $0.1 > $1.1 }
+        guard near.count > 1 else { return nil }
+        let isOnSpot = near[0].1 == 1
+        return (near[0].0.title, isOnSpot ? nil : near[1].0.title, near[0].1 / (near[0].1 + near[1].1))
+    }
+    /// Its name where there is little room: "Felt", "Felt + Glass" between two, "Felt, Edited" once
+    /// a control was set by hand.
+    func title(for id: TrackID) -> String {
+        guard let near = nearest(for: id) else { return L("My Sound") }
+        if hasHandSetControls { return L("\(near.first), Edited") }
+        return near.second.map { "\(near.first) + \($0)" } ?? near.first
+    }
+    /// Where it is on the pad, in a sentence's words: "Mostly Felt, a little Glass".
+    func description(for id: TrackID) -> String {
+        guard !hasHandSetControls, let near = nearest(for: id), let second = near.second else { return title(for: id) }
+        return near.share >= 0.62 ? L("Mostly \(near.first), a little \(second)") : L("Between \(near.first) and \(second)")
+    }
 }
 
 extension TrackSound {

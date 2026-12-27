@@ -109,8 +109,11 @@ struct InstrumentStage: View {
             VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
                 header(isNarrow: isNarrow)
                 layout {
-                    CharacterPad(model: model, id: id, levels: levels)
-                        .frame(height: isTall ? 360 : min(max(size.height * 0.48, 280), 420))
+                    VStack(spacing: SaudadeSpace.s8) {
+                        CharacterPad(model: model, id: id, levels: levels)
+                            .frame(height: isTall ? 360 : min(max(size.height * 0.48, 280), 420))
+                        PadDescription(model: model, id: id)
+                    }
                     choices(columns: isNarrow ? 3 : 2)
                         .frame(maxWidth: isNarrow ? .infinity : min(size.width * 0.34, 300))
                 }

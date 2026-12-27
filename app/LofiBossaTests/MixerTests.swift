@@ -191,7 +191,7 @@ final class MixerTests: XCTestCase {
         model.beginMixGesture()
         for i in 0..<20 { model.movePad(to: .init(x: 0.6, y: 0.4 + Double(i) * 0.005), for: .piano) }
         model.endMixGesture()
-        XCTAssertEqual(model.soundName(.piano), "My Sound")
+        XCTAssertEqual(model.soundName(.piano), "Tape Keys + Glass")
         XCTAssertEqual(model.mixUndoStack.count, 3)
         XCTAssertEqual(model.undoTitle, "Piano Sound")
         model.undo()
@@ -271,6 +271,23 @@ final class MixerTests: XCTestCase {
         XCTAssertEqual(model.heard(model.displayedSnapshot!), model.displayedSnapshot)
         XCTAssertTrue(model.isMixerOpen)
         XCTAssertFalse(model.isHearingAlone)
+    }
+
+    func testASoundsNameSaysWhatItIsMadeOf() {
+        func at(_ x: Double, _ y: Double) -> TrackSound { TrackSound(pad: .init(x: x, y: y)) }
+        let felt = ReadyMadeSound.all(for: .piano)[1]
+        XCTAssertEqual(TrackSound(felt).title(for: .piano), "Felt")
+        XCTAssertEqual(TrackSound(felt).description(for: .piano), "Felt")
+        XCTAssertEqual(at(0.2, 0.2).title(for: .piano), "Felt + Tape Keys")
+        XCTAssertEqual(at(0.2, 0.2).description(for: .piano), "Mostly Felt, a little Tape Keys")
+        XCTAssertEqual(at(0.7, 0.77).description(for: .piano), "Between Glass and Retro")
+        var edited = at(0.2, 0.2)
+        edited[.tremble] = 0.5
+        XCTAssertEqual(edited.title(for: .piano), "Felt, Edited")
+        XCTAssertEqual(edited.description(for: .piano), "Felt, Edited")
+        for id in TrackID.allCases {
+            for sound in ReadyMadeSound.all(for: id) { XCTAssertEqual(TrackSound(sound).title(for: id), sound.title) }
+        }
     }
 
     func testTheArrowsGoThroughTheReadyMadeSounds() async throws {
@@ -509,7 +526,7 @@ final class MixerTests: XCTestCase {
         XCTAssertTrue(store.savedSounds(for: .guitar).isEmpty)
 
         store.delete(store.savedSounds[0])
-        XCTAssertEqual(other.soundName(.piano), "My Sound")
+        XCTAssertEqual(other.soundName(.piano), "Felt, Edited")
         XCTAssertEqual(other.value(of: .tremble, for: .piano), 0.6, "the song keeps how it sounds")
     }
 
