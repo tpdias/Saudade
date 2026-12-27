@@ -247,6 +247,7 @@ final class ChatTests: XCTestCase {
 
         for problem in [InterpretProblem.modelUnavailable, .tooSlow, .unsupportedLanguage, .failed] {
             responder.next = .failure(problem)
+            model.setVolume(0.5, for: .piano)
             await chat.send("louder piano")
             let turn = chat.turns.last!
             XCTAssertTrue(turn.usedKeywords, "\(problem)")

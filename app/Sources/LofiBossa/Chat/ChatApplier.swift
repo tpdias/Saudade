@@ -208,6 +208,7 @@ enum ChatApplier {
                 out.applied.append(AppliedChange(action: .unmute, kind: .mix, track: track, label: track.title, before: L("Muted"), after: L("On")))
             default:
                 let new = knob(t.volume)
+                guard new != t.volume || t.isMuted && c.direction == .more else { return skip(L("\(track.title) volume"), L("No change")) }
                 model.setVolume(new, for: track)
                 if t.isMuted, c.direction == .more { model.setMuted(false, for: track) }
                 out.applied.append(AppliedChange(action: .volume, kind: .mix, track: track, label: L("\(track.title) volume"),

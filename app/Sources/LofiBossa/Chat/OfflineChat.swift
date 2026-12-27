@@ -74,7 +74,9 @@ enum OfflineChat {
         // "Too much reverb" wants less of it, not a lot.
         let tooMuch = has(Words.tooMuch, in: c)
         let amount: ChatAmount = has(Words.little, in: c) ? .little : has(Words.lot, in: c) && !tooMuch ? .lot : .some
-        let less = tooMuch || has(Words.less, in: c)
+        // "Turn the vinyl down", "turn it up".
+        let turned = isWhole("turn", in: c), down = turned && isWhole("down", in: c), up = turned && isWhole("up", in: c)
+        let less = tooMuch || down || has(Words.less, in: c)
         // Short ones whole: "sin" isn't in "sintetizador", nor "no" in "notes". In Portuguese "no piano"
         // is "on the piano", unless the clause starts with it.
         var refused = " " + c + " "
@@ -151,6 +153,7 @@ enum OfflineChat {
         else if track != nil, has(Words.tooQuiet, in: c) { out.append(change(.volume, .more)) }
         if has(Words.louder, in: c) { out.append(change(.volume, .more)) }
         if has(Words.softer, in: c) { out.append(change(.volume, .less)) }
+        if out.isEmpty, track != nil, up || down, !has(Words.vinyl + Words.tape + Words.wobble + Words.reverb + Words.warmer, in: c) { out.append(change(.volume, up ? .more : .less)) }
         if has(Words.busier, in: c) { out.append(change(.busyness, .more)) }
         if has(Words.calmer, in: c) { out.append(change(.busyness, .less)) }
         if has(Words.warmer, in: c) { out.append(change(.warmth, .more)) }
@@ -269,10 +272,10 @@ enum OfflineChat {
                              "plus lent", "plus lente", "ralentis", "piu lento", "più lento", "piu lenta", "rallenta", "mais lento",
                              "mais devagar", "更慢", "放慢", "慢一点"]
         static let louder = ["louder", "turn up", "boost", "lauter", "mas fuerte", "más fuerte", "mas alto", "más alto", "plus fort",
-                             "piu forte", "più forte", "mais alto", "mais forte", "大声", "响一点"]
+                             "piu forte", "più forte", "piu alta", "mas alta", "mais alto", "mais alta", "mais forte", "大声", "响一点"]
         static let softer = ["softer", "quieter", "turn down", "lower", "leiser", "mas suave", "más suave", "mas bajo", "más bajo",
-                             "plus doux", "moins fort", "piu piano", "più piano", "piu basso", "più basso", "mais baixo",
-                             "mais suave", "小声", "轻一点", "柔"]
+                             "plus doux", "plus douce", "moins fort", "piu piano", "più piano", "piu basso", "più basso", "piu bassa", "mas baja", "mais baixo", "mais baixa",
+                             "mais suave", "小声", "轻一点", "安静一点", "安静些", "柔"]
         static let mute = ["mute", "silence the", "stumm", "silencia", "muet", "coupe", "muto", "silenzia", "mudo", "静音"]
         static let unmute = ["unmute", "bring back", "laut schalten", "reactiva", "remets", "riattiva", "reativa", "取消静音"]
         static let busier = ["busier", "more notes", "fuller", "more going on", "mehr noten", "voller", "mas notas", "más notas",

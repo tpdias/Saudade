@@ -162,6 +162,29 @@ final class ChatPlaceTests: XCTestCase {
         XCTAssertEqual(model.project, still, "which part?")
     }
 
+    func testSofterInEveryGender() {
+        for message in ["batterie plus douce", "batteria più bassa", "batería más baja", "bateria mais baixa", "鼓安静一点"] {
+            let changes = OfflineChat.changes(from: message) ?? []
+            XCTAssertEqual(changes.map(\.action), [.volume], message)
+            XCTAssertEqual(changes.first?.track, .drums, message)
+            XCTAssertEqual(changes.first?.direction, .less, message)
+        }
+    }
+
+    func testTurnedUpAndDown() {
+        XCTAssertEqual(OfflineChat.changes(from: "turn the vinyl down"), [ChatChange(action: .vinyl, direction: .less)])
+        XCTAssertEqual(OfflineChat.changes(from: "turn the drums down"), [ChatChange(action: .volume, track: .drums, direction: .less)])
+        XCTAssertEqual(OfflineChat.changes(from: "turn the bass up"), [ChatChange(action: .volume, track: .bass, direction: .more)])
+        XCTAssertEqual(OfflineChat.changes(from: "turn it into a beach song"), nil)
+    }
+
+    /// Already at its loudest: said, not shown as "100 → 100".
+    func testAKnobAtItsEndIsNoChange() async {
+        model.setVolume(1, for: .piano)
+        await chat.send("louder piano")
+        XCTAssertEqual(chat.turns.last?.outcome.applied.map(\.kind), [.skipped])
+    }
+
     func testBeyondTheEnd() async {
         let old = model.project
         await chat.send("softer drums at 9:00")

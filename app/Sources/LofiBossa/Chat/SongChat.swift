@@ -365,8 +365,8 @@ final class SongChat {
                                 reply.changes[i].direction = k.direction
                             }
                         }
-                        // "Take out the vinyl" is none of it, not less.
-                        for k in found where k.direction == .off {
+                        // "Take out the vinyl" is none of it, and "turn it down" is not more.
+                        for k in found where k.direction == .off || k.direction == .less {
                             for i in reply.changes.indices where reply.changes[i].action == k.action && reply.changes[i].track == k.track { reply.changes[i].direction = .off }
                         }
                         // It can also give one instrument's change to the next one in the sentence.
