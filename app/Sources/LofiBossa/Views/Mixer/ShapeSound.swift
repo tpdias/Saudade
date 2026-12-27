@@ -103,8 +103,8 @@ struct ShapeItYourself: View {
     @ViewBuilder private var rows: some View {
         switch section {
         case .wave:
-            row(.blend, "Blend", help: "From the recorded instrument to the synth wave")
-            row(.shape, "Wave Shape", help: "From a round wave to a sharp one") { Self.shape($0) }
+            row(.blend, "Blend", help: "From the recorded instrument to the synth wave", ends: .init(low: "Recorded", high: "Synth"))
+            row(.shape, "Wave Shape", help: "From a round wave to a sharp one", ends: .init(low: "Round", high: "Sharp")) { Self.shape($0) }
             if id == .drums {
                 row(.octave, "Pitch") { Self.signed($0 * 100) }
             } else {
@@ -116,8 +116,8 @@ struct ShapeItYourself: View {
             row(.middle, "Middle") { Self.decibels($0) }
             row(.high, "High") { Self.decibels($0) }
         case .shape:
-            row(.start, "Start (note)", help: "How gently each note begins")
-            row(.fade, "Fade", help: "How long each note rings on") { Self.signed($0 * 100) }
+            row(.start, "Start (note)", help: "How gently each note begins", ends: .init(low: "Snap (sound)", high: "Swell (sound)"))
+            row(.fade, "Fade", help: "How long each note rings on", ends: .init(low: "Short", high: "Long")) { Self.signed($0 * 100) }
             row(.punch, "Punch", help: "How much the first instant of each note stands out")
         case .movement:
             row(.shimmer, "Shimmer")
@@ -140,11 +140,11 @@ struct ShapeItYourself: View {
     }
 
     private func row(_ control: SoundControl, _ title: LocalizedStringKey, step: Double? = nil, help: LocalizedStringKey? = nil,
-                     format: @escaping (Double) -> String = { "\(Int(($0 * 100).rounded()))" }) -> some View {
+                     ends: SoundSlider.Ends? = nil, format: @escaping (Double) -> String = { "\(Int(($0 * 100).rounded()))" }) -> some View {
         SoundSlider(title: title, value: Binding(get: { model.value(of: control, for: id) }, set: { model.setControls([control: $0], for: id) }),
                     range: control.range, step: step, resting: model.padValue(of: control, for: id), help: help, track: id, format: format,
                     onEditingChanged: model.mixGesture,
-                    giveBack: model.isSetByHand(control, for: id) ? { model.setControls([control: nil], for: id) } : nil)
+                    giveBack: model.isSetByHand(control, for: id) ? { model.setControls([control: nil], for: id) } : nil, ends: ends)
             .accessibilityIdentifier("control-\(control.rawValue)")
     }
 
@@ -199,8 +199,28 @@ struct SoundSlider: View {
     var format: (Double) -> String
     var onEditingChanged: (Bool) -> Void = { _ in }
     var giveBack: (() -> Void)? = nil
+    /// What lies at either end, where a number alone says little.
+    var ends: Ends? = nil
+    struct Ends { let low, high: LocalizedStringKey }
 
     var body: some View {
+        VStack(spacing: 0) {
+            control
+            if let ends {
+                HStack {
+                    Text(ends.low)
+                    Spacer(minLength: SaudadeSpace.s8)
+                    Text(ends.high)
+                }
+                .saudadeFont(.caption).foregroundStyle(Color.ink2).lineLimit(1)
+                .padding(.top, SaudadePlatform.current.isTouch ? -8 : 0)
+                .padding(.bottom, SaudadeSpace.s4)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder private var control: some View {
         #if os(macOS)
         ValueSlider(title: title, value: $value, range: range, step: step, defaultValue: resting, format: format, help: help,
                     showsRule: false, onEditingChanged: onEditingChanged, giveBack: giveBack)
