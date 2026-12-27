@@ -477,6 +477,25 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(model.project.currentSnapshot!.track(.piano), before)
     }
 
+    func testAnInstrumentDoesntGetItsNeighboursChange() async throws {
+        await generate()
+        let chat = chat()
+        // What the on-device model answered: the drums got the guitar's start too.
+        responder.next = .success(ChatReply(reply: "", changes: [
+            ChatChange(action: .start, track: .guitar), ChatChange(action: .start, track: .drums), ChatChange(action: .punch, track: .drums),
+        ]))
+        await chat.send("softer start on the guitar and more punch on the drums")
+        XCTAssertEqual(chat.turns[0].outcome.applied.map(\.action), [.start, .punch])
+        XCTAssertEqual(model.value(of: .start, for: .guitar), 0.2, accuracy: 1e-9)
+        XCTAssertFalse(model.isSetByHand(.start, for: .drums))
+
+        // Asked of both, it stays with both.
+        let piano = ChatChange(action: .start, track: .piano)
+        XCTAssertFalse(OfflineChat.isMeantForAnother(piano, in: "softer start on the guitar and the piano"))
+        XCTAssertFalse(OfflineChat.isMeantForAnother(piano, in: "softer start on the guitar and more punch on the drums"))
+        XCTAssertTrue(OfflineChat.isMeantForAnother(piano, in: "softer start on the guitar, glass piano"))
+    }
+
     func testASoundIsFoundByNameAndOneThatIsntSaysSo() async throws {
         await generate()
         XCTAssertEqual(ChatApplier.sound("glass", for: .piano), .readyMade(ReadyMadeSound.all(for: .piano)[2]))

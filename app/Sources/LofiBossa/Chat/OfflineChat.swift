@@ -15,6 +15,19 @@ enum OfflineChat {
         return all.isEmpty ? nil : Array(all.prefix(4))
     }
 
+    /// Whether the message gives this sound change to another instrument and asks something else of
+    /// this one: in "softer start on the guitar and more punch on the drums", the drums' start.
+    /// Not in "softer start on the guitar and the piano", where the piano's part asks nothing else.
+    static func isMeantForAnother(_ change: ChatChange, in text: String) -> Bool {
+        guard change.action.isKindOfSound || change.action.soundControl != nil, let track = change.track else { return false }
+        let parts = clauses(of: OfflineIdeas.fold(text)).map { (text: $0, changes: changes(inClause: $0)) }
+        guard parts.contains(where: { $0.changes.contains { $0.action == change.action && $0.track != nil && $0.track != track } }) else { return false }
+        let own = parts.filter { has(Words.track[track] ?? [], in: $0.text) }
+        return !own.isEmpty && own.allSatisfy { part in
+            !part.changes.isEmpty && !part.changes.contains { $0.action == change.action }
+        }
+    }
+
     /// "softer drums and add rain" → ["softer drums", "add rain"], so each track goes with its verb.
     static func clauses(of folded: String) -> [String] {
         var text = " " + folded.replacingOccurrences(of: "柔和", with: "柔") + " "   // "soft", with an "and" in it
