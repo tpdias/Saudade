@@ -158,7 +158,7 @@ enum OfflineChat {
     }
 
     /// The word itself, not one that starts like it ("bright", not "brighter").
-    private static func isWhole(_ w: String, in folded: String) -> Bool {
+    static func isWhole(_ w: String, in folded: String) -> Bool {
         isHan(w) ? folded.contains(w)
             : folded.range(of: "\\b\(NSRegularExpression.escapedPattern(for: w))\\b", options: .regularExpression) != nil
     }
