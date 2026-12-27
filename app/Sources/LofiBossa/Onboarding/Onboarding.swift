@@ -421,6 +421,7 @@ final class Onboarding {
     private func tune(_ pad: ProjectViewModel, to draft: ProjectDraft) {
         padDraft = draft
         pad.replacePhrase(quietPhrase(draft))
+        pad.setLoopRange(0...pad.duration)
     }
 
     /// The lead alone, and softly: the rest comes in while the song is written.
@@ -428,7 +429,7 @@ final class Onboarding {
         var song = TutorialPhrase.song(from: draft)
         let lead = TutorialPhrase.track(for: draft.style)
         fullVolumes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.volume) })
-        for i in song.tracks.indices { song.tracks[i].volume *= song.tracks[i].id == lead ? 0.65 : 0 }
+        for i in song.tracks.indices { song.tracks[i].volume *= song.tracks[i].id == lead ? 0.9 : 0 }
         return song
     }
     @ObservationIgnored private var fullVolumes: [TrackID: Double] = [:]
@@ -519,6 +520,7 @@ final class Onboarding {
         padFolder = folder
         padDraft = draft
         pad = model
+        model.setLoopRange(0...model.duration)   // round without a pause
         if !isMuted { model.play() }
     }
 

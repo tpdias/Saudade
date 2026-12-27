@@ -337,6 +337,8 @@ final class OnboardingSongTests: XCTestCase {
         XCTAssertTrue(onboarding.pad === pad)
         XCTAssertTrue(pad.isPlaying, "it goes on")
         XCTAssertNotEqual(pad.displayedSnapshot?.tempo, first.tempo)
+        XCTAssertEqual(pad.loopRange, 0...pad.duration, "round and round without a pause")
+        XCTAssertTrue(pad.isLoopEnabled)
 
         let loads = pad.audioLoadCount
         onboarding.writeIt()

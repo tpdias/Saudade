@@ -10,7 +10,7 @@ enum TutorialPhrase {
     /// playing under it.
     static func song(from draft: ProjectDraft) -> SongSnapshot {
         let bpm = draft.tempo ?? 76, id = track(for: draft.style)
-        var song = SongSnapshot.empty(style: draft.style, length: 16 * 60 / bpm, tracks: [id, .bass, .drums])
+        var song = SongSnapshot.empty(style: draft.style, length: Double(rounds) * 16 * 60 / bpm, tracks: [id, .bass, .drums])
         song.tempo = bpm
         song.beatOffset = 0
         song.detectedKey = draft.key
@@ -22,9 +22,17 @@ enum TutorialPhrase {
             case .drums: song.tracks[i].notes = brushes(bpm: bpm, style: draft.style)
             default: song.tracks[i].notes = notes(key: draft.key, bpm: bpm, style: draft.style, pace: Pace(busyness: draft.busyness))
             }
+            let round = song.tracks[i].notes
+            song.tracks[i].notes = (0..<rounds).flatMap { n in
+                round.map { Note(pitch: $0.pitch, start: $0.start + Double(n) * 16 * 60 / bpm, duration: $0.duration, velocity: $0.velocity) }
+            }
         }
         return song
     }
+
+    /// It is written out this many times, over a minute and a half of it: going back to the start is
+    /// never quite on the beat.
+    static let rounds = 8
 
     /// How many notes it has.
     enum Pace: Equatable {
