@@ -18,6 +18,8 @@ struct TrackRowView: View {
     var window = TimelineWindow()
     var grid: BeatGrid? = nil
     var metrics: StageMetrics = .current
+    /// What its sound is called, once it isn't as recorded.
+    var soundName: String? = nil
     var isSelected = false
     var isDimmedBySolo = false
     var isRewriting = false
@@ -105,6 +107,13 @@ struct TrackRowView: View {
                     instrumentMenu
                     Spacer(minLength: 0)
                     tools.opacity(showsTools ? 1 : 0)
+                        .overlay(alignment: .trailing) {
+                            if let soundName, !showsTools {
+                                Text(verbatim: soundName).saudadeFont(.caption).foregroundStyle(track.id.sgNoteColor)
+                                    .lineLimit(1).minimumScaleFactor(0.75)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                 }
                 volumeOrProgress
             }
@@ -197,6 +206,7 @@ struct TrackRowView: View {
                 .disabled(mixBlocker != nil || writingBlocker != nil)
                 .help(mixBlocker ?? writingBlocker ?? L("Shape this instrument's sound"))
                 .accessibilityLabel(L("Shape the sound of \(track.id.title)"))
+                .accessibilityValue(soundName ?? localizedName("Natural"))
             if isRewriting || rewriteSlot != nil {
                 Button(action: onCancelRewrite) { Image(systemName: isRewriting ? "stop.fill" : "hourglass") }
                     .buttonStyle(StageIconButtonStyle(size: metrics.iconButton))
