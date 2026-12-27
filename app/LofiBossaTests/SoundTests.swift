@@ -259,6 +259,15 @@ final class TrackSoundTests: XCTestCase {
         }
     }
 
+    func testEveryBandSoundHasASoundOfItsOwnForEachInstrument() {
+        for id in TrackID.allCases {
+            let names = BandSound.all.map { $0.parts[id] ?? "" }
+            XCTAssertEqual(Set(names), Set(ReadyMadeSound.all(for: id).map(\.name)), "\(id): each of the six is used once")
+            XCTAssertNil(BandSound.all[0].sound(for: id), "Natural is as recorded")
+            for band in BandSound.all.dropFirst() { XCTAssertEqual(band.sound(for: id)?.readyMade(for: id)?.name, band.parts[id]) }
+        }
+    }
+
     func testThePadIsSmooth() {
         for id in TrackID.allCases {
             var last: SoundValues?
@@ -376,6 +385,15 @@ final class ShapedSongTests: XCTestCase {
         XCTAssertEqual(renders[0], try render(song()))
         XCTAssertGreaterThan(difference(renders[0], renders[1]), 0.005)
         XCTAssertGreaterThan(difference(renders[1], renders[2]), 0.005)
+    }
+
+    func testNoBandSoundClips() throws {
+        for band in BandSound.all {
+            let sounds = Dictionary(uniqueKeysWithValues: TrackID.allCases.compactMap { id in band.sound(for: id).map { (id, $0) } })
+            let peak = try render(song(sounds)).joined().reduce(0) { max($0, abs($1)) }
+            XCTAssertGreaterThan(peak, 0.01, band.name)
+            XCTAssertLessThan(peak, 1, band.name)
+        }
     }
 
     func testShapingIsTheSameEveryTime() throws {

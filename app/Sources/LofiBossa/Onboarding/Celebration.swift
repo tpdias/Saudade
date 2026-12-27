@@ -204,6 +204,12 @@ struct ConfettiBurst: View {
         _pieces = State(initialValue: Piece.burst(isLarge: isLarge))
     }
 
+    /// The song's style, and its four core instruments' colours.
+    static func colors(_ music: MusicStyle) -> [Color] {
+        let style = SaudadeStyle(music)
+        return [style.glow, style.accent] + TrackID.core.map(\.stageColor) + [.white]
+    }
+
     struct Piece {
         var angle: Double, speed: Double, spin: Double, size: CGSize, color: Int, delay: Double
 

@@ -19,6 +19,7 @@ final class LofiBossaUITests: XCTestCase {
         // The tutorial's tests start on their step.
         if name.contains("TutorialsFirstStep") { app.launchArguments += ["--onboarding-step", "1"] }
         if name.contains("TutorialsNoteStep") { app.launchArguments += ["--onboarding-step", "4"] }
+        if name.contains("TutorialGoesOn") { app.launchArguments += ["--onboarding-step", "2", "--fake-delay", "25"] }
         // Explore is offered, whatever this Mac's own setting is.
         if name.contains("TutorialFromAPlace") { app.launchArguments += ["--onboarding-step", "1", "-lfb.explore", "()"] }
         app.launch()
@@ -204,7 +205,7 @@ final class LofiBossaUITests: XCTestCase {
         next.click()
 
         XCTAssertTrue(app.staticTexts["Shape your sound"].waitForExistence(timeout: 5), "no pad")
-        let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: next)
+        let ready = expectation(for: NSPredicate(format: "label == 'Hear Your Song' AND isEnabled == true"), evaluatedWith: next)
         wait(for: [ready], timeout: 30)
         keepPicture("tutorial: shape")
         try audit("tutorial: shape your sound")
@@ -224,6 +225,29 @@ final class LofiBossaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["explore-mixer"].waitForExistence(timeout: 5), "no Explore card in the Library")
         XCTAssertFalse(next.exists, "the tutorial is still there")
         keepPicture("tutorial: library")
+    }
+
+    /// Nobody waits for the band: on from the pad to a note of the phrase, and to the song from there.
+    func testTheTutorialGoesOnWhileTheSongIsWritten() throws {
+        let next = app.buttons["onboarding-next"]
+        XCTAssertTrue(app.staticTexts["Shape your sound"].waitForExistence(timeout: 15), "no pad")
+        wait(for: [expectation(for: NSPredicate(format: "label == 'Next' AND isEnabled == true"), evaluatedWith: next)], timeout: 8)
+        next.click()
+
+        XCTAssertTrue(app.staticTexts["Change a note"].waitForExistence(timeout: 5), "still at the pad")
+        XCTAssertFalse(next.isEnabled, "nothing to go on to yet")
+        try audit("tutorial: the phrase's note")
+        let note = app.descendants(matching: .any)["onboarding-phrase-note"].firstMatch
+        let middle = note.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.click(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -40)))
+        XCTAssertTrue(app.staticTexts["Nice!"].waitForExistence(timeout: 3), "the note didn't move")
+        XCTAssertTrue(next.isEnabled)
+        keepPicture("tutorial: the phrase's note")
+        wait(for: [expectation(for: NSPredicate(format: "label == 'Hear Your Song'"), evaluatedWith: next)], timeout: 30)
+        next.click()
+        XCTAssertTrue(app.staticTexts["Here it is"].waitForExistence(timeout: 10), "the song didn't open")
+        next.click()
+        XCTAssertTrue(app.staticTexts["Ask for a change"].waitForExistence(timeout: 10), "a note was moved already: on to Talk")
     }
 
     private func keepPicture(_ name: String) {

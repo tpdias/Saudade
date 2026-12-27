@@ -6,7 +6,8 @@ import Accessibility
 ///
 /// 1. **What do you miss?** Words, a picture, a place and a feeling (`Feeling`). It is all filled in
 ///    already, so Write It always works.
-/// 2. **Shape**: the model writes the song (`Band`).
+/// 2. **Shape**: the model writes the song (`Band`). Nobody waits for it: Next goes on to the note
+///    step, on the phrase they have just shaped, and their song is heard when it is there.
 /// 3. **Here it is**: the song plays from the start and its notes draw in.
 /// 4. **Move one note**: one of the song's own notes, which stays in its key; a loop plays it back.
 /// 5. **Ask for a change** in Talk.
@@ -91,12 +92,24 @@ final class Onboarding {
     private(set) var pad: ProjectViewModel?
     /// A sound was found on it.
     private(set) var madeSound = false
+    /// They have tried a sound, or had time to: Next is on, whether or not the song is there.
+    private(set) var hasShaped = false
+    static let shapingTime: Double = 5
     @ObservationIgnored private var padFolder: URL?
     var padTrack: TrackID { TutorialPhrase.track(for: asked.style) }
 
     // MARK: State of the note and Talk steps
 
-    /// The note step's instrument and note in `song` (the piano roll draws a target around it).
+    /// The note step is, or was, on the pad's phrase, as the song was still being written. That note
+    /// isn't in the song.
+    private(set) var noteIsOnPhrase = false
+    /// What the note step's note is in.
+    var noteModel: ProjectViewModel? { noteIsOnPhrase ? pad : song }
+    /// The whole window is the tutorial's: there is no song to show yet, or it is the last page.
+    var isOnStage: Bool { step == .feeling || step == .shape || step == .yours || isWritingUnderNote }
+    /// The note step on the phrase.
+    var isWritingUnderNote: Bool { step == .note && noteIsOnPhrase }
+    /// The note step's instrument and note in `noteModel` (the piano roll draws a target around it).
     private(set) var noteTrack = TrackID.piano
     private(set) var targetNote: Note.ID?
     /// The note step's note was moved: its Next turns on (the step waits for the drag).
@@ -230,9 +243,11 @@ final class Onboarding {
     /// Saved at every step, so that closing the app is only a pause.
     private func saveProgress() {
         guard let step, let store = session?.store else { return }
-        let about = step == .shape ? own ?? song : song
+        // On the phrase the song is still being written: it is taken up from there.
+        let isWriting = step == .shape || isWritingUnderNote
+        let about = isWriting ? own ?? song : song
         if about != nil { store.flushPendingSaves() }   // never a step without its song
-        OnboardingProgress(step: step.rawValue, feeling: feeling, song: about?.project.id).save(in: store.root)
+        OnboardingProgress(step: (isWriting ? .shape : step).rawValue, feeling: feeling, song: about?.project.id).save(in: store.root)
     }
 
     /// Credits & Settings (and Help) ▸ Replay the Tutorial: a fresh start, with a new song; the
@@ -253,19 +268,22 @@ final class Onboarding {
         guard let step else { return }
         switch step {
         case .feeling: writeIt()
-        case .shape: hearSong()
-        case .arrive: toNote()
-        case .note: if noteMoved { toTalk() }      // Next waits for the drag
+        case .shape: if canHear { hearSong() } else if hasShaped { toPhraseNote() }
+        case .arrive: if noteIsOnPhrase { toTalk() } else { toNote() }
+        case .note:
+            if noteIsOnPhrase { if noteMoved || canHear { hearSong() } }
+            else if noteMoved { toTalk() }      // Next waits for the drag
         case .talk: if talkHeard { toYours() }
         case .yours: finish()
         }
     }
 
-    /// Skip on the note and Talk steps passes that one: the song is there already, so there is
-    /// something to go on to. Before that it ends the tutorial.
+    /// Skip passes the step, from the second on: there is always something to go on to. On the
+    /// first, and when the song arrives, it ends the tutorial.
     func skipStep() {
         switch step {
-        case .note: toTalk()
+        case .shape: if canHear { hearSong() } else { toPhraseNote() }
+        case .note: if noteIsOnPhrase { hearSong() } else { toTalk() }
         case .talk: toYours()
         default: skip()
         }
@@ -369,6 +387,7 @@ final class Onboarding {
 
     private func write(_ session: AppSession, into project: Project?) {
         band = .gettingReady
+        hasShaped = false
         go(.shape)
         openPad(in: session)
         guard modelReadiness != .unavailable else {
@@ -393,11 +412,15 @@ final class Onboarding {
         model.play()
     }
 
+    /// What was found on the pad; nil: still as recorded.
+    private var padSound: TrackSound? { pad?.displayedSnapshot?.track(padTrack).sound }
+
     /// The pad goes; what was found on it is in the song. One still being written gets it when it is there.
     private func closePad() {
         guard let pad else { return }
+        let padSound = padSound
         self.pad = nil
-        if let sound = pad.displayedSnapshot?.track(padTrack).sound {
+        if let sound = padSound {
             own?.firstSounds = [padTrack: sound]
             madeSound = true
             for model in [own, song] {
@@ -415,7 +438,8 @@ final class Onboarding {
         timer = Task { [weak self] in
             var isAsked = false
             while !Task.isCancelled {
-                guard let self, self.step == .shape, let own = self.own else { return }
+                guard let self, self.step == .shape || self.isWritingUnderNote, let own = self.own else { return }
+                if !self.hasShaped, self.padSound != nil || ContinuousClock.now - start > .seconds(Self.shapingTime) { self.hasShaped = true }
                 if !isAsked {
                     switch self.modelReadiness {
                     case .unavailable: self.goOnWithEarlier(.noModel); return
@@ -472,12 +496,12 @@ final class Onboarding {
 
     // MARK: 3. Here it is
 
-    /// Hear Your Song: it plays from the start while its notes draw in. While it is late, the
+    /// Hear Your Song: it plays from the start while its notes draw in. While it isn't there, a
     /// ready-made one instead.
     func hearSong() {
-        guard step == .shape else { return }
-        if band == .late { goOnWithEarlier(.late) }
-        guard step == .shape, let song else { return }
+        guard step == .shape || isWritingUnderNote else { return }
+        if !canHear { goOnWithEarlier(.late) }
+        guard step == .shape || isWritingUnderNote, let song else { return }
         openingSound.stop()   // it fades out under the song
         closePad()
         song.seek(to: 0)
@@ -509,6 +533,19 @@ final class Onboarding {
         guard let song, let snapshot = song.project.currentSnapshot else { toYours(); return }
         song.notesRevealed = nil
         guard let pick = TutorialNote.pick(in: snapshot) else { toTalk(); return }   // an empty song: nobody is stuck
+        offer(pick, in: snapshot, of: song)
+        go(.note)
+    }
+
+    /// The same step on the pad's phrase, while the song is being written.
+    private func toPhraseNote() {
+        guard step == .shape, let pad, let snapshot = pad.displayedSnapshot, let pick = TutorialPhrase.pick(in: snapshot) else { return }
+        noteIsOnPhrase = true
+        offer(pick, in: snapshot, of: pad)
+        go(.note)
+    }
+
+    private func offer(_ pick: (track: TrackID, note: Note), in snapshot: SongSnapshot, of song: ProjectViewModel) {
         noteTrack = pick.track
         targetNote = pick.note.id
         originalNote = pick.note
@@ -525,14 +562,13 @@ final class Onboarding {
         song.selectedNoteIDs = [pick.note.id]
         song.onNoteEdit = { [weak self] in self?.noteEdited() }
         song.play()
-        go(.note)
     }
 
     /// A note was changed in the roll. Once it is the highlighted one, at another pitch:
     /// celebrate, and turn on Next. The loop keeps playing the change; the user moves on when
     /// they've heard it.
     private func noteEdited() {
-        guard step == .note, !noteMoved, let song, let originalNote,
+        guard step == .note, !noteMoved, let song = noteModel, let originalNote,
               let notes = song.project.currentSnapshot?.track(noteTrack).notes else { return }
         guard let now = notes.first(where: { $0.id == originalNote.id }) else {
             // Deleted: back it comes, or the step could never be done.
@@ -553,7 +589,7 @@ final class Onboarding {
     private func answer(_ kind: Celebration.Kind, on song: ProjectViewModel, isSilent: Bool = false,
                         once heard: @escaping (Double, Double) -> Bool) {
         answering?.cancel()
-        guard hearsFirst else { celebrate(kind, isSilent: isSilent); return }
+        guard hearsFirst else { celebrate(kind, on: song, isSilent: isSilent); return }
         let from = step
         answering = Task { [weak self, weak song] in
             let start = ContinuousClock.now
@@ -565,8 +601,8 @@ final class Onboarding {
                 if !song.isPlaying || heard(last, now) { break }
                 last = now
             }
-            guard !Task.isCancelled, let self, self.step == from else { return }
-            self.celebrate(kind, isSilent: isSilent)
+            guard !Task.isCancelled, let self, let song, self.step == from else { return }
+            self.celebrate(kind, on: song, isSilent: isSilent)
         }
     }
 
@@ -662,7 +698,7 @@ final class Onboarding {
     /// still waits for the note, which stays selected.
     func toggleLoopPlayback() {
         guard step == .note else { return }
-        song?.togglePlay()
+        noteModel?.togglePlay()
     }
 
     // MARK: When there is nothing to point at
@@ -740,7 +776,7 @@ final class Onboarding {
 
     /// What the person did, for the last page.
     enum Made: CaseIterable { case memory, sound, note, wish }
-    var made: [Made] { Made.allCases.filter { [.memory: true, .sound: madeSound, .note: noteMoved, .wish: madeWish][$0] == true } }
+    var made: [Made] { Made.allCases.filter { [.memory: true, .sound: madeSound, .note: noteMoved && !noteIsOnPhrase, .wish: madeWish][$0] == true } }
     /// A Talk change was made.
     private(set) var madeWish = false
 
@@ -770,7 +806,7 @@ final class Onboarding {
     /// stays in the library, and plays.
     func skip() {
         switch step {
-        case .shape:
+        case .shape, .note where noteIsOnPhrase:
             closePad()
             // One still being written plays, and is celebrated, once it is there.
             if let song { song.play() } else if let own {
@@ -845,6 +881,8 @@ final class Onboarding {
         originalNote = nil
         talkSent = false
         noteMoved = false
+        noteIsOnPhrase = false
+        hasShaped = false
         talkResult = nil
         talkSheetOpen = false
         talkOpening = false
@@ -862,7 +900,11 @@ final class Onboarding {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard let self, let session = self.session else { return }
-            if target == .shape { self.writeIt(); return }
+            if target == .shape {
+                self.writeIt()
+                if CommandLine.arguments.contains("--onboarding-phrase") { self.skipStep() }   // the note step on the phrase
+                return
+            }
             self.asked = self.feeling.draft(avoidingTitles: session.store.active.map(\.name))
             self.step = .shape
             self.goOnWithEarlier(.noModel)
