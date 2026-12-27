@@ -54,20 +54,22 @@ struct MixerMetering: ViewModifier {
 }
 
 extension ProjectViewModel {
-    /// Whether a track is heard: not muted, nor silenced by another's Solo.
-    func isAudible(_ track: Track) -> Bool { !track.isMuted && !isDimmedBySolo(track.id) }
+    /// Whether a track is heard: not muted, nor silenced by another's Solo or Hear Alone.
+    func isAudible(_ track: Track) -> Bool {
+        if isHearingAlone, let open = mixerTrack { return track.id == open }
+        return !track.isMuted && !isDimmedBySolo(track.id)
+    }
     /// One drag in the Mixer is one step of its undo.
     func mixGesture(_ began: Bool) { if began { beginMixGesture() } else { endMixGesture() } }
 }
 
 /// One instrument: its wave, a lava lamp for the volume beside its level, pan, Mute, Solo, Lock and
-/// its effects.
+/// the way to its page.
 private struct MixerChannel: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
     let metrics: StageMetrics
     let levels: MixerLevels
-    @State private var showEffects = false
 
     var body: some View {
         let track = trackBinding(model, id), value = track.wrappedValue
@@ -88,8 +90,12 @@ private struct MixerChannel: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(model.selectedTrack == id ? [.isHeader, .isSelected] : .isHeader)
-            SoundWaveView(track: id, isAudible: isAudible, isPlaying: model.isPlaying, levels: levels)
-                .frame(height: 46)
+            Button { model.openInstrument(id) } label: {
+                SoundWaveView(track: id, isAudible: isAudible, isPlaying: model.isPlaying, levels: levels, sound: value.sound?.values(for: id))
+                    .frame(height: 46)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)   // the button with the sound's name does the same
             Group {
                 HStack(spacing: SaudadeSpace.s8) {
                     LavaLampFader(title: L("\(id.title) Volume"), track: id, volume: track.volume, isAudible: isAudible,
@@ -117,17 +123,17 @@ private struct MixerChannel: View {
                     key("Solo \(id.title)", .solo, track.isSoloed)
                     key("Lock \(id.title)", .lock, track.isLocked)
                 }
-                Button { showEffects = true } label: {
-                    MixerButtonLabel(title: "Effects")
+                Button { model.openInstrument(id) } label: {
+                    HStack(spacing: 4) {
+                        Text(verbatim: model.soundName(id)).saudadeFont(.label).lineLimit(1).minimumScaleFactor(0.8)
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.sgInk2)
+                    }
                 }
                 .buttonStyle(MixerButtonStyle(height: metrics.isTouch ? 44 : 30))
-                .popover(isPresented: $showEffects, arrowEdge: .top) {
-                    TrackEffectsPopover(track: id, effects: track.effects, busyness: track.busyness, noteLength: track.noteLength,
-                                        songBusyness: model.project.songBusyness, songNoteLength: model.project.songNoteLength,
-                                        onReset: { model.resetTrackEffects(for: id) })
-                        .chromeAppearance()
-                }
-                .accessibilityLabel(L("\(id.title) Effects"))
+                .help("Shape this instrument's sound")
+                .accessibilityLabel(L("Shape the sound of \(id.title)"))
+                .accessibilityValue(model.soundName(id))
+                .accessibilityIdentifier("shape-\(id.rawValue)")
             }
             .disabled(model.mixBlocker != nil)
         }
@@ -196,12 +202,16 @@ struct MixerButtonLabel: View {
 /// The full-width buttons in the Mixer: a rounded rectangle on the card.
 struct MixerButtonStyle: ButtonStyle {
     var height: CGFloat
+    /// Picked: filled with the style's glow.
+    var isOn = false
 
-    func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration, height: height) }
+    func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration, height: height, isOn: isOn) }
 
     private struct StyledBody: View {
         let configuration: ButtonStyleConfiguration
         let height: CGFloat
+        let isOn: Bool
+        @Environment(\.saudadeStyle) private var style
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.isFocused) private var isFocused
         @State private var hovered = false
@@ -209,10 +219,10 @@ struct MixerButtonStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous)
             configuration.label
-                .foregroundStyle(Color.sgInk)
+                .foregroundStyle(isOn ? style.onStageGlow : Color.sgInk)
                 .padding(.horizontal, SaudadeSpace.s8)
                 .frame(maxWidth: .infinity, minHeight: height)
-                .background(shape.fill(Color.sgInk.opacity(configuration.isPressed ? 0.18 : hovered ? 0.13 : 0.08)))
+                .background(shape.fill(isOn ? style.stageGlow : Color.sgInk.opacity(configuration.isPressed ? 0.18 : hovered ? 0.13 : 0.08)))
                 .contentShape(shape)
                 .opacity(isEnabled ? 1 : 0.4)
                 .saudadeFocusRing(isFocused, in: shape, onStage: true)

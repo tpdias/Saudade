@@ -39,6 +39,12 @@ struct ReadyMadeSound: Hashable {
 
     static func all(for id: TrackID) -> [ReadyMadeSound] { library[id] ?? [] }
 
+    /// A place on the pad, or the ready-made sound's spot it is as good as on.
+    static func settled(_ place: TrackSound.Place, for id: TrackID) -> TrackSound.Place {
+        let inside = TrackSound.Place(x: min(max(place.x, 0), 1), y: min(max(place.y, 0), 1))
+        return all(for: id).map(\.spot).first { hypot($0.x - inside.x, $0.y - inside.y) < 0.03 } ?? inside
+    }
+
     private static let library: [TrackID: [ReadyMadeSound]] = [
         .piano: sounds([
             ("Felt", [.high: -10, .highPlace: 0.2, .middle: -2, .low: 2, .start: 0.12, .width: -0.2]),

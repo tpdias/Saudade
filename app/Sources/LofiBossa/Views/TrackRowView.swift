@@ -44,6 +44,8 @@ struct TrackRowView: View {
     var onSelect: () -> Void = {}
     /// Makes this the selected track (the one the Track menu acts on).
     var onFocusTrack: () -> Void = {}
+    /// Opens the instrument's page in the Mixer.
+    var onShapeSound: () -> Void = {}
     var onRewrite: () -> Void = {}
     var onCancelRewrite: () -> Void = {}
     var onResetEffects: () -> Void = {}
@@ -189,11 +191,13 @@ struct TrackRowView: View {
 
     private var tools: some View {
         HStack(spacing: metrics.isTouch ? 8 : 2) {
-            Button { showEffects.toggle() } label: { Image(systemName: "slider.horizontal.3") }
-                .buttonStyle(StageIconButtonStyle(size: metrics.iconButton, isOn: !track.effects.isNeutral))
-                .disabled(mixBlocker != nil)
-                .help(mixBlocker ?? L("Effects for this track"))
-                .accessibilityLabel("\(track.id.title) effects")
+            Button(action: onShapeSound) {
+                SoundPicture(track: track.id, sound: track.sound).frame(width: metrics.iconButton - 6, height: metrics.iconButton * 0.5)
+            }
+                .buttonStyle(StageIconButtonStyle(size: metrics.iconButton, isOn: track.sound != nil))
+                .disabled(mixBlocker != nil || writingBlocker != nil)
+                .help(mixBlocker ?? writingBlocker ?? L("Shape this instrument's sound"))
+                .accessibilityLabel(L("Shape the sound of \(track.id.title)"))
                 .popover(isPresented: $showEffects, arrowEdge: metrics.isTouch ? .trailing : .bottom) {
                     TrackEffectsPopover(track: track.id, effects: $track.effects, busyness: $track.busyness,
                                         noteLength: $track.noteLength, songBusyness: songBusyness,
@@ -268,6 +272,7 @@ struct TrackRowView: View {
             Picker("Instrument", selection: $track.instrument) {
                 ForEach(track.id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
             }
+            Button(action: onShapeSound) { Label("Shape Sound…", systemImage: "waveform.path") }.disabled(writingBlocker != nil)
             Button { showEffects = true } label: { Label("Effects…", systemImage: "slider.horizontal.3") }
             Button("Reset Effects", action: onResetEffects).disabled(track.effects.isNeutral)
         }

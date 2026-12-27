@@ -38,6 +38,37 @@ struct DuoPanel: View {
     }
 
     var body: some View {
+        if let id = model.mixerTrack { instrument(id) } else { panel }
+    }
+
+    /// One instrument's page, in the panel's place beside the Mixer's channels.
+    private func instrument(_ id: TrackID) -> some View {
+        VStack(spacing: SaudadeSpace.s4) {
+            HStack(spacing: SaudadeSpace.s8) {
+                TrackShapeCue(track: id)
+                Text(id.title).saudadeFont(.displayS).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                InstrumentChoice(track: trackBinding(model, id), height: SaudadeSize.Phone.hit)
+                Spacer(minLength: 0)
+                Button("Done", action: model.closeInstrument)
+                    .buttonStyle(.saudadePlain)
+                    .saudadeHitTarget()
+                    .accessibilityIdentifier("instrument-back")
+            }
+            .padding(.horizontal, SaudadeSpace.s8)
+            GeometryReader { geo in
+                if isWide {
+                    PhoneInstrumentPage(model: model, id: id, showsInstruments: false, padHeight: nil)
+                } else {
+                    ScrollView {
+                        PhoneInstrumentPage(model: model, id: id, showsInstruments: false, padHeight: max(geo.size.height - 290, 200))
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            }
+        }
+    }
+
+    private var panel: some View {
         VStack(spacing: 0) {
             SaudadePicker("Panel", selection: tab, options: Tab.allCases,
                           isDisabled: { $0 == .notes && model.displayedSnapshot == nil }) {

@@ -45,7 +45,8 @@ struct MixerPalette: Equatable {
     }
 }
 
-private struct MixerPaletteReader<Content: View>: View {
+/// Hands its content the Mixer's colours here.
+struct MixerPaletteReader<Content: View>: View {
     @Environment(\.saudadeStyle) private var style
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -87,7 +88,7 @@ struct MixerCard: ViewModifier {
         let last = shown[id]
         if let last, now <= last.at { return last.level }
         let fallen = max((last?.level ?? 0) - 1.5 * min(now.timeIntervalSince(last?.at ?? now), 1), 0)
-        let level = max(Self.along(meter: model.isPlaying ? model.audio.peak(of: id) : 0), fallen)
+        let level = max(Self.along(meter: model.isSounding ? model.audio.peak(of: id) : 0), fallen)
         shown[id] = (level, now)
         return level
     }
@@ -101,7 +102,7 @@ struct MixerCard: ViewModifier {
     /// `points` heights (-1...1) of the wave a track makes now. Between two notes the last one
     /// dies away. Ask once a frame; nil when nothing plays.
     func wave(_ id: TrackID, points: Int) -> [Double]? {
-        guard model.isPlaying, let samples = model.audio.wave(of: id, count: 2048) else { waves[id] = nil; return nil }
+        guard model.isSounding, let samples = model.audio.wave(of: id, count: 2048) else { waves[id] = nil; return nil }
         let last = waves[id].flatMap { $0.count == points ? $0 : nil } ?? [Double](repeating: 0, count: points)
         let now = Self.picture(of: samples, points: points) ?? last.map { $0 * 0.93 }
         waves[id] = now
@@ -127,13 +128,27 @@ struct MixerCard: ViewModifier {
         }
     }
 
-    /// The picture while nothing plays: a calm wave, a little different for each instrument.
-    nonisolated static func resting(_ id: TrackID, points: Int) -> [Double] {
-        let kind = Double(TrackID.allCases.firstIndex(of: id) ?? 0)
+    /// The picture while nothing plays: a calm wave, a little different for each instrument, that
+    /// takes on the blended wave and the tone of its sound.
+    nonisolated static func resting(_ id: TrackID, sound: SoundValues? = nil, points: Int) -> [Double] {
+        let kind = Double(TrackID.allCases.firstIndex(of: id) ?? 0), sound = sound ?? SoundValues()
+        let blend = sound[.blend], shape = sound[.shape]
+        func gain(_ band: SoundControl) -> Double { pow(10, sound[band] / 20) }
+        let low = 0.5 * gain(.low), middle = 0.24 * gain(.middle), high = 0.12 * gain(.high)
+        let size = min(0.86 / (low + middle + high), 1.4)
         return (0..<points).map { i in
             let a = Double(i) / Double(max(points - 1, 1)) * 2 * .pi * (id == .bass ? 1.5 : 2.5)
-            return 0.5 * sin(a) + 0.24 * sin(2 * a + 0.7 + kind) + 0.12 * sin(3 * a + 1.9 * kind)
+            let own = (low * sin(a) + middle * sin(2 * a + 0.7 + kind) + high * sin(3 * a + 1.9 * kind)) * size
+            return own + (0.8 * synth(shape, at: a / (2 * .pi)) - own) * blend
         }
+    }
+
+    /// The synth's wave at `turn` (1 is once round): round, triangle, saw, then square.
+    nonisolated static func synth(_ shape: Double, at turn: Double) -> Double {
+        let t = turn - turn.rounded(.down)
+        let waves = [sin(2 * .pi * t), 1 - 4 * abs((t + 0.25).truncatingRemainder(dividingBy: 1) - 0.5), 1 - 2 * t, t < 0.5 ? 1 : -1]
+        let at = min(max(shape, 0), 1) * 3, i = min(Int(at), 2), k = at - Double(i)
+        return waves[i] * (1 - k) + waves[i + 1] * k
     }
 }
 
@@ -469,6 +484,8 @@ struct SoundWaveView: View {
     let isAudible: Bool
     let isPlaying: Bool
     let levels: MixerLevels
+    /// What the picture shows while nothing plays; nil: the instrument as recorded.
+    var sound: SoundValues? = nil
     var thickness: CGFloat = 5
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -481,7 +498,7 @@ struct SoundWaveView: View {
                     let points = max(Int(size.width / 3), 12)
                     let live = reduceMotion || !isAudible ? nil : levels.wave(track, points: points)
                     let heights = live ?? (isPlaying && !reduceMotion ? [Double](repeating: 0, count: points)
-                                                                      : MixerLevels.resting(track, points: points))
+                                                                      : MixerLevels.resting(track, sound: sound, points: points))
                     let left: CGFloat = 9, reach = size.height / 2 - thickness - 1, width = size.width - 2 * left
                     func rope(_ dy: CGFloat) -> Path {
                         let at = heights.enumerated().map { i, h -> CGPoint in
@@ -504,6 +521,29 @@ struct SoundWaveView: View {
                 }
             }
             .background(palette.picture.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A sound's wave as a small still picture, on the button that opens its page.
+struct SoundPicture: View {
+    let track: TrackID
+    let sound: TrackSound?
+    var lineWidth: CGFloat = 2
+
+    var body: some View {
+        MixerPaletteReader { palette, style in
+            Canvas { ctx, size in
+                let points = 30, heights = MixerLevels.resting(track, sound: sound?.values(for: track), points: points)
+                let reach = size.height / 2 - lineWidth / 2, width = size.width - lineWidth
+                var p = Path()
+                for i in 0..<points {
+                    let at = CGPoint(x: lineWidth / 2 + width * CGFloat(i) / CGFloat(points - 1), y: size.height / 2 - reach * heights[i])
+                    if i == 0 { p.move(to: at) } else { p.addLine(to: at) }
+                }
+                ctx.stroke(p, with: .color(palette.wax(track, style: style).color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+            }
         }
         .accessibilityHidden(true)
     }

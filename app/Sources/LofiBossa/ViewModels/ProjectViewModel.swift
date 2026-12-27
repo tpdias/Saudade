@@ -180,6 +180,7 @@ final class ProjectViewModel {
     /// and the take from before them are both kept.
     func teardown() {
         pause()
+        stopPhrase()
         if isPianoRollOpen { closeEditor() }
         queue?.leave(project.id)
         generateTask?.cancel()
@@ -1069,7 +1070,10 @@ final class ProjectViewModel {
     @ObservationIgnored private var mixersOnScreen = 0 { didSet { audio.isMetering = isMetering } }
     var isMetering: Bool { mixersOnScreen > 0 }
     func mixerAppeared() { mixersOnScreen += 1 }
-    func mixerDisappeared() { mixersOnScreen = max(mixersOnScreen - 1, 0) }
+    func mixerDisappeared() {
+        mixersOnScreen = max(mixersOnScreen - 1, 0)
+        if mixersOnScreen == 0 { stopListeningAside() }   // left for another screen: the whole song again
+    }
 
     /// Not under the tutorial, whose steps point at the notes.
     var canOpenMixer: Bool { writingBlocker == nil }
@@ -1084,14 +1088,187 @@ final class ProjectViewModel {
 
     func closeMixer() {
         guard isMixerOpen else { return }
+        closeInstrument()
         isMixerOpen = false
         resetMixUndo()
     }
 
     func showSongMix() {
+        closeInstrument()   // the open Duo shows the song's mix in the page's place
         inspectorTab = .sound
         wantsSongMix = true
     }
+
+    // MARK: One instrument's page
+
+    /// The instrument whose page is open in the Mixer, nil on the channels (and when a version
+    /// without it is shown).
+    var mixerTrack: TrackID? {
+        guard isMixerOpen, let id = openInstrumentID, displayedSnapshot?.hasTrack(id) == true else { return nil }
+        return id
+    }
+    private var openInstrumentID: TrackID?
+    /// How the instruments sounded when the page opened, for Compare. None: as recorded.
+    private var soundsOnOpening: [TrackID: TrackSound] = [:]
+    /// Compare: the instrument is heard as it was when the page opened. Never saved or exported.
+    private(set) var isComparing = false
+    /// Hear Alone: only the open instrument is heard, whatever Mute and Solo say. Never saved.
+    private(set) var isHearingAlone = false
+
+    /// Opens an instrument's page, from the Mixer or straight from the notes.
+    func openInstrument(_ id: TrackID) {
+        guard displayedSnapshot?.hasTrack(id) == true else { return }
+        openMixer()
+        guard isMixerOpen, openInstrumentID != id else { return }
+        if mixerTrack == nil {
+            soundsOnOpening = [:]
+            for track in displayedSnapshot?.tracks ?? [] { soundsOnOpening[track.id] = track.sound }
+        }
+        stopPhrase()
+        isComparing = false
+        openInstrumentID = id
+        selectTrack(id)
+        if isHearingAlone { pushMixToAudio() }   // it follows to the next instrument
+    }
+
+    func closeInstrument() {
+        guard openInstrumentID != nil else { return }
+        stopListeningAside()
+        openInstrumentID = nil
+    }
+
+    private func stopListeningAside() {
+        stopPhrase()
+        guard isComparing || isHearingAlone else { return }
+        isComparing = false
+        isHearingAlone = false
+        pushMixToAudio()
+    }
+
+    /// Whether there is a change to compare with.
+    var canCompare: Bool {
+        guard let id = mixerTrack else { return false }
+        return displayedSnapshot?.track(id).sound != soundsOnOpening[id]
+    }
+    func toggleCompare() {
+        guard isComparing || canCompare else { return }
+        isComparing.toggle()
+        pushMixToAudio()
+        if let id = mixerTrack { playPhrase(of: id) }
+    }
+    func toggleHearAlone() {
+        guard mixerTrack != nil else { return }
+        isHearingAlone.toggle()
+        pushMixToAudio()
+    }
+
+    /// The mix as it is heard now: the song's own, but for Compare and Hear Alone.
+    func heard(_ snapshot: SongSnapshot) -> SongSnapshot {
+        guard isComparing || isHearingAlone, let open = mixerTrack else { return snapshot }
+        var heard = snapshot
+        for i in heard.tracks.indices {
+            let isOpen = heard.tracks[i].id == open
+            if isHearingAlone { heard.tracks[i].isSoloed = isOpen }
+            if isComparing, isOpen { heard.tracks[i].sound = soundsOnOpening[open] }
+        }
+        return heard
+    }
+
+    /// The sound an instrument is heard with; nil: as recorded.
+    func shownSound(_ id: TrackID) -> TrackSound? {
+        isComparing && mixerTrack == id ? soundsOnOpening[id] : displayedSnapshot?.track(id).sound
+    }
+    /// "Felt", or "My Sound" for one between the ready-made ones.
+    func soundName(_ id: TrackID) -> String {
+        guard let sound = shownSound(id) else { return localizedName("Natural") }
+        return sound.readyMade(for: id).map { localizedName($0.name) } ?? L("My Sound")
+    }
+
+    /// A ready-made sound takes the place of everything set before. One step of undo.
+    func pickSound(_ sound: ReadyMadeSound, for id: TrackID) {
+        change(to: TrackSound(sound), for: id)
+        playPhrase(of: id)
+    }
+
+    /// Moves the instrument on its Character pad; what was set by hand stays. Between
+    /// `beginMixGesture` and `endMixGesture` it is one step of undo. Near a ready-made sound it
+    /// lands on it.
+    func movePad(to place: TrackSound.Place, for id: TrackID) {
+        guard mixBlocker == nil else { return }
+        var sound = displayedSnapshot?.track(id).sound ?? TrackSound()
+        sound.pad = ReadyMadeSound.settled(place, for: id)
+        endCompare()
+        setSound(sound == TrackSound() ? nil : sound, for: id)
+        if !isHearingPhrase { playPhrase(of: id) }
+    }
+
+    /// Somewhere else on the pad, never at its edges. One step of undo.
+    func surprise(_ id: TrackID) {
+        let now = (displayedSnapshot?.track(id).sound ?? TrackSound()).pad
+        var place = now
+        while hypot(place.x - now.x, place.y - now.y) < 0.25 {
+            place = TrackSound.Place(x: .random(in: 0.15...0.85), y: .random(in: 0.15...0.85))
+        }
+        change(to: TrackSound(pad: ReadyMadeSound.settled(place, for: id)), for: id)
+        playPhrase(of: id)
+    }
+
+    private func change(to sound: TrackSound, for id: TrackID) {
+        guard mixBlocker == nil else { return }
+        endCompare()
+        endMixGesture()   // however quickly they follow each other, each is a step
+        setSound(sound == TrackSound() ? nil : sound, for: id)
+        endMixGesture()
+    }
+    private func endCompare() {
+        guard isComparing else { return }
+        isComparing = false
+        pushMixToAudio()
+    }
+
+    /// While the song is stopped, a few of the part's own notes let a sound be heard.
+    private(set) var isHearingPhrase = false
+    @ObservationIgnored private var phrase: Task<Void, Never>?
+    /// Something can be heard: the song, or a phrase of it.
+    var isSounding: Bool { isPlaying || isHearingPhrase }
+
+    private func playPhrase(of id: TrackID) {
+        stopPhrase()
+        guard !isPlaying, let track = displayedSnapshot?.track(id) else { return }   // playing, it is heard anyway
+        let notes = Self.phrase(of: track.notes, from: position)
+        guard !notes.isEmpty else { return }
+        isHearingPhrase = true
+        phrase = Task { [weak self] in
+            var now = 0.0
+            for note in notes {
+                try? await Task.sleep(for: .seconds(note.start - now))
+                guard !Task.isCancelled, let self else { return }
+                now = note.start
+                previewNote(pitch: note.pitch, velocity: note.velocity, track: id, length: min(max(note.duration, 0.15), 1.2))
+            }
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { self?.isHearingPhrase = false }
+        }
+    }
+    private func stopPhrase() {
+        phrase?.cancel()
+        phrase = nil
+        if isHearingPhrase { isHearingPhrase = false }
+    }
+
+    /// About two seconds of a part from the playhead on (from the start past its last note), the
+    /// first note at 0.
+    nonisolated static func phrase(of notes: [Note], from position: Double) -> [Note] {
+        let sorted = notes.sorted { $0.start < $1.start }
+        guard let first = sorted.first(where: { $0.start >= position - 0.05 }) ?? sorted.first else { return [] }
+        return sorted.filter { $0.start >= first.start && $0.start < first.start + 2 }.prefix(24).map {
+            var note = $0
+            note.start -= first.start
+            return note
+        }
+    }
+
+    // MARK: The Mixer's undo
 
     /// The changes made in the Mixer since it opened (most recent last), and the ones undone.
     /// They belong to the version they were made on: with another one current they don't apply.
@@ -1142,6 +1319,7 @@ final class ProjectViewModel {
 
     private func restore(_ mix: MixState) {
         guard let vi = currentIndex else { return }
+        endCompare()
         endMixGesture()
         let old = project.versions[vi].snapshot.effects
         mix.apply(to: &project.versions[vi].snapshot)
@@ -1158,7 +1336,7 @@ final class ProjectViewModel {
     }
 
     private func pushMixToAudio() {
-        if let snapshot = displayedSnapshot { audio.applyMix(of: snapshot) }
+        if let snapshot = displayedSnapshot { audio.applyMix(of: heard(snapshot)) }
     }
 
     // MARK: Project-level settings
@@ -1567,6 +1745,7 @@ final class ProjectViewModel {
 
     func play() {
         guard let snapshot = displayedSnapshot else { return }
+        stopPhrase()
         if needsAudioLoad { loadIntoAudio(snapshot) }   // Play in the middle of a drag
         onWillPlay?()
         recovery?.cancel()

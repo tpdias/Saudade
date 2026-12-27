@@ -213,6 +213,34 @@ final class SoundEngineTests: XCTestCase {
         run(0.3, tone: 0.3)
         XCTAssertEqual(20 * log10(rms(run(0.3, tone: 0.3).left) / (0.3 / Float(2).squareRoot())), -9, accuracy: 0.3)
     }
+
+    /// The engine packs its events tightly: the last note may be the last thing there is to read.
+    func testANoteAtTheVeryEndOfMemoryIsReadNoFurther() throws {
+        let page = Int(getpagesize()), size = MemoryLayout<AUMIDIEvent>.stride
+        let memory = try XCTUnwrap(mmap(nil, 2 * page, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0))
+        defer { munmap(memory, 2 * page) }
+        XCTAssertEqual(mprotect(memory + page, page, PROT_NONE), 0)
+        let note = (memory + page - size).bindMemory(to: AUMIDIEvent.self, capacity: 1)
+        note.pointee.next = nil
+        note.pointee.eventSampleTime = 100
+        note.pointee.eventType = .MIDI
+        note.pointee.length = 3
+        note.pointee.data = (0x90, 69, 110)
+
+        let strip = SoundStrip()
+        strip.isWatched = true
+        strip.target.blend = 1
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)), frameCapacity: 4096))
+        buffer.frameLength = 4096
+        var flags = AudioUnitRenderActionFlags(), time = AudioTimeStamp()
+        time.mFlags = .sampleTimeValid
+        let events = UnsafeRawPointer(note).assumingMemoryBound(to: AURenderEvent.self)
+        let status = strip.node.auAudioUnit.internalRenderBlock(&flags, &time, 4096, 0, buffer.mutableAudioBufferList, events) { _, _, _, _, _ in noErr }
+        XCTAssertEqual(status, noErr)
+        let heard = (0..<4096).map { abs(buffer.floatChannelData![0][$0]) }
+        XCTAssertEqual(heard[..<100].max(), 0)
+        XCTAssertGreaterThan(heard[100...].max()!, 0.001)
+    }
 }
 
 /// The saved settings, the Character pad and the ready-made sounds.

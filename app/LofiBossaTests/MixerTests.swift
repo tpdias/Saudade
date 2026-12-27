@@ -174,4 +174,172 @@ final class MixerTests: XCTestCase {
         model.mixerDisappeared()
         XCTAssertFalse(model.audio.isMetering)
     }
+
+    // MARK: One instrument's page
+
+    func testASoundIsPickedMovedAndUndoneStepByStep() async throws {
+        let model = try await song()
+        model.openInstrument(.piano)
+        XCTAssertTrue(model.isMixerOpen)
+        XCTAssertEqual(model.mixerTrack, .piano)
+        XCTAssertEqual(model.soundName(.piano), "Natural")
+        let sounds = ReadyMadeSound.all(for: .piano)
+        model.pickSound(sounds[1], for: .piano)
+        model.pickSound(sounds[4], for: .piano)
+        XCTAssertEqual(model.soundName(.piano), "Soft Synth")
+        XCTAssertEqual(model.mixUndoStack.count, 2, "two picks, however quick, are two steps")
+        model.beginMixGesture()
+        for i in 0..<20 { model.movePad(to: .init(x: 0.6, y: 0.4 + Double(i) * 0.005), for: .piano) }
+        model.endMixGesture()
+        XCTAssertEqual(model.soundName(.piano), "My Sound")
+        XCTAssertEqual(model.mixUndoStack.count, 3)
+        XCTAssertEqual(model.undoTitle, "Piano Sound")
+        model.undo()
+        XCTAssertEqual(model.soundName(.piano), "Soft Synth")
+        model.undo(); model.undo()
+        XCTAssertNil(model.displayedSnapshot!.track(.piano).sound)
+        XCTAssertNil(model.displayedSnapshot!.track(.bass).sound, "the others were never touched")
+    }
+
+    func testNaturalIsTheInstrumentAsRecorded() async throws {
+        let model = try await song()
+        model.openInstrument(.guitar)
+        let sounds = ReadyMadeSound.all(for: .guitar)
+        model.pickSound(sounds[2], for: .guitar)
+        model.pickSound(sounds[0], for: .guitar)
+        XCTAssertNil(model.displayedSnapshot!.track(.guitar).sound)
+        model.movePad(to: .init(x: 0.5, y: 0.5), for: .guitar)
+        XCTAssertNotNil(model.displayedSnapshot!.track(.guitar).sound)
+        model.movePad(to: .init(x: ReadyMadeSound.naturalSpot.x + 0.01, y: ReadyMadeSound.naturalSpot.y), for: .guitar)
+        XCTAssertNil(model.displayedSnapshot!.track(.guitar).sound, "near a ready-made sound it lands on it")
+        model.movePad(to: .init(x: 4, y: -4), for: .guitar)
+        XCTAssertEqual(model.displayedSnapshot!.track(.guitar).sound?.pad, .init(x: 1, y: 0), "never off the pad")
+    }
+
+    func testMovingThePadKeepsWhatWasSetByHandAndAPickReplacesIt() async throws {
+        let model = try await song()
+        model.openInstrument(.bass)
+        var sound = TrackSound(); sound[.blend] = 0.4
+        model.setSound(sound, for: .bass)
+        model.movePad(to: .init(x: 0.6, y: 0.5), for: .bass)
+        XCTAssertEqual(model.displayedSnapshot!.track(.bass).sound?[.blend], 0.4)
+        model.pickSound(ReadyMadeSound.all(for: .bass)[1], for: .bass)
+        XCTAssertNil(model.displayedSnapshot!.track(.bass).sound?[.blend])
+    }
+
+    func testSurpriseGoesSomewhereElseEachTime() async throws {
+        let model = try await song()
+        model.openInstrument(.vibes)
+        XCTAssertNil(model.mixerTrack, "this song has no vibes")
+        model.openInstrument(.drums)
+        for step in 1...30 {
+            let before = (model.displayedSnapshot!.track(.drums).sound ?? TrackSound()).pad
+            model.surprise(.drums)
+            let after = (model.displayedSnapshot!.track(.drums).sound ?? TrackSound()).pad
+            XCTAssertGreaterThan(hypot(after.x - before.x, after.y - before.y), 0.2)
+            XCTAssertEqual(model.mixUndoStack.count, step)
+        }
+    }
+
+    func testCompareAndHearAloneChangeOnlyWhatIsHeard() async throws {
+        let model = try await song()
+        model.setMuted(true, for: .piano)
+        model.setSoloed(true, for: .drums)
+        model.openInstrument(.piano)
+        XCTAssertFalse(model.canCompare, "nothing changed yet")
+        let glass = ReadyMadeSound.all(for: .piano)[2]
+        model.pickSound(glass, for: .piano)
+        let saved = model.displayedSnapshot!
+        model.toggleHearAlone()
+        XCTAssertEqual(model.heard(saved).tracks.filter(\.isSoloed).map(\.id), [.piano])
+        XCTAssertTrue(model.isAudible(saved.track(.piano)))
+        XCTAssertFalse(model.isAudible(saved.track(.drums)))
+        model.toggleCompare()
+        XCTAssertNil(model.heard(saved).track(.piano).sound)
+        XCTAssertEqual(model.soundName(.piano), "Natural")
+        XCTAssertEqual(model.displayedSnapshot, saved, "the song itself stays as it was")
+
+        model.openInstrument(.guitar)
+        XCTAssertFalse(model.isComparing)
+        XCTAssertEqual(model.heard(saved).tracks.filter(\.isSoloed).map(\.id), [.guitar], "Hear Alone goes along")
+        model.openInstrument(.piano)
+        XCTAssertTrue(model.canCompare, "still the sound from when the page opened")
+        model.toggleCompare()
+        model.pickSound(ReadyMadeSound.all(for: .piano)[1], for: .piano)
+        XCTAssertFalse(model.isComparing, "a change is heard at once")
+        model.closeInstrument()
+        XCTAssertEqual(model.heard(model.displayedSnapshot!), model.displayedSnapshot)
+        XCTAssertTrue(model.isMixerOpen)
+        XCTAssertFalse(model.isHearingAlone)
+    }
+
+    func testAVersionWithoutTheInstrumentShowsTheChannelsAsTheyAreHeard() async throws {
+        let model = try await song(), full = try XCTUnwrap(model.project.versions.last)
+        model.openInstrument(.piano)
+        model.toggleHearAlone()
+        XCTAssertFalse(model.isAudible(model.displayedSnapshot!.track(.guitar)))
+        var other = full
+        other.id = UUID()
+        other.snapshot.tracks.removeAll { $0.id == .piano }
+        var project = model.project
+        project.versions.insert(other, at: 0)
+        let reopened = ProjectViewModel(project: project, store: store, generator: FakeGeneratorClient())
+        models.append(reopened)
+        reopened.openInstrument(.piano)
+        reopened.toggleHearAlone()
+        reopened.listen(to: other)
+        XCTAssertNil(reopened.mixerTrack)
+        XCTAssertTrue(reopened.isAudible(other.snapshot.track(.guitar)))
+        XCTAssertEqual(reopened.heard(other.snapshot), other.snapshot)
+    }
+
+    func testLeavingTheScreenEndsHearAlone() async throws {
+        let model = try await song()
+        model.mixerAppeared()
+        model.openInstrument(.piano)
+        model.mixerAppeared(); model.mixerDisappeared()   // one layout hands over to the other
+        model.toggleHearAlone()
+        model.mixerAppeared(); model.mixerDisappeared()
+        XCTAssertTrue(model.isHearingAlone)
+        model.mixerDisappeared()
+        XCTAssertFalse(model.isHearingAlone)
+    }
+
+    func testAPhraseStartsAtThePlayheadAndIsShort() {
+        let notes = (0..<40).map { Note(pitch: 60 + $0 % 5, start: Double($0) * 0.5, duration: 0.4, velocity: 80) }
+        let phrase = ProjectViewModel.phrase(of: notes.shuffled(), from: 10)
+        XCTAssertEqual(phrase.map(\.start), [0, 0.5, 1, 1.5])
+        XCTAssertEqual(phrase.first?.pitch, notes[20].pitch)
+        XCTAssertEqual(ProjectViewModel.phrase(of: notes, from: 99).first?.pitch, notes[0].pitch, "past its last note: from the start")
+        XCTAssertTrue(ProjectViewModel.phrase(of: [], from: 0).isEmpty)
+    }
+
+    func testAPhraseIsHeardWhileTheSongIsStoppedAndEndsWhenItPlays() async throws {
+        let model = try await song()
+        model.mixerAppeared()
+        model.openInstrument(.piano)
+        model.pickSound(ReadyMadeSound.all(for: .piano)[4], for: .piano)
+        XCTAssertTrue(model.isHearingPhrase)
+        var loudest = 0.0
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(50)); loudest = max(loudest, model.audio.peak(of: .piano)) }
+        XCTAssertGreaterThan(loudest, 0.001)
+        model.play()
+        XCTAssertFalse(model.isHearingPhrase)
+        model.pickSound(ReadyMadeSound.all(for: .piano)[1], for: .piano)
+        XCTAssertFalse(model.isHearingPhrase, "the song is playing it already")
+        model.pause()
+        model.mixerDisappeared()
+    }
+
+    func testEverySoundHasItsOwnPicture() {
+        for id in TrackID.allCases {
+            let pictures = ReadyMadeSound.all(for: id).map { MixerLevels.resting(id, sound: $0.values, points: 40) }
+            XCTAssertEqual(pictures.count, 6)
+            for p in pictures { XCTAssertLessThanOrEqual(p.map(abs).max()!, 1) }
+            XCTAssertNotEqual(pictures[0], pictures[4])
+        }
+        for shape in stride(from: 0, through: 1, by: 0.1) {
+            for turn in stride(from: 0, to: 3, by: 0.07) { XCTAssertLessThanOrEqual(abs(MixerLevels.synth(shape, at: turn)), 1.0001) }
+        }
+    }
 }

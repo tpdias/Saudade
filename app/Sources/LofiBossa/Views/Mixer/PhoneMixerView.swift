@@ -25,23 +25,162 @@ struct PhoneMixerView: View {
         .navigationTitle("Mixer")
         .navigationSubtitle(model.project.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button(action: model.undo) { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(!model.canUndo)
-                    .accessibilityLabel(model.undoTitle.map { L("Undo \($0)") } ?? L("Undo"))
-                    .accessibilityIdentifier("mixer-undo")
-                Button(action: model.redo) { Image(systemName: "arrow.uturn.forward") }
-                    .disabled(!model.canRedo)
-                    .accessibilityLabel(model.redoTitle.map { L("Redo \($0)") } ?? L("Redo"))
-                    .accessibilityIdentifier("mixer-redo")
-            }
+        .toolbar { MixerUndoItems(model: model) }
+        .navigationDestination(isPresented: Binding(get: { model.mixerTrack != nil }, set: { if !$0 { model.closeInstrument() } })) {
+            PhoneInstrumentView(model: model)
         }
         .sheet(isPresented: $showSongMix) {
             PhoneSoundSheet(model: model)
                 .modifier(MixerSheet())
         }
         .saudadeStyle(model.project.style)
+    }
+}
+
+private struct MixerUndoItems: ToolbarContent {
+    let model: ProjectViewModel
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button(action: model.undo) { Image(systemName: "arrow.uturn.backward") }
+                .disabled(!model.canUndo)
+                .accessibilityLabel(model.undoTitle.map { L("Undo \($0)") } ?? L("Undo"))
+                .accessibilityIdentifier("mixer-undo")
+            Button(action: model.redo) { Image(systemName: "arrow.uturn.forward") }
+                .disabled(!model.canRedo)
+                .accessibilityLabel(model.redoTitle.map { L("Redo \($0)") } ?? L("Redo"))
+                .accessibilityIdentifier("mixer-redo")
+        }
+    }
+}
+
+/// One instrument's page on the iPhone, over the Mixer.
+struct PhoneInstrumentView: View {
+    @Bindable var model: ProjectViewModel
+    /// The page's instrument stays while it slides away.
+    @State private var last: TrackID = .piano
+    /// Everything fits under the pad where the screen allows it (not on the closed Duo at 300 pt).
+    @State private var padHeight: CGFloat = 300
+
+    var body: some View {
+        let id = model.mixerTrack ?? last
+        ScrollView {
+            VStack(spacing: SaudadeSpace.s12) {
+                OlderVersionNote(model: model)
+                PhoneInstrumentPage(model: model, id: id, showsInstruments: true, padHeight: padHeight)
+            }
+            .padding(SaudadeSpace.s16)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { padHeight = min(max($0 - 350, 200), 320) }
+        .background(Color.canvas)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PhoneTransport(model: model)
+                .padding(.horizontal, SaudadeSpace.s16)
+                .padding(.bottom, SaudadeSpace.s4)
+        }
+        .navigationTitle(id.title)
+        .navigationSubtitle(localizedName(model.displayedSnapshot?.track(id).instrument ?? ""))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { MixerUndoItems(model: model) }
+        .onChange(of: model.mixerTrack, initial: true) { _, new in if let new { last = new } }
+        .saudadeStyle(model.project.style)
+    }
+}
+
+/// The Character pad and the ready-made sounds, on the iPhone and on one page of the open Duo.
+struct PhoneInstrumentPage: View {
+    @Bindable var model: ProjectViewModel
+    let id: TrackID
+    /// The other instruments, to go straight to them. Not where the channels are beside the page.
+    let showsInstruments: Bool
+    /// nil: the pad beside the sounds takes the height there is (the Duo as a laptop).
+    let padHeight: CGFloat?
+    @State private var levels: MixerLevels
+    @State private var showEffects = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(model: ProjectViewModel, id: TrackID, showsInstruments: Bool, padHeight: CGFloat?) {
+        self.model = model
+        self.id = id
+        self.showsInstruments = showsInstruments
+        self.padHeight = padHeight
+        _levels = State(initialValue: MixerLevels(model))
+    }
+
+    var body: some View {
+        Group {
+            if let padHeight {
+                VStack(spacing: SaudadeSpace.s12) {
+                    if showsInstruments { instruments }
+                    pad.frame(height: padHeight)
+                    choices
+                }
+            } else {
+                HStack(alignment: .top, spacing: SaudadeSpace.s12) {
+                    pad
+                    ScrollView { choices }.scrollBounceBehavior(.basedOnSize)
+                }
+            }
+        }
+        .padding(SaudadeSpace.s12)
+        .modifier(MixerCard())
+        .environment(\.colorScheme, .dark)
+        .modifier(MixerMetering(model: model))
+        .sheet(isPresented: $showEffects) {
+            PhoneSheetScaffold(title: L("\(id.title) Effects")) { PhoneTrackEffectsPage(model: model, id: id) }
+                .modifier(MixerSheet())
+                .saudadeStyle(model.project.style)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("instrument-page")
+    }
+
+    private var pad: some View {
+        CharacterPad(model: model, id: id, levels: levels).disabled(model.mixBlocker != nil)
+    }
+
+    private var instruments: some View {
+        HStack(spacing: SaudadeSpace.s4) {
+            ForEach(model.displayedSnapshot?.trackIDs ?? []) { track in
+                Button { model.openInstrument(track) } label: {
+                    TrackGlyph(id: track, size: 24, onStage: true).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(InstrumentTabStyle(isOn: track == id))
+                .accessibilityLabel(track.title)
+                .accessibilityAddTraits(track == id ? .isSelected : [])
+            }
+        }
+    }
+
+    private var choices: some View {
+        let isLarge = typeSize.isAccessibilitySize
+        let row = isLarge ? AnyLayout(VStackLayout(spacing: SaudadeSpace.s8)) : AnyLayout(HStackLayout(spacing: SaudadeSpace.s8))
+        return VStack(spacing: SaudadeSpace.s12) {
+            SoundButtons(model: model, id: id, columns: isLarge ? 1 : 3, height: 48).disabled(model.mixBlocker != nil)
+            row {
+                SurpriseButton(model: model, id: id, height: SaudadeSize.Phone.hit).disabled(model.mixBlocker != nil)
+                CompareButton(model: model, height: SaudadeSize.Phone.hit)
+                HearAloneButton(model: model, height: SaudadeSize.Phone.hit)
+            }
+            .environment(\.mixerButtonsAreCompact, !isLarge)
+            Button { showEffects = true } label: { MixerButtonLabel(title: "Effects") }
+                .buttonStyle(MixerButtonStyle(height: SaudadeSize.Phone.hit))
+                .accessibilityLabel(L("\(id.title) Effects"))
+        }
+    }
+}
+
+private struct InstrumentTabStyle: ButtonStyle {
+    let isOn: Bool
+    @Environment(\.saudadeStyle) private var style
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous)
+        configuration.label
+            .frame(minHeight: SaudadeSize.Phone.hit)
+            .background(shape.fill(Color.sgInk.opacity(isOn ? 0.14 : 0)))
+            .overlay { if isOn { shape.strokeBorder(style.stageGlow, lineWidth: 2) } }
+            .contentShape(shape)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -60,7 +199,6 @@ struct MixerRows: View {
     @Bindable var model: ProjectViewModel
     let onSongMix: () -> Void
     @State private var levels: MixerLevels
-    @State private var openTrack: TrackID?
 
     init(model: ProjectViewModel, onSongMix: @escaping () -> Void) {
         self.model = model
@@ -72,7 +210,7 @@ struct MixerRows: View {
         VStack(spacing: SaudadeSpace.s8) {
             if let snapshot = model.displayedSnapshot {
                 ForEach(snapshot.trackIDs) { id in
-                    MixerRow(model: model, id: id, levels: levels, onOpen: { openTrack = id })
+                    MixerRow(model: model, id: id, levels: levels, onOpen: { model.openInstrument(id) })
                 }
             } else {
                 Text("Each instrument gets its channel here once the song is written.")
@@ -86,11 +224,6 @@ struct MixerRows: View {
         }
         .environment(\.colorScheme, .dark)
         .modifier(MixerMetering(model: model))
-        .sheet(item: $openTrack) { id in
-            PhoneSheetScaffold(title: L("\(id.title) Effects")) { PhoneTrackEffectsPage(model: model, id: id) }
-                .modifier(MixerSheet())
-                .saudadeStyle(model.project.style)
-        }
     }
 
     private var song: some View {
@@ -136,11 +269,13 @@ private struct MixerRow: View {
                                 TrackShapeCue(track: id, size: 12, tint: id.sgNoteColor)
                                 Text(id.title).saudadeFont(.displayS).foregroundStyle(Color.sgInk)
                             }
-                            Text(verbatim: localizedName(value.instrument)).saudadeFont(.caption).foregroundStyle(Color.sgInk2)
+                            Text(verbatim: value.sound == nil ? localizedName(value.instrument) : model.soundName(id))
+                                .saudadeFont(.caption).foregroundStyle(Color.sgInk2)
                         }
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        SoundWaveView(track: id, isAudible: isAudible, isPlaying: model.isPlaying, levels: levels, thickness: 4)
+                        SoundWaveView(track: id, isAudible: isAudible, isPlaying: model.isPlaying, levels: levels,
+                                      sound: value.sound?.values(for: id), thickness: 4)
                             .frame(width: 58, height: 32)
                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.sgInk2)
                     }
@@ -148,8 +283,9 @@ private struct MixerRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PhonePressStyle(scale: 0.98))
-                .accessibilityLabel(L("\(id.title) Effects"))
-                .accessibilityValue(localizedName(value.instrument))
+                .accessibilityLabel(L("Shape the sound of \(id.title)"))
+                .accessibilityValue("\(localizedName(value.instrument)), \(model.soundName(id))")
+                .accessibilityIdentifier("shape-\(id.rawValue)")
                 HStack(spacing: 0) {
                     key(L("Mute \(id.title)"), Text(verbatim: "M"), track.isMuted)
                     key(L("Solo \(id.title)"), Text(verbatim: "S"), track.isSoloed, fill: style.glow, ink: style.onGlow)
@@ -168,7 +304,7 @@ private struct MixerRow: View {
             BeadMeter(track: id, axis: .horizontal, isPlaying: model.isPlaying, levels: levels).frame(height: 6)
         }
         .padding(SaudadeSpace.s12)
-        .modifier(MixerCard())
+        .modifier(MixerCard(isSelected: model.mixerTrack == id))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mixer-\(id.rawValue)")
     }
