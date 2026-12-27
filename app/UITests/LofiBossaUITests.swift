@@ -248,6 +248,27 @@ final class LofiBossaUITests: XCTestCase {
         XCTAssertTrue(onAir.waitForExistence(timeout: 20), "the Radio never started playing")
     }
 
+    /// The Radio left playing puts the mini player under the song; Talk's field and the song's
+    /// own controls stay above it.
+    func testTheMiniPlayerCoversNeitherTalkNorTheTransport() {
+        makeProjectWithSong()
+        openRadioAndTuneIn()
+        app.outlines.firstMatch.staticTexts["Untitled Track 1"].firstMatch.click()
+        let bar = app.buttons["mini-radio-toggle"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "no mini player over the song")
+        openInspectorTab("Talk")
+        let send = app.buttons["Send"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "Talk did not open")
+        keepPicture("talk over the mini player")
+        XCTAssertLessThanOrEqual(send.frame.maxY, bar.frame.minY, "the mini player covers Talk's field")
+        XCTAssertLessThanOrEqual(app.buttons["play"].frame.maxY, bar.frame.minY, "the mini player covers the song's controls")
+        // Nor is the room made twice once the inspector is closed.
+        let bottom = app.buttons["play"].frame.maxY
+        app.buttons["inspector-toggle"].firstMatch.click()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5), "the inspector is still open")
+        XCTAssertEqual(app.buttons["play"].frame.maxY, bottom, accuracy: 1)
+    }
+
     func testRadioPlaysSkipsAndSavesASong() {
         openRadioAndTuneIn()
         let skip = app.buttons["radio-skip"]
