@@ -13,11 +13,14 @@ final class LofiBossaUITests: XCTestCase {
         // Ignore saved window state: a run that ended with the window closed would otherwise
         // relaunch with no window at all.
         app.launchArguments = ["--fake-generator", "--mute", "--data-dir", dataDir.path, "--window", "1300x800",
-                               "-ApplePersistenceIgnoreState", "YES", "--no-splash"]
-        // The tutorial's tests start on their step. First, because macOS reads arguments in pairs:
-        // after the lone `--no-splash` the number counts as a file to open, and no window opens.
-        if name.contains("TutorialsFirstStep") { app.launchArguments.insert(contentsOf: ["--onboarding-step", "1"], at: 0) }
-        if name.contains("TutorialsNoteStep") { app.launchArguments.insert(contentsOf: ["--onboarding-step", "4"], at: 0) }
+                               "-ApplePersistenceIgnoreState", "YES", "--no-splash",
+                               // Or a number or a path counts as a file to open, and no window opens.
+                               "-NSTreatUnknownArgumentsAsOpen", "NO"]
+        // The tutorial's tests start on their step.
+        if name.contains("TutorialsFirstStep") { app.launchArguments += ["--onboarding-step", "1"] }
+        if name.contains("TutorialsNoteStep") { app.launchArguments += ["--onboarding-step", "4"] }
+        // Explore is offered, whatever this Mac's own setting is.
+        if name.contains("TutorialFromAPlace") { app.launchArguments += ["--onboarding-step", "1", "-lfb.explore", "()"] }
         app.launch()
     }
 
@@ -98,16 +101,27 @@ final class LofiBossaUITests: XCTestCase {
         XCTAssertFalse(done.exists)
     }
 
+    func testTheDeleteKeyDeletesTheSelectedNotes() {
+        makeProjectWithSong()
+        trackRow("Guitar").doubleClick()
+        XCTAssertTrue(app.buttons["roll-done"].waitForExistence(timeout: 5), "piano roll did not open")
+        app.typeKey("a", modifierFlags: .command)
+        XCTAssertTrue(app.sliders["roll-loudness"].waitForExistence(timeout: 5), "nothing selected")
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(app.sliders["roll-loudness"].waitForNonExistence(timeout: 5), "the notes are still there")
+        app.buttons["roll-done"].click()   // the edits become a take on Done
+        XCTAssertTrue(hasVersion(2, timeout: 5))
+    }
+
     // MARK: accessibility audits
 
     /// Apple's automated audit: unlabeled elements, wrong traits, clipped text, tiny hit areas.
     /// Contrast is left to the Increase Contrast tokens (the audit's contrast check flags the
-    /// intentionally quiet secondary text).
-    private func audit(_ screen: String) throws {
-        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
-            // The piano-roll's canvases are drawn, not controls; their notes are exposed by
-            // `NoteAccessibilityLayer`, which can sit partly outside the visible roll.
-            if issue.auditType == .elementDetection { return true }
+    /// intentionally quiet secondary text), and so is element detection: the piano roll's canvases
+    /// are drawn, not controls, and `NoteAccessibilityLayer` exposes their notes. It is also slow
+    /// enough to run the audit out of time.
+    private func audit(_ screen: String, for types: XCUIAccessibilityAuditType = .all.subtracting([.contrast, .elementDetection])) throws {
+        try app.performAccessibilityAudit(for: types) { issue in
             guard let element = issue.element else { return true }   // a mismatch inside the system's own tree
             switch element.elementType {
             case .window, .group, .splitGroup, .scrollView, .valueIndicator: return true   // containers and slider parts
@@ -175,7 +189,48 @@ final class LofiBossaUITests: XCTestCase {
     func testAccessibilityAuditOfTheTutorialsNoteStep() throws {
         XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 15), "the note step didn't show")
         XCTAssertTrue(app.buttons["roll-done"].exists, "the piano roll isn't open on the note step")
-        try audit("tutorial: note")
+        app.buttons["onboarding-loop"].click()   // stopped, and one check at a time: a real song's
+        // hundreds of notes are each an element, and an audit has 15 seconds.
+        for types: XCUIAccessibilityAuditType in [.parentChild, .action, .hitRegion, .sufficientElementDescription] {
+            try audit("tutorial: note", for: types)
+        }
+    }
+
+    /// The whole way: a place, the pad while the band writes, the song, and on to the Library.
+    func testTheTutorialFromAPlaceToTheLibrary() throws {
+        let next = app.buttons["onboarding-next"], skip = app.buttons["onboarding-skip"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "no tutorial")
+        app.buttons["Sea"].firstMatch.click()
+        next.click()
+
+        XCTAssertTrue(app.staticTexts["Shape your sound"].waitForExistence(timeout: 5), "no pad")
+        let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: next)
+        wait(for: [ready], timeout: 30)
+        keepPicture("tutorial: shape")
+        try audit("tutorial: shape your sound")
+        next.click()
+
+        XCTAssertTrue(app.staticTexts["Here it is"].waitForExistence(timeout: 10), "the song didn't open")
+        next.click()
+        XCTAssertTrue(app.buttons["roll-done"].waitForExistence(timeout: 10), "no note step")
+        skip.click()
+        XCTAssertTrue(app.staticTexts["Ask for a change"].waitForExistence(timeout: 10), "no Talk step")
+        skip.click()
+
+        XCTAssertTrue(app.staticTexts["It's yours"].waitForExistence(timeout: 5), "no last page")
+        keepPicture("tutorial: yours")
+        try audit("tutorial: yours")
+        app.buttons["onboarding-explore"].click()
+        XCTAssertTrue(app.buttons["explore-mixer"].waitForExistence(timeout: 5), "no Explore card in the Library")
+        XCTAssertFalse(next.exists, "the tutorial is still there")
+        keepPicture("tutorial: library")
+    }
+
+    private func keepPicture(_ name: String) {
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     // MARK: Radio

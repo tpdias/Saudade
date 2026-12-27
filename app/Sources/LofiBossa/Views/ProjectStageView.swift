@@ -435,7 +435,7 @@ private struct StageView: View {
         if model.sectionSelection != nil {
             switch press.key {
             case .escape: model.clearSectionSelection(); return .handled
-            case .delete, .deleteForward: model.deleteSection(); return .handled
+            case .delete, .macDelete, .deleteForward: model.deleteSection(); return .handled
             default: break
             }
         }
