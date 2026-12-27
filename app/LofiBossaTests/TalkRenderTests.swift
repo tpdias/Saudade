@@ -52,6 +52,14 @@ final class TalkRenderTests: XCTestCase {
         try await draw("answers-390-dark", width: 390, dark: true)
     }
 
+    func testABandMeeting() async throws {
+        try await draw("empty-390", width: 390)
+        model.chat.meetingPace = 0
+        await model.chat.send("What does the band think?")
+        for _ in 0..<300 where model.chat.meeting != nil { try? await Task.sleep(for: .milliseconds(5)) }
+        try await draw("meeting-390", width: 390)
+    }
+
     func testAPlanAndASlider() async throws {
         await model.chat.send("something is missing")
         try await draw("plan-240", width: 240)

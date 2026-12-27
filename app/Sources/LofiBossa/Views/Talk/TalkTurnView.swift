@@ -31,6 +31,12 @@ struct TalkTurnView: View {
                     .saudadeFont(.body).foregroundStyle(.statusFailure)
             case .answered:
                 ForEach(turn.blocks) { block($0) }
+                if chat.meeting == turn.id {
+                    Button("End Meeting") { chat.endMeeting(); model.pause() }
+                        .buttonStyle(.glass).controlSize(.small)
+                        .padding(.leading, TalkFace.inset)
+                        .accessibilityIdentifier("talk-end-meeting")
+                }
             }
         }
     }

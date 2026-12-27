@@ -63,7 +63,7 @@ struct PhoneTrackCard: View {
                 shape.strokeBorder(Color.stageLineStrong, lineWidth: 1)
             }
         }
-        .opacity(isDimmed ? 0.55 : 1)
+        .opacity(isDimmed || model.isAside(id) ? 0.55 : 1)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("track-card-\(id.rawValue)")
     }

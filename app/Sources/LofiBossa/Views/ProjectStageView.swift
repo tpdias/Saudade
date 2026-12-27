@@ -455,7 +455,7 @@ private struct StageView: View {
             track: trackBinding(model, id), duration: duration, window: window, grid: snapshot.beatGrid,
             metrics: metrics,
             isSelected: compact ? model.editingTrack == id : model.selectedTrack == id,
-            isDimmedBySolo: model.isDimmedBySolo(id),
+            isDimmedBySolo: model.isDimmedBySolo(id) || model.isAside(id),
             isRewriting: model.rewritingTrack == id,
             rewritingRange: model.rewritingTrack == id ? model.rewritingRange : nil,
             isGeneratingSong: model.isGenerating,

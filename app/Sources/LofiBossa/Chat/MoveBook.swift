@@ -229,8 +229,8 @@ extension MoveBook {
                         plan: ChatPlan(title: themes.first?.title ?? L("Three small moves"), moves: moves))
     }
 
-    /// The remarks worth making: the ones that point at something to do, one for each instrument.
-    static func remarks(_ ears: SongEars, limit: Int = 2) -> [SongEars.Fact] {
+    /// The remarks worth making, those that point at something to do first.
+    static func remarks(_ ears: SongEars, limit: Int = 2, perTrack: Int = 1) -> [SongEars.Fact] {
         func weight(_ fact: SongEars.Fact) -> Int {
             switch fact {
             case .clash: 0
@@ -246,7 +246,7 @@ extension MoveBook {
         }
         var out: [SongEars.Fact] = []
         for fact in ears.facts.filter({ weight($0) < 9 }).enumerated().sorted(by: { (weight($0.element), $0.offset) < (weight($1.element), $1.offset) }).map(\.element)
-        where out.count < limit && !out.contains(where: { $0.tracks.first == fact.tracks.first }) {
+        where out.count < limit && out.count(where: { $0.tracks.first == fact.tracks.first }) < perTrack {
             out.append(fact)
         }
         return out

@@ -147,6 +147,8 @@ struct PhoneProjectView: View {
             // The tutorial's Talk step is drawn in the sheet; swiped away, the root asks for it back.
             session.onboarding.talkSheetChanged(isOpen: new == .talk)
         }
+        // A Band Meeting is held with the song in sight above the sheet.
+        .onChange(of: model.chat.meeting) { _, now in if now != nil { sheetDetent = .medium } }
         .onDisappear { session.onboarding.talkSheetChanged(isOpen: false) }
         // The tutorial's last card is drawn over this screen, not over a sheet.
         .onChange(of: session.onboarding.step) { _, new in
