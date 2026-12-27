@@ -395,6 +395,8 @@ enum DevTools {
         let chat = offline ? SongChat(model: model, responder: nil) : model.chat
         model.chat = chat
         model.inspectorTab = .talk
+        model.opensTalk = true
+        try? await Task.sleep(for: .seconds(1))
         say("model available \(SongIdeaModel.isAvailable), offline \(offline)")
         say("song before:\n\(ChatContext.describe(model))")
         for message in messages {
