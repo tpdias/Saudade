@@ -31,7 +31,7 @@ enum ChatTheme: String, CaseIterable, Sendable {
                         "troppo", "confus", "demais", "carregad", "太多", "太满", "太乱"]
         case .fuller: ["missing", "empty", "too thin", "so thin", "sounds thin", "flat", "bare", "fehlt", "leer", "dunn", "falta", "vacia", "manque", "vide", "plat", "manca", "vuot", "vazi",
                        "缺", "少了", "空"]
-        case .lively: L.lively + ["boring", "dull", "more life", "energy", "langweilig", "spannend", "interessant", "aburrid", "energia", "ennuyeu", "energie",
+        case .lively: L.lively + ["boring", "dull", "more life", "energy", "happi", "cheer", "langweilig", "spannend", "interessant", "aburrid", "energia", "ennuyeu", "energie",
                                   "noios", "chat", "vida", "无聊", "活力"]
         case .dreamy: ["dream", "float", "space", "ethereal", "traum", "sueno", "sonad", "reve", "sogn", "sonh", "梦", "飘"]
         case .dusty: ["dust", "old", "vintage", "retro", "nostalg", "cassette", "alt", "viej", "antigu", "vieux", "ancien", "vecchi", "antic", "velh", "旧", "复古", "怀旧"]
@@ -52,6 +52,8 @@ struct ChatMove: Equatable, Identifiable, Sendable {
     var themes: Set<ChatTheme>
     /// It answers something heard in the notes.
     var isHeard = false
+    /// What was heard, when one remark says it.
+    var fact: SongEars.Fact? = nil
     /// Like changes this person tends to keep.
     var isLiked = false
 
@@ -64,9 +66,9 @@ enum MoveBook {
     /// Every move that would change this song, from its notes and its mix.
     static func moves(for song: SongSnapshot, ears: SongEars, canWrite: Bool, canAdd: Bool) -> [ChatMove] {
         var out: [ChatMove] = []
-        func add(_ id: String, _ title: String, _ themes: Set<ChatTheme>, isHeard: Bool = false, if fits: Bool = true, _ changes: ChatChange...) {
+        func add(_ id: String, _ title: String, _ themes: Set<ChatTheme>, isHeard: Bool = false, fact: SongEars.Fact? = nil, if fits: Bool = true, _ changes: ChatChange...) {
             guard fits else { return }
-            out.append(ChatMove(id: id, title: title, changes: changes, themes: themes, isHeard: isHeard))
+            out.append(ChatMove(id: id, title: title, changes: changes, themes: themes, isHeard: isHeard, fact: fact))
         }
         func part(_ id: TrackID) -> Track? { song.tracks.first { $0.id == id && !$0.isMuted && !$0.notes.isEmpty } }
         let mix = song.effects
@@ -111,14 +113,14 @@ enum MoveBook {
         for fact in ears.facts {
             switch fact {
             case .repeats(let track) where isFree(track):
-                add("vary \(track.rawValue)", L("New notes: \(track.inlineTitle)"), [.lively, .fuller], isHeard: true, ChatChange(action: .rewrite, track: track, direction: .set))
+                add("vary \(track.rawValue)", L("New notes: \(track.inlineTitle)"), [.lively, .fuller], isHeard: true, fact: fact, ChatChange(action: .rewrite, track: track, direction: .set))
             case .clash(let a, let b, _):
                 // The part that gives way, as when the app arranges a take.
                 guard let track = [a, b].filter(isFree).max(by: { Tidy.rank($0) < Tidy.rank($1) }) else { continue }
-                add("unclash \(track.rawValue)", L("New notes: \(track.inlineTitle)"), [.simpler, .calm], isHeard: true,
+                add("unclash \(track.rawValue)", L("New notes: \(track.inlineTitle)"), [.simpler, .calm], isHeard: true, fact: fact,
                     ChatChange(action: .rewrite, track: track, direction: .set))
             case .busiest(let track, _, _) where isFree(track):
-                add("calm \(track.rawValue)", L("Calmer notes: \(track.inlineTitle)"), [.simpler, .calm], isHeard: true,
+                add("calm \(track.rawValue)", L("Calmer notes: \(track.inlineTitle)"), [.simpler, .calm], isHeard: true, fact: fact,
                     ChatChange(action: .busyness, track: track, direction: .less), ChatChange(action: .rewrite, track: track, direction: .set))
             default: break
             }
@@ -201,6 +203,8 @@ struct ChatPlan: Equatable, Sendable {
     enum State: Equatable, Sendable { case offered, done, declined }
     var title: String
     var moves: [ChatMove]
+    /// Where the wish pointed.
+    var themes: [ChatTheme] = []
     var skipped: Set<String> = []
     var state: State = .offered
 
@@ -231,7 +235,19 @@ extension MoveBook {
         default: L("Two of the band have something to say.")
         }
         return Proposal(said: [.says(.producer, intro)] + speakers.map { ChatAnswers.line($0) },
-                        plan: ChatPlan(title: themes.first?.title ?? L("Three small moves"), moves: moves))
+                        plan: ChatPlan(title: themes.first?.title ?? L("Three small moves"), moves: moves, themes: themes))
+    }
+
+    /// Another move in place of those left out, on something else than the ones that stay.
+    static func instead(of gone: [ChatMove], in plan: ChatPlan, for model: ProjectViewModel, offered: Set<String>, writes: Bool, taste: TalkTaste) -> ChatMove? {
+        guard let song = model.project.currentSnapshot, model.mixBlocker == nil else { return nil }
+        let isOffline = if case .offline = model.status { true } else { false }
+        let ears = SongEars(song, key: model.displayedKey, tempo: model.displayedTempo)
+        let taken = plan.moves.reduce(into: Set<String>()) { $0.formUnion($1.touches) }
+        let left = moves(for: song, ears: ears, canWrite: writes && !isOffline && !plan.moves.contains { $0.writes && !gone.contains($0) }, canAdd: model.canChangeTracks)
+            .filter { !offered.contains($0.id) && $0.touches.isDisjoint(with: taken)
+                && (plan.themes.isEmpty || !$0.themes.isDisjoint(with: plan.themes)) }
+        return pick(left, for: plan.themes, taste: taste).first
     }
 
     /// The remarks worth making, those that point at something to do first.

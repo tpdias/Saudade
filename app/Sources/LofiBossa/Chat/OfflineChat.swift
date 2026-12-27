@@ -7,10 +7,15 @@ import Foundation
 /// `OfflineIdeas`; matching ignores case and accents.
 enum OfflineChat {
     /// The changes the message asks for, or nil when nothing in it is recognized.
-    static func changes(from text: String) -> [ChatChange]? {
+    /// `last` is the instrument the chat was about: "even softer" is about it too.
+    static func changes(from text: String, about last: TrackID? = nil) -> [ChatChange]? {
         var all: [ChatChange] = []
+        let last = TrackID.allCases.contains { has(Words.track[$0] ?? [], in: OfflineIdeas.fold(text)) } ? nil : last
         for clause in clauses(of: OfflineIdeas.fold(text)) {
-            for change in changes(inClause: clause) where !all.contains(change) { all.append(change) }
+            for var change in changes(inClause: clause) {
+                if change.track == nil, change.action.needsTrack { change.track = last }
+                if !all.contains(change) { all.append(change) }
+            }
         }
         return all.isEmpty ? nil : Array(all.prefix(4))
     }
@@ -48,8 +53,10 @@ enum OfflineChat {
         let tracks = TrackID.allCases.filter { has(Words.track[$0] ?? [], in: named) || $0 == .keys && has(Words.synth, in: named) }
         let isSynthOther = has(Words.synth, in: named) && !has(Words.track[.keys] ?? [], in: named) && tracks.count > 1
         let track = tracks.first { !isSynthOther || $0 != .keys }
-        let amount: ChatAmount = has(Words.little, in: c) ? .little : has(Words.lot, in: c) ? .lot : .some
-        let less = has(Words.less, in: c)
+        // "Too much reverb" wants less of it, not a lot.
+        let tooMuch = has(Words.tooMuch, in: c)
+        let amount: ChatAmount = has(Words.little, in: c) ? .little : has(Words.lot, in: c) && !tooMuch ? .lot : .some
+        let less = tooMuch || has(Words.less, in: c)
         // Short ones whole: "sin" isn't in "sintetizador", nor "no" in "notes". In Portuguese "no piano"
         // is "on the piano", unless the clause starts with it.
         var refused = " " + c + " "
@@ -122,6 +129,8 @@ enum OfflineChat {
         if has(Words.slower, in: c) { out.append(change(.tempo, .less, track: nil)) }
         if has(Words.unmute, in: c) { out.append(change(.unmute, .on)) }
         else if has(Words.mute, in: c) { out.append(change(.mute, .off)) }
+        if track != nil, has(Words.tooLoud, in: c) { out.append(change(.volume, .less)) }
+        else if track != nil, has(Words.tooQuiet, in: c) { out.append(change(.volume, .more)) }
         if has(Words.louder, in: c) { out.append(change(.volume, .more)) }
         if has(Words.softer, in: c) { out.append(change(.volume, .less)) }
         if has(Words.busier, in: c) { out.append(change(.busyness, .more)) }
@@ -211,6 +220,11 @@ enum OfflineChat {
         static let lot = ["a lot", "much", "very", "viel", "sehr", "mucho", "muy", "beaucoup", "tres", "très", "molto",
                           "muito", "很", "非常", "多一些"]
         static let less = ["less", "weniger", "menos", "moins", "meno", "少"]
+        static let tooMuch = ["too much", "too many", "zu viel", "demasiad", "trop de", "troppo", "troppa", "demais", "太多"]
+        static let tooLoud = ["too loud", "zu laut", "demasiado fuerte", "muy fuerte", "demasiado alto", "muy alto", "trop fort", "troppo forte", "troppo alto",
+                              "alto demais", "alta demais", "muito alto", "muito alta", "太大声", "太响"]
+        static let tooQuiet = ["too quiet", "too soft", "zu leise", "demasiado bajo", "muy bajo", "trop faible", "troppo piano", "troppo basso", "baixo demais",
+                               "baixa demais", "muito baixo", "muito baixa", "太小声", "太轻"]
         static let no = ["no", "without", "remove", "turn off", "kein", "ohne", "sin", "quita", "quitar", "sans", "enleve", "enlever", "senza",
                          "togli", "togliere", "sem", "tira", "tirar", "去掉", "关掉", "不要"]
         static let undo = ["undo", "take that back", "go back", "revert", "ruckgangig", "rückgängig", "zuruck", "zurück", "deshacer",

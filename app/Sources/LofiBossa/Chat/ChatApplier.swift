@@ -19,6 +19,15 @@ struct AppliedChange: Equatable, Identifiable {
     var label: String
     var before: String? = nil
     var after: String? = nil
+    /// Where a knob was and is, to go on from ("a bit more"); nil for any other change.
+    var steps: Steps? = nil
+
+    struct Steps: Equatable {
+        var from: Double
+        var to: Double
+        /// Where it was before the first of a run of changes: "too much" goes halfway back to here.
+        var origin: Double
+    }
 }
 
 /// Changes that wait for a tap, because they replace the song's notes or drop a part.
@@ -61,7 +70,14 @@ enum ChatApplier {
                 continue
             }
             if change.action.asksFirst, !confirmed { waiting.append(change); continue }
+            // A track the song doesn't have: its busyness is the whole song's.
+            let track = change.track.flatMap { model.project.currentSnapshot?.hasTrack($0) == true ? $0 : nil }
+            let old = value(of: change.action, on: track, in: model), count = outcome.applied.count
             model.askedInTalk { apply(change, to: model, into: &outcome) }
+            if outcome.applied.count > count, let i = outcome.applied.indices.last, outcome.applied[i].kind == .mix || outcome.applied[i].kind == .setting,
+               let old, let new = value(of: change.action, on: track, in: model) {
+                outcome.applied[i].steps = .init(from: old, to: new, origin: old)
+            }
         }
         if !waiting.isEmpty { outcome.confirmation = confirmation(for: waiting, model: model) }
         return outcome
@@ -295,6 +311,32 @@ enum ChatApplier {
     }
 
     // MARK: Helpers
+
+    /// Where a knob stands now, in its own unit (0...1, BPM, decibels); nil when the action isn't one.
+    static func value(of action: ChatAction, on track: TrackID?, in model: ProjectViewModel) -> Double? {
+        let p = model.project
+        let part = track.flatMap { id in p.currentSnapshot?.tracks.first { $0.id == id } }
+        if let control = action.soundControl { return part.map { model.value(of: control, for: $0.id) } }
+        let mix = model.currentEffects
+        switch action {
+        case .tempo: return model.displayedTempo?.rounded()
+        case .busyness: return part.map { model.busyness(for: $0.id) } ?? p.songBusyness
+        case .noteLength: return part.map { model.noteLength(for: $0.id) } ?? p.songNoteLength
+        case .groove: return p.songGroove
+        case .dynamics: return p.songDynamics
+        case .volume: return part?.volume
+        case .warmth: return part?.effects.warmth ?? mix.warmth
+        case .reverb: return part?.effects.reverb ?? mix.reverb
+        case .echo: return part?.effects.echo
+        case .grit: return part?.effects.grit
+        case .vinyl: return mix.vinyl
+        case .wobble: return mix.wobble
+        case .pump: return mix.pump
+        case .tape: return mix.tape
+        case .background: return mix.background.isOn ? mix.background.level : nil
+        default: return nil
+        }
+    }
 
     /// What a change that has the model write new notes is called on the card; nil for any other.
     private static func writingLabel(_ action: ChatAction) -> String? {

@@ -277,7 +277,7 @@ final class OnboardingTests: XCTestCase {
         let onboarding = session.onboarding
         let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .removeTrack, track: .keys)]))
         let before = onboarding.celebrationCount
-        await song.chat.send("hmm")
+        await song.chat.send("zzz")
         await waitUntil({ onboarding.talkHeard })
         XCTAssertEqual(onboarding.talkResult, .waiting)
         XCTAssertEqual(onboarding.celebrationCount, before)
@@ -292,7 +292,7 @@ final class OnboardingTests: XCTestCase {
         let onboarding = session.onboarding
         let song = try toTalk(session, reply: ChatReply(reply: "", changes: [], question: "Which track?", choices: ["Drums"]))
         let before = onboarding.celebrationCount
-        await song.chat.send("hmm")
+        await song.chat.send("zzz")
         await waitUntil({ onboarding.talkHeard })
         XCTAssertEqual(onboarding.talkResult, .waiting)
         XCTAssertEqual(onboarding.celebrationCount, before)
@@ -505,7 +505,7 @@ final class OnboardingTests: XCTestCase {
         let onboarding = session.onboarding
         let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .removeTrack, track: .keys)]))
         let before = onboarding.celebrationCount
-        await song.chat.send("hmm")
+        await song.chat.send("zzz")
         await waitUntil({ onboarding.talkResult == .waiting })
         song.chat.notNow(try XCTUnwrap(song.chat.turns.last?.id))
         await waitUntil({ onboarding.talkResult == .declined })
@@ -726,7 +726,7 @@ final class OnboardingTests: XCTestCase {
         let session = AppSession(store: store, generator: fake)
         let onboarding = session.onboarding
         let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .newTake)]))
-        await song.chat.send("hmm")
+        await song.chat.send("zzz")
         await waitUntil({ onboarding.talkResult == .waiting })
         XCTAssertFalse(song.isGeneratorBusy, "it asks first")
         fake.delay = .milliseconds(1000)
@@ -748,7 +748,7 @@ final class OnboardingTests: XCTestCase {
         let onboarding = session.onboarding
         let song = try toTalk(session, reply: ChatReply(reply: "", changes: [ChatChange(action: .newTake)]))
         let before = onboarding.celebrationCount
-        await song.chat.send("hmm")
+        await song.chat.send("zzz")
         await waitUntil({ onboarding.talkHeard })
         XCTAssertEqual(onboarding.talkResult, .nothing)
         XCTAssertNil(song.chat.turns.last?.outcome.confirmation, "it doesn't ask for what it can't do")
