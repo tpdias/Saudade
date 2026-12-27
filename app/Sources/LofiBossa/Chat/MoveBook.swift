@@ -52,6 +52,8 @@ struct ChatMove: Equatable, Identifiable, Sendable {
     var themes: Set<ChatTheme>
     /// It answers something heard in the notes.
     var isHeard = false
+    /// Like changes this person tends to keep.
+    var isLiked = false
 
     /// New notes have to be written for it.
     var writes: Bool { changes.contains { [.rewrite, .addTrack, .extend].contains($0.action) } }
@@ -133,10 +135,12 @@ enum MoveBook {
 
     /// The three that fit the wish best. At most one writes new notes, and it comes last: the others
     /// are heard while it is written. Moves offered before come back only when little else is left.
-    static func pick(_ moves: [ChatMove], for themes: [ChatTheme], offered: Set<String> = []) -> [ChatMove] {
+    static func pick(_ moves: [ChatMove], for themes: [ChatTheme], offered: Set<String> = [], taste: TalkTaste? = nil) -> [ChatMove] {
         func score(_ move: ChatMove) -> Double {
             var points = move.isHeard ? 1.0 : 0
             for (i, theme) in themes.prefix(2).enumerated() where move.themes.contains(theme) { points += i == 0 ? 3 : 2 }
+            // Enough to choose between moves that fit, not to push one that doesn't.
+            if let leaning = taste?.leaning(move) { points += leaning > 0 ? 1.5 : leaning < 0 ? -3 : 0 }
             return offered.contains(move.id) ? points - 4 : points
         }
         // Without a theme, only what the notes ask for and gentle changes: nothing drops out.
@@ -149,6 +153,7 @@ enum MoveBook {
             if out.contains(where: { $0.touches.intersection(move.touches).isEmpty == false }) { continue }
             out.append(move)
         }
+        for i in out.indices { out[i].isLiked = (taste?.leaning(out[i]) ?? 0) > 0 }
         return out.filter { !$0.writes } + out.filter(\.writes)
     }
 
@@ -209,14 +214,14 @@ extension MoveBook {
     }
 
     /// What the band has to say, and a plan. Two of them speak at most.
-    static func propose(_ themes: [ChatTheme], for model: ProjectViewModel, offered: Set<String>, writes: Bool) -> Proposal {
+    static func propose(_ themes: [ChatTheme], for model: ProjectViewModel, offered: Set<String>, writes: Bool, taste: TalkTaste) -> Proposal {
         guard let song = model.project.currentSnapshot else {
             return Proposal(said: [.says(.producer, L("Write a take first, and the band can talk about it."))])
         }
         if let why = model.mixBlocker { return Proposal(said: [.says(.producer, why)]) }
         let isOffline = if case .offline = model.status { true } else { false }
         let ears = SongEars(song, key: model.displayedKey, tempo: model.displayedTempo)
-        let moves = pick(MoveBook.moves(for: song, ears: ears, canWrite: writes && !isOffline, canAdd: model.canChangeTracks), for: themes, offered: offered)
+        let moves = pick(MoveBook.moves(for: song, ears: ears, canWrite: writes && !isOffline, canAdd: model.canChangeTracks), for: themes, offered: offered, taste: taste)
         guard !moves.isEmpty else { return Proposal(said: [.says(.producer, L("Nothing to add. It works as it is."))]) }
 
         let speakers = remarks(ears)

@@ -48,7 +48,10 @@ struct PlanCard: View {
                     Text(move.title).saudadeFont(.label).foregroundStyle(.ink)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(move.writes ? L("New notes") : L("At once")).saudadeFont(.caption).foregroundStyle(.ink2)
+                    Text([move.writes ? L("New notes") : L("At once"), move.isLiked ? L("you tend to keep this") : nil]
+                        .compactMap { $0 }.joined(separator: " · "))
+                        .saudadeFont(.caption).foregroundStyle(.ink2)
+                        .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
             }

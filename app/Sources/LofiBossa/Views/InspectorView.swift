@@ -7,7 +7,7 @@ struct InspectorView: View {
     var body: some View {
         VStack(spacing: 0) {
             SaudadePicker("Inspector", selection: $model.inspectorTab, options: InspectorTab.allCases) {
-                Text(LocalizedStringKey($0.rawValue))
+                $0 == .talk ? TalkBadge.title(hasNote: model.chat.currentNote != nil) : Text(LocalizedStringKey($0.rawValue))
             }
             .padding(SaudadeSpace.s16)
             switch model.inspectorTab {

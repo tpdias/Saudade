@@ -79,7 +79,7 @@ struct DuoPanel: View {
         VStack(spacing: 0) {
             SaudadePicker("Panel", selection: tab, options: Tab.allCases,
                           isDisabled: { $0 == .notes && model.displayedSnapshot == nil }) {
-                Text(LocalizedStringKey($0.rawValue))
+                $0 == .talk ? TalkBadge.title(hasNote: model.chat.currentNote != nil) : Text(LocalizedStringKey($0.rawValue))
             }
             .padding(.horizontal, SaudadeSpace.s16)
             .padding(.vertical, SaudadeSpace.s12)

@@ -60,6 +60,11 @@ final class TalkRenderTests: XCTestCase {
         try await draw("meeting-390", width: 390)
     }
 
+    func testANoteWaiting() async throws {
+        model.chat.leaveNote()
+        try await draw("note-240", width: 240)
+    }
+
     func testAPlanAndASlider() async throws {
         await model.chat.send("something is missing")
         try await draw("plan-240", width: 240)

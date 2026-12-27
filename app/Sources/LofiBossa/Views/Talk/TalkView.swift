@@ -58,6 +58,7 @@ struct TalkView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, SaudadeSpace.s4)
             }
+            if let note = chat.currentNote { TalkNoteRow(chat: chat, note: note) }
             inputBar
         }
         .onAppear { chat.prewarm() }
@@ -107,9 +108,13 @@ struct TalkView: View {
             .padding(SaudadeSpace.s4)
             .saudadeGlass(in: .capsule, interactive: true)
             .onboardingTarget(.talkField)   // usable during the tutorial's Talk step
-            Text("Read on this device. Never uploaded.")
-                .saudadeFont(.caption).foregroundStyle(.ink2)
-                .padding(.leading, SaudadeSpace.s12)
+            HStack(spacing: SaudadeSpace.s8) {
+                Text("Read on this device. Never uploaded.")
+                    .saudadeFont(.caption).foregroundStyle(.ink2)
+                Spacer(minLength: 0)
+                TalkMenu(chat: chat)
+            }
+            .padding(.leading, SaudadeSpace.s12)
         }
         .padding(.horizontal, SaudadeSpace.s12)
         .padding(.top, SaudadeSpace.s8)

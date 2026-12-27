@@ -448,6 +448,7 @@ final class AppSession {
                 activeModel = model
             } else {
                 activeModel = makeModel(for: project)
+                activeModel?.chat.leaveNote()
             }
         }
     }
