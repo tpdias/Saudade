@@ -20,6 +20,14 @@ enum TutorialPhrase {
         return song
     }
 
+    /// The note to move in it: the highest one on its own in the second bar.
+    static func pick(in song: SongSnapshot) -> (track: TrackID, note: Note)? {
+        guard let bar = song.beatGrid?.bar else { return nil }
+        let track = track(for: song.style), notes = song.track(track).notes
+        let alone = notes.filter { n in !notes.contains { $0.id != n.id && abs($0.start - n.start) < 0.05 } }
+        return alone.filter { $0.start >= bar && $0.start < 2 * bar }.max { $0.pitch < $1.pitch }.map { (track, $0) }
+    }
+
     static func notes(key: String?, bpm: Double, style: MusicStyle) -> [Note] {
         let (root, isMinor) = CelebrationChime.parse(key)
         // Seventh chords that go round, all of them inside the key.
@@ -48,6 +56,7 @@ enum TutorialPhrase {
                 add(low, at: at, for: 1.4, 72)
                 add(low + 7, at: at + 2, for: 1.4, 64)
                 for beats in bar.isMultiple(of: 2) ? [0.0, 1, 2.5] : [0.5, 1.5, 3] { strum(beats, 0.6, 62) }
+                add(voices[bar.isMultiple(of: 2) ? 3 : 2] + 12, at: at + (bar.isMultiple(of: 2) ? 1.75 : 2.25), for: 1.2, 68)
             }
         }
         return NoteEditing.sorted(notes)
