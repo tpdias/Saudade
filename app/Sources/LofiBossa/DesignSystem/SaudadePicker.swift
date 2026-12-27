@@ -77,6 +77,7 @@ struct SaudadePicker<Value: Hashable>: View {
                 ForEach(options, id: \.self) { option in label(option).tag(option).disabled(isDisabled(option)) }
             }
             .pickerStyle(.segmented)
+            .fixedSize(horizontal: false, vertical: true)   // or VoiceOver's frame grows far past the picker
         }
     }
     #else
