@@ -210,8 +210,10 @@ final class SongChat {
 
     /// The note, while it is still about the song that is heard.
     var currentNote: TalkNote? {
-        guard let note, taste.leavesNotes, meeting == nil, note.version == model?.project.currentVersionID else { return nil }
-        return note
+        guard let note, taste.leavesNotes, meeting == nil, note.version == model?.project.currentVersionID,
+              case .says(_, let text, _) = ChatAnswers.line(note.fact, by: note.track) else { return nil }
+        // Said in the chat already.
+        return turns.contains { $0.said.contains { if case .says(_, text, _) = $0 { true } else { false } } } ? nil : note
     }
 
     func dismissNote() { note = nil }

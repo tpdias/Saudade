@@ -51,23 +51,41 @@ struct PhoneProjectView: View {
     private var trackIDs: [TrackID] { snapshot?.trackIDs ?? TrackID.core }
     private var style: SaudadeStyle { SaudadeStyle(model.project.style) }
 
+    private static let top = "top"
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                PhoneStyleBand(model: model, compact: false, isShort: isShort, onTitle: startRename, onMeta: { sheet = .nextTake },
-                               onImage: { model.perform($0, choosing: $choosingImage) })
+        ScrollViewReader { reader in
+            ScrollView {
                 VStack(spacing: 0) {
-                    PhoneStatusLine(model: model, showsListening: sheet != .versions, onDetails: { sheet = .log })
-                    if SaudadeTextStyle.showsRuler(at: typeSize) {
-                        PhoneRuler(duration: model.duration)
-                            .padding(.horizontal, SaudadeSpace.s16)
-                            .frame(height: SaudadeSize.ruler)
-                    } else {
-                        Spacer().frame(height: SaudadeSpace.s12)
+                    PhoneStyleBand(model: model, compact: false, isShort: isShort, onTitle: startRename, onMeta: { sheet = .nextTake },
+                                   onImage: { model.perform($0, choosing: $choosingImage) })
+                    VStack(spacing: 0) {
+                        PhoneStatusLine(model: model, showsListening: sheet != .versions, onDetails: { sheet = .log })
+                        if SaudadeTextStyle.showsRuler(at: typeSize) {
+                            PhoneRuler(duration: model.duration)
+                                .padding(.horizontal, SaudadeSpace.s16)
+                                .frame(height: SaudadeSize.ruler)
+                        } else {
+                            Spacer().frame(height: SaudadeSpace.s12)
+                        }
+                        cards
                     }
-                    cards
+                    .background(Color.canvas)
                 }
-                .background(Color.canvas)
+                .id(Self.top)
+            }
+            // A Band Meeting: whoever speaks is in sight above the sheet.
+            .onChange(of: model.spotlight) { _, track in
+                guard let track else { return }
+                withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
+                    reader.scrollTo(track, anchor: UnitPoint(x: 0.5, y: 0.25))
+                }
+            }
+            .onChange(of: model.chat.meeting) { _, now in
+                guard now == nil else { return }
+                withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
+                    reader.scrollTo(Self.top, anchor: .top)
+                }
             }
         }
         .scrollIndicators(.hidden)
@@ -192,10 +210,12 @@ struct PhoneProjectView: View {
                 PhoneTrackCard(model: model, id: id, isShort: isShort,
                                isSelected: sheet == .track(id),
                                onOpenTrack: { sheet = .track(id) })
+                    .id(id)
             }
         }
         .padding(.horizontal, SaudadeSpace.s16)
-        .padding(.bottom, SaudadeSpace.s16)
+        // In a Band Meeting the last lanes can rise above the sheet too.
+        .padding(.bottom, model.chat.meeting == nil ? SaudadeSpace.s16 : height / 2)
     }
 
     // MARK: Toolbar

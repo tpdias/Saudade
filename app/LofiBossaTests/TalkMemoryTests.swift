@@ -171,6 +171,13 @@ final class TalkMemoryTests: XCTestCase {
         XCTAssertEqual(model.project, song)
     }
 
+    func testANoteDoesNotRepeatWhatWasSaid() async {
+        chat.leaveNote()
+        XCTAssertNotNil(chat.currentNote)
+        await chat.send("something is missing")
+        XCTAssertNil(chat.currentNote)
+    }
+
     func testNotesCanBeTurnedOff() {
         taste.leavesNotes = false
         chat.leaveNote()
