@@ -178,6 +178,8 @@ final class SongChat {
                                 reply.changes[i].direction = k.direction
                             }
                         }
+                        // It can also give one instrument's change to the next one in the sentence.
+                        reply.changes.removeAll { OfflineChat.isMeantForAnother($0, in: message) }
                         // The small model sometimes drops part of a request ("…and add rain"):
                         // what the keywords clearly found and the model left out is added.
                         let missed = found.filter { k in
