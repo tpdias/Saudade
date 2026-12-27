@@ -95,7 +95,8 @@ final class ModelChatResponder: ChatResponding {
     }
 }
 
-/// The Talk conversation of one open song: kept in memory while the song is open, not saved.
+/// The Talk conversation of one song. What was said is saved beside the song; Undo works while
+/// the song is open.
 /// Every message becomes a turn whose changes are made at once (or after a tap, for the big
 /// ones) and can be taken back with one Undo.
 @MainActor
@@ -124,6 +125,14 @@ final class SongChat {
         var tookBack = false
         /// Not Now was pressed on its question.
         var declined = false
+        /// About how the person is doing: never saved.
+        var isPrivate = false
+        /// Read back from disk: there to read, with no Undo.
+        var isRestored = false
+        /// The take it was about.
+        var version: Version.ID?
+        /// What Talk learned from it, to unlearn on Undo.
+        var learned: [TalkTaste.Key] = []
 
         /// The mix before this turn changed it, to compare with.
         var mixBefore: MixState? {
@@ -134,6 +143,11 @@ final class SongChat {
     }
 
     private(set) var turns: [Turn] = []
+    /// The line the band left, when nobody asked.
+    private(set) var note: TalkNote?
+    /// The take the last note was about: each gets one at most.
+    @ObservationIgnored private var noted: Version.ID?
+    let taste: TalkTaste
     /// The turn of the Band Meeting going on now.
     private(set) var meeting: Turn.ID?
     @ObservationIgnored private var meetingTask: Task<Void, Never>?
@@ -150,11 +164,82 @@ final class SongChat {
     @ObservationIgnored private let modelReady: () -> Bool
 
     /// `responder` nil = keywords only. `modelReady` says whether Apple Intelligence can be used.
-    init(model: ProjectViewModel, responder: ChatResponding? = ModelChatResponder(),
+    init(model: ProjectViewModel, responder: ChatResponding? = ModelChatResponder(), taste: TalkTaste = .shared,
          modelReady: @escaping () -> Bool = { SongIdeaModel.isAvailable }) {
         self.model = model
         self.responder = responder
         self.modelReady = modelReady
+        self.taste = taste
+        if let saved = model.store.talk(of: model.project.id) {
+            turns = saved.turns.map { $0.restored(current: model.project.currentVersionID) }
+            noted = saved.noted
+        }
+    }
+
+    // MARK: Saving
+
+    private func save() {
+        guard let model else { return }
+        let turns = turns.compactMap { SavedTalk.Turn($0, version: model.project.currentVersionID) }
+        model.store.saveTalk(SavedTalk(turns: Array(turns.suffix(SavedTalk.maxTurns)), noted: noted), of: model.project.id)
+    }
+
+    /// Forgets this song's chat. The song stays as it is.
+    func clear() {
+        guard !isThinking else { return }
+        endMeeting()
+        model?.hearInTalk(nil)
+        turns = []
+        save()
+    }
+
+    // MARK: Quiet notes
+
+    /// After a take, or when a song is opened: the band may leave one line. From the notes alone,
+    /// so it costs no memory while music is written.
+    func leaveNote() {
+        guard taste.leavesNotes, let model, !model.isTutorialOn(), !model.isGeneratorBusy, let song = model.project.currentSnapshot,
+              let version = model.project.currentVersionID, noted != version else { return }
+        noted = version
+        note = nil
+        save()
+        let ears = SongEars(song, key: model.displayedKey, tempo: model.displayedTempo)
+        guard let fact = MoveBook.remarks(ears, limit: 1).first, let track = fact.tracks.first else { return }
+        note = TalkNote(track: track, fact: fact, version: version)
+    }
+
+    /// The note, while it is still about the song that is heard.
+    var currentNote: TalkNote? {
+        guard let note, taste.leavesNotes, meeting == nil, note.version == model?.project.currentVersionID else { return nil }
+        return note
+    }
+
+    func dismissNote() { note = nil }
+
+    /// The note becomes part of the chat, with what could change.
+    func openNote() {
+        guard let model, let note = currentNote, !isThinking else { return }
+        self.note = nil
+        var turn = Turn(message: "")
+        turn.said = [ChatAnswers.line(note.fact, by: note.track)]
+        turn.reply = ChatAnswers.Answer(blocks: turn.said).spoken
+        turn.plan = MoveBook.propose([], for: model, offered: offeredMoves, writes: suggestsRewrites, taste: taste).plan
+        turn.version = note.version
+        turn.state = .answered
+        turns.append(turn)
+        save()
+    }
+
+    /// Moves offered in this chat already.
+    private var offeredMoves: Set<ChatMove.ID> { Set(turns.compactMap(\.plan).flatMap(\.moves).map(\.id)) }
+
+    // MARK: Learning
+
+    private func learn(from i: Int) {
+        guard let model, !model.isTutorialOn() else { return }
+        let new = TalkTaste.keys(turns[i].outcome.made).filter { !turns[i].learned.contains($0) }
+        taste.kept(new)
+        turns[i].learned += new
     }
 
     var isThinking: Bool { turns.last?.state == .thinking }
@@ -195,7 +280,9 @@ final class SongChat {
         turns.append(Turn(message: message))
         onTurnAdded?()
         let i = turns.count - 1
+        turns[i].version = model.project.currentVersionID
         model.hearInTalk(nil)
+        defer { save() }
 
         if BandMeeting.isAsked(message), startMeeting(i) { return }
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
@@ -205,6 +292,7 @@ final class SongChat {
         if route?.kind == .plan { return await plan(i, for: message) }
         if let route, route.kind == .question || route.kind == .mood {
             let answer = ChatAnswers.answer(to: route, about: model)
+            turns[i].isPrivate = route.kind == .mood
             turns[i].said = answer.blocks
             turns[i].reply = answer.spoken
             turns[i].suggestions = answer.suggestions
@@ -297,6 +385,7 @@ final class SongChat {
             turn.reply = (undid ? L("Took back the last change.") + " " : "") + Self.summary(of: outcome)
         }
         turns[i] = turn
+        learn(from: i)
     }
 
     /// A plain line from what really happened, when the model's own words can't be used.
@@ -313,7 +402,7 @@ final class SongChat {
 
     /// The last few turns for the model: what was asked and what changed.
     private func earlier() -> [String] {
-        turns.dropLast().suffix(3).map { turn in
+        turns.dropLast().filter { !$0.isRestored && !$0.isPrivate && !$0.message.isEmpty }.suffix(3).map { turn in
             let changes = turn.outcome.made.map { "\($0.label) \($0.after ?? "")" }.joined(separator: ", ")
             return "They said \"\(turn.message)\"; " + (changes.isEmpty ? "nothing changed." : "changed \(changes)\(turn.isUndone ? ", then undone." : ".")")
         }
@@ -376,9 +465,9 @@ final class SongChat {
         meetingTask?.cancel()
         model?.spotlight = nil
         model?.hearInTalk(nil)
-        guard let model, let i = turns.firstIndex(where: { $0.id == id }) else { return }
-        let offered = Set(turns.compactMap(\.plan).flatMap(\.moves).map(\.id))
-        guard let plan = MoveBook.propose([], for: model, offered: offered, writes: suggestsRewrites).plan else { return }
+        defer { save() }
+        guard let model, let i = turns.firstIndex(where: { $0.id == id }),
+              let plan = MoveBook.propose([], for: model, offered: offeredMoves, writes: suggestsRewrites, taste: taste).plan else { return }
         turns[i].said.append(.says(.producer, L("That is what the band hears. Here is what could change.")))
         turns[i].plan = plan
     }
@@ -389,8 +478,7 @@ final class SongChat {
         guard let model else { return }
         var themes = ChatTheme.named(in: wish)
         if themes.isEmpty, let responder, modelReady(), let theme = await responder.theme(of: wish) { themes = [theme] }
-        let offered = Set(turns.compactMap(\.plan).flatMap(\.moves).map(\.id))
-        let proposal = MoveBook.propose(themes, for: model, offered: offered, writes: suggestsRewrites)
+        let proposal = MoveBook.propose(themes, for: model, offered: offeredMoves, writes: suggestsRewrites, taste: taste)
         turns[i].said = proposal.said
         turns[i].reply = ChatAnswers.Answer(blocks: proposal.said).spoken
         turns[i].plan = proposal.plan
@@ -416,6 +504,8 @@ final class SongChat {
         turns[i].plan?.state = .done
         turns[i].outcome = outcome
         turns[i].restorePoint = outcome.made.isEmpty ? nil : before
+        learn(from: i)
+        save()
     }
 
     func declinePlan(_ id: Turn.ID) {
@@ -448,6 +538,8 @@ final class SongChat {
         turns[i].outcome.rewrites.formUnion(done.rewrites)
         turns[i].outcome.startedTake = turns[i].outcome.startedTake || done.startedTake
         if turns[i].restorePoint == nil, !done.made.isEmpty { turns[i].restorePoint = before }
+        learn(from: i)
+        save()
     }
 
     func notNow(_ id: Turn.ID) {
@@ -469,12 +561,16 @@ final class SongChat {
         for j in i..<turns.count where !turns[j].isUndone {
             rewrites.formUnion(turns[j].outcome.rewrites)
             takes = takes || turns[j].outcome.startedTake
-            if turns[j].restorePoint != nil { turns[j].isUndone = true }
+            guard turns[j].restorePoint != nil else { continue }
+            turns[j].isUndone = true
+            // Only the one that was taken back, not those that went with it.
+            if j == i { taste.tookBack(turns[j].learned) }
         }
         model.dequeueRewrites(of: rewrites)
         if let writing = model.rewritingTrack, rewrites.contains(writing) { model.cancelGenerate() }
         else if takes, model.isGenerating || model.isQueued { model.cancelGenerate() }
         model.restore(chatPoint: point)
+        save()
     }
 
     @discardableResult

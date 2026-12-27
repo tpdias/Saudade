@@ -303,6 +303,22 @@ final class ProjectStore {
         try? FileManager.default.removeItem(at: dir)
     }
 
+    // MARK: Talk
+
+    /// The song's chat, in a file of its own beside it: a chat that can't be read never costs the song.
+    func talk(of id: Project.ID) -> SavedTalk? {
+        (try? Data(contentsOf: talkFile(of: id))).flatMap { try? JSONDecoder().decode(SavedTalk.self, from: $0) }
+    }
+
+    /// Only for songs in the library: one deleted meanwhile stays deleted.
+    func saveTalk(_ talk: SavedTalk, of id: Project.ID) {
+        guard projects.contains(where: { $0.id == id }) else { return }
+        try? FileManager.default.createDirectory(at: folder(of: id), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(talk).write(to: talkFile(of: id), options: .atomic)
+    }
+
+    private func talkFile(of id: Project.ID) -> URL { folder(of: id).appendingPathComponent("talk.json") }
+
     // MARK: Pictures
 
     private func folder(of id: Project.ID) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }

@@ -26,6 +26,7 @@ Saudade is a record sleeve you can play. Each song gets a sleeve, a liner-note l
 - **Title Case for commands and buttons** (Generate New Take, Save Song, Turn Off). Sentence case for everything else.
 - **Verbs first, two or three words.** Generate, Extend, Rewrite, Create Empty, Export…
 - **Address the user as "you" only in empty states and errors.** The app never says "I". One exception: in Talk, the producer and the instruments of the band speak for themselves ("I don’t come in until 0:14"). Buttons, errors and everything outside Talk stay as they are.
+- **The band says only what the notes show.** Lines in Talk are written by the app from measured facts; the on-device model only sorts messages. At most two instruments speak in one answer (a Band Meeting has up to five remarks), and the band leaves at most one unasked note for each take. An instrument’s bubble always shows its shape and name, not only its colour.
 - **Liner-note line.** `STYLE · KEY · BPM · LENGTH · TAKE`, uppercase mono, separated by a middle dot with spaces: `LO-FI · D MINOR · 82 BPM · 1:15 · TAKE 8`. Compact form: `D MIN · 82 BPM`.
 - **Song names.** Mood plus number: "Rainy study · 3". Keep the middle dot.
 - **Status is quiet when things work.** There is no "Generator ready" indicator. Show text only for Starting…, Offline or Failed.

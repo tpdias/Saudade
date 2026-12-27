@@ -13,14 +13,17 @@ struct TalkTurnView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-            Text(turn.message)
-                .saudadeFont(.body)
-                .foregroundStyle(style.onAccent)
-                .padding(.horizontal, SaudadeSpace.s12).padding(.vertical, SaudadeSpace.s8)
-                .background(style.accent, in: .rect(cornerRadius: 18))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, SaudadeSpace.s28)
-                .accessibilityLabel(L("You asked: \(turn.message)"))
+            // Empty for a note the band left: nobody asked.
+            if !turn.message.isEmpty {
+                Text(turn.message)
+                    .saudadeFont(.body)
+                    .foregroundStyle(style.onAccent)
+                    .padding(.horizontal, SaudadeSpace.s12).padding(.vertical, SaudadeSpace.s8)
+                    .background(style.accent, in: .rect(cornerRadius: 18))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.leading, SaudadeSpace.s28)
+                    .accessibilityLabel(L("You asked: \(turn.message)"))
+            }
 
             switch turn.state {
             case .thinking:

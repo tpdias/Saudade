@@ -399,7 +399,12 @@ final class ProjectViewModel {
         return snapshot
     }
 
-    private func announceWritten() { if !isGeneratorBusy { onWritten?() } }
+    private func announceWritten() {
+        guard !isGeneratorBusy else { return }
+        // After a new take, not after each rewrite.
+        if case .newTake = project.current?.kind { chat.leaveNote() }
+        onWritten?()
+    }
 
     /// The start of a long take plays from 0:00 as soon as it lands, if the song is in front;
     /// each longer part swaps in under the playhead.

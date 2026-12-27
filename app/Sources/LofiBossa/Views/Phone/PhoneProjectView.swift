@@ -210,9 +210,9 @@ struct PhoneProjectView: View {
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) {
-            Button { sheet = .talk } label: { Image(systemName: "bubble.left.and.text.bubble.right") }
+            Button { sheet = .talk } label: { Image(systemName: model.chat.currentNote == nil ? "bubble.left.and.text.bubble.right" : "bubble.left.and.text.bubble.right.fill") }
                 .disabled(!model.project.hasGenerated)
-                .accessibilityLabel("Talk")
+                .accessibilityLabel(model.chat.currentNote == nil ? Text("Talk") : Text("Talk, the band left a note"))
                 .accessibilityHint("Change the song by asking in your own words")
                 .accessibilityIdentifier("talk-open")
         }
