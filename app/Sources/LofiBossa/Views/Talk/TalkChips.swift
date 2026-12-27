@@ -36,15 +36,12 @@ private struct TalkChipStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.dynamicTypeSize) private var typeSize
 
-        /// A capsule; at the accessibility text sizes a rounded rectangle, since a long chip's
-        /// words wrap there (up to three lines) and a capsule would cut into them.
-        private var shape: AnyShape {
-            typeSize.isAccessibilitySize ? AnyShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) : AnyShape(Capsule())
-        }
+        /// Looks like a capsule on one line; a long chip's words wrap, and stay inside it.
+        private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 14, style: .continuous) }
 
         var body: some View {
             configuration.label
-                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                 .multilineTextAlignment(.leading)
                 .foregroundStyle(Color.ink)
                 .padding(.horizontal, SaudadeSpace.s12)

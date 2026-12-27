@@ -29,7 +29,11 @@ final class TalkRenderTests: XCTestCase {
     }
 
     private func draw(_ name: String, width: CGFloat, height: CGFloat = 900, dark: Bool = false) async throws {
-        let view = TalkView(model: model).saudadeStyle(.lofi).frame(width: width, height: height).background(Color.canvas)
+        try await draw(name, TalkView(model: model).saudadeStyle(.lofi), width: width, height: height, dark: dark)
+    }
+
+    private func draw(_ name: String, _ content: some View, width: CGFloat, height: CGFloat, dark: Bool = false) async throws {
+        let view = content.frame(width: width, height: height).background(Color.canvas)
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: width, height: height), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -75,12 +79,22 @@ final class TalkRenderTests: XCTestCase {
         try await draw("part-390-dark", width: 390, dark: true)
     }
 
-    func testAPlanAndASlider() async throws {
+    func testTheCardAndTheMarkOnTheSong() async throws {
+        await model.chat.send("softer drums")
+        try await draw("card-240", width: 240, height: 500)
+        try await draw("card-390-dark", width: 390, height: 500, dark: true)
+        await model.chat.send("softer drums at the end")
+        try await draw("card-part-320", width: 320, height: 700)
+        XCTAssertNotNil(model.talkMark)
+        try await draw("mark-stage", ProjectStageView(model: model, showInspector: .constant(false)).environment(AppSession(store: model.store, generator: FakeGeneratorClient())).saudadeStyle(.lofi), width: 900, height: 620)
+    }
+
+    func testAPlanAndACard() async throws {
         await model.chat.send("something is missing")
         try await draw("plan-240", width: 240)
         try await draw("plan-390", width: 390)
         await model.chat.send("softer drums")
-        try await draw("slider-240-dark", width: 240, dark: true)
+        try await draw("plan-card-240-dark", width: 240, dark: true)
     }
 }
 #endif

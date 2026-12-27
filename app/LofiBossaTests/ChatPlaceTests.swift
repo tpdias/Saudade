@@ -73,7 +73,6 @@ final class ChatPlaceTests: XCTestCase {
         XCTAssertEqual(after.count, before.count)
         XCTAssertLessThan(after.map(\.velocity).reduce(0, +), before.map(\.velocity).reduce(0, +))
         XCTAssertNil(chat.turns.last?.mixBefore, "the mix is the same: nothing to compare")
-        XCTAssertNil(ChatKnob(chat.turns.last!.outcome.applied[0]), "no slider for the whole track's volume")
         chat.undo(chat.turns.last!.id)
         XCTAssertEqual(plain(song.track(.drums).notes), plain(old.track(.drums).notes))
     }

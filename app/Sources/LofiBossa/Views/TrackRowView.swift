@@ -52,6 +52,8 @@ struct TrackRowView: View {
     var onNudgePlayhead: (Int) -> Void = { _ in }
     // Section editing (see SectionSelectable)
     var sectionSelection: ClosedRange<Double>? = nil
+    /// The part Talk just changed.
+    var talkMark: TalkMark? = nil
     var sectionsEnabled = false
     var canPasteSection = false
     var sectionBarBelow = false
@@ -320,8 +322,17 @@ struct TrackRowView: View {
             } else if let writtenUpTo, writtenUpTo < duration - 0.5 {
                 rangeWriteOverlay(writtenUpTo...duration)
             }
+            if let talkMark {
+                GeometryReader { geo in
+                    TalkMarkFrame(text: talkMark.text, color: track.id.sgNoteColor, ground: style.ground,
+                                  x: window.x(for: talkMark.range.lowerBound, width: geo.size.width, duration: duration),
+                                  width: window.width(of: talkMark.range.upperBound - talkMark.range.lowerBound, width: geo.size.width, duration: duration),
+                                  laneWidth: geo.size.width)
+                }
+            }
             if isEmpty { EmptyLane(trackName: track.id.title, action: onRewrite).disabled(writingBlocker != nil) }
         }
+        .animation(.easeOut(duration: 0.3), value: talkMark)
         .clipped()   // zoomed in, notes past the edges stay inside the lane
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: onSelect)   // double-click opens the piano roll
