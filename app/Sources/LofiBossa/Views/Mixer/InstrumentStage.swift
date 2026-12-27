@@ -85,7 +85,7 @@ struct InstrumentStage: View {
                     }
                 }
                 if !isTall {
-                    BeadMeter(track: track, axis: .vertical, isPlaying: model.isSounding, levels: levels).frame(width: 8, height: 60)
+                    LevelLadder(track: track, axis: .vertical, isPlaying: model.isSounding, levels: levels).frame(width: 8, height: 60)
                 }
             }
             .padding(SaudadeSpace.s8)
