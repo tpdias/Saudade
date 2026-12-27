@@ -51,21 +51,20 @@ enum GlossaryTerm: String, CaseIterable, Sendable {
         }
     }
 
-    /// The Talk change that moves it, so a lesson can be heard with and without it; nil when it
-    /// isn't heard at once.
-    var heardAtOnce: ChatAction? {
+    /// The knob of the whole song it names, so a lesson can be heard with and without it; nil when
+    /// there is none that is heard at once.
+    var knob: WritableKeyPath<MixEffects, Double>? {
         switch self {
-        case .warmth: .warmth
-        case .reverb: .reverb
-        case .echo: .echo
-        case .grit: .grit
-        case .vinyl: .vinyl
-        case .wobble: .wobble
-        case .pump: .pump
-        case .tape: .tape
+        case .warmth: \.warmth
+        case .reverb: \.reverb
+        case .vinyl: \.vinyl
+        case .wobble: \.wobble
+        case .pump: \.pump
+        case .tape: \.tape
         default: nil
         }
     }
+    var isHeardAtOnce: Bool { knob != nil }
 
     /// The terms a message names, in the order of this list. Whole words only: "keys" is an
     /// instrument, not a key.

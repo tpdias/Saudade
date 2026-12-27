@@ -55,6 +55,8 @@ struct TalkView: View {
             inputBar
         }
         .onAppear { chat.prewarm() }
+        // What Talk plays only to compare ends with it.
+        .onDisappear { model.hearInTalk(nil) }
         // ⌘T: focus the field, once the tab (and the inspector) has had a moment to show.
         .task(id: model.focusesTalkField) {
             guard model.focusesTalkField else { return }
