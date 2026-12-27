@@ -553,13 +553,10 @@ private struct YoursControls: View {
 
     var body: some View {
         StagePage(step: .yours, title: "It's yours") {
-            if let project = onboarding.song?.project {
+            if let song = onboarding.song {
+                let project = song.project
                 HStack(spacing: SaudadeSpace.s16) {
-                    ProjectSleeve(project: project)
-                        .frame(width: 128, height: 128)
-                        .clipShape(.rect(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
-                        .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
-                        .accessibilityHidden(true)
+                    PlayedSleeve(song: song)
                     VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
                         Text(project.name).saudadeFont(.displayS).foregroundStyle(Color.sgInk)
                         Text(LibraryContinueBand.liner(for: project)).saudadeFont(.caption).foregroundStyle(Color.sgInk2)
@@ -569,20 +566,32 @@ private struct YoursControls: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text(verbatim: onboarding.made.map(\.words).joined(separator: " "))
-                .saudadeFont(.headline).foregroundStyle(style.glow)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("onboarding-made")
-            Text("There is more in here: another take, the Mixer, the band's answers.")
-                .saudadeFont(.body).foregroundStyle(Color.sgInk2)
-                .fixedSize(horizontal: false, vertical: true)
-            WrapLayout(spacing: 8) {
-                if onboarding.canMakeLonger {
-                    button("Make It Longer", "arrow.right.to.line", id: "onboarding-longer", onboarding.finishLonger)
-                }
-                button("Radio", "radio", id: "onboarding-next-radio", onboarding.finishWithRadio)
-                button("Explore", "square.grid.2x2", id: "onboarding-explore", onboarding.finishExploring)
+            // All of it takes its room at once, and is one sentence for VoiceOver.
+            onboarding.made.enumerated().reduce(Text(verbatim: "")) { text, line in
+                let word = Text(verbatim: (line.offset == 0 ? "" : " ") + line.element.words)
+                return Text("\(text)\(word.foregroundStyle(line.offset < onboarding.saidCount ? style.glow : .clear))")
             }
+                .saudadeFont(.displayS)
+                .fixedSize(horizontal: false, vertical: true)
+                .animation(.easeOut(duration: 0.25), value: onboarding.saidCount)
+                .accessibilityLabel(onboarding.made.map(\.words).joined(separator: " "))
+                .accessibilityIdentifier("onboarding-made")
+            VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                Text("There is more in here: another take, the Mixer, the band's answers.")
+                    .saudadeFont(.body).foregroundStyle(Color.sgInk2)
+                    .fixedSize(horizontal: false, vertical: true)
+                WrapLayout(spacing: 8) {
+                    if onboarding.canMakeLonger {
+                        button("Make It Longer", "arrow.right.to.line", id: "onboarding-longer", onboarding.finishLonger)
+                    }
+                    button("Radio", "radio", id: "onboarding-next-radio", onboarding.finishWithRadio)
+                    button("Explore", "square.grid.2x2", id: "onboarding-explore", onboarding.finishExploring)
+                }
+            }
+            .opacity(onboarding.isEndTold ? 1 : 0)
+            .animation(.easeOut(duration: 0.4), value: onboarding.isEndTold)
+            .disabled(!onboarding.isEndTold)
+            .accessibilityHidden(!onboarding.isEndTold)
         } buttons: {
             HStack {
                 Spacer(minLength: 0)
@@ -598,6 +607,54 @@ private struct YoursControls: View {
         Button(action: action) { Label(title, systemImage: symbol) }
             .buttonStyle(OnboardingNextStyle(quiet: true))
             .accessibilityIdentifier(id)
+    }
+}
+
+/// The song's sleeve, with its record sliding out and turning: once a bar, for as long as it plays.
+private struct PlayedSleeve: View {
+    let song: ProjectViewModel
+    @State private var isOut = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let size: CGFloat = 128, out: CGFloat = 52
+
+    var body: some View {
+        ProjectSleeve(project: song.project)
+            .frame(width: Self.size, height: Self.size)
+            .clipShape(.rect(cornerRadius: SaudadeRadius.sleeve, style: .continuous))
+            .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
+            .background(alignment: .leading) {
+                TurningRecord(song: song, isStill: reduceMotion)
+                    .frame(width: Self.size - 8, height: Self.size - 8)
+                    .offset(x: isOut || reduceMotion ? Self.out + 8 : 4)
+            }
+            .padding(.trailing, Self.out)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.spring(duration: 0.9, bounce: 0.15).delay(0.25)) { isOut = true }
+            }
+            .accessibilityHidden(true)
+    }
+
+    /// On its own, so that only it is drawn again as the song plays.
+    private struct TurningRecord: View {
+        let song: ProjectViewModel
+        let isStill: Bool
+
+        var body: some View {
+            let bar = song.displayedSnapshot?.beatGrid?.bar ?? 3
+            RecordDisc(style: SaudadeStyle(song.project.style))
+                .overlay { Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1) }
+                .overlay {
+                    // Light in the grooves: without it, nobody sees a record turn.
+                    ForEach([0.02, 0.35, 0.52, 0.85], id: \.self) { at in
+                        Circle().trim(from: at, to: at + 0.09)
+                            .stroke(.white.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                            .padding(at < 0.1 || at > 0.8 ? 9 : 17)
+                    }
+                }
+                .rotationEffect(.degrees(isStill ? 0 : song.position / bar * 360))
+        }
     }
 }
 

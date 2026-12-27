@@ -154,9 +154,13 @@ final class Onboarding {
     @ObservationIgnored private var originalNote: Note?
 
     static var isDone: Bool {
-        get { UserDefaults.standard.bool(forKey: doneKey) }
-        set { UserDefaults.standard.set(newValue, forKey: doneKey) }
+        get { TestRun.isUnitTests ? doneInTests : UserDefaults.standard.bool(forKey: doneKey) }
+        set {
+            if TestRun.isUnitTests { doneInTests = newValue } else { UserDefaults.standard.set(newValue, forKey: doneKey) }
+        }
     }
+    /// The app, or other tests, may be running beside the unit tests, with the same settings.
+    private static var doneInTests = false
 
     // MARK: Start
 
@@ -861,8 +865,46 @@ final class Onboarding {
             song.opensTalk = false
         }
         go(.yours)
-        // The one large celebration, for a song they wrote or changed.
-        if band == .ready || noteMoved || madeWish { celebrate(.finale) }
+        tellTheEnd()
+    }
+
+    /// The last page: how many of `made` have been said, and whether all of it is there.
+    private(set) var saidCount = 0
+    private(set) var isEndTold = false
+
+    /// What they made, a line on each beat, each with a note of the home chord: four things make all
+    /// of it. Then the one large celebration, for a song they wrote or changed. Next works all along.
+    private func tellTheEnd() {
+        let made = made, isTheirs = band == .ready || noteMoved || madeWish
+        saidCount = 0
+        isEndTold = false
+        guard hearsFirst, let song else {
+            saidCount = made.count
+            isEndTold = true
+            if isTheirs { celebrate(.finale) }
+            return
+        }
+        timer = Task { [weak self, weak song] in
+            // The page first.
+            try? await Task.sleep(for: .milliseconds(700))
+            let pitches = CelebrationChime.pitches(key: song?.displayedKey), track = song.map(CelebrationChime.lead) ?? .piano
+            for i in made.indices {
+                guard let song else { return }
+                let beat = song.displayedSnapshot?.beatGrid?.beat ?? 0.7
+                let wait = song.isPlaying ? CelebrationChime.untilNextBeat(at: song.position, grid: song.displayedSnapshot?.beatGrid, least: 0.3) : beat
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let self, self.step == .yours else { return }
+                self.saidCount = i + 1
+                song.previewNote(pitch: pitches[i % pitches.count], velocity: 74 + 6 * i, track: track, length: 1.2)
+                StageHaptics.selection()
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self, self.step == .yours else { return }
+            if isTheirs { self.celebrate(.finale) }
+            // What to do next comes after it, so nothing competes.
+            try? await Task.sleep(for: .milliseconds(isTheirs ? 1400 : 0))
+            if !Task.isCancelled { self.isEndTold = true }
+        }
     }
 
     /// Play and Pause in the note step's callout. It only starts and stops the loop: the step
