@@ -15,6 +15,11 @@ struct TalkTurnView: View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
             // Empty for a note the band left: nobody asked.
             if !turn.message.isEmpty {
+                if let selection = turn.selection {
+                    Label(selection, systemImage: "selection.pin.in.out")
+                        .saudadeFont(.caption).foregroundStyle(.ink2)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
                 Text(turn.message)
                     .saudadeFont(.body)
                     .foregroundStyle(style.onAccent)

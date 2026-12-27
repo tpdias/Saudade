@@ -811,7 +811,7 @@ final class ProjectViewModel {
 
     private func notes(of track: TrackID) -> [Note] { project.currentSnapshot?.track(track).notes ?? [] }
 
-    private func label(_ range: ClosedRange<Double>) -> String {
+    func label(_ range: ClosedRange<Double>) -> String {
         "\(formatTimecode(range.lowerBound))–\(formatTimecode(range.upperBound))"
     }
 
@@ -820,6 +820,21 @@ final class ProjectViewModel {
               let i = snapshot.tracks.firstIndex(where: { $0.id == track }) else { return }
         snapshot.tracks[i].notes = newNotes
         appendVersion(kind: .sectionEdit(track, title), changed: [track], snapshot: snapshot)
+    }
+
+    /// Talk's change to a part of the song, on one instrument or several, as one version.
+    /// False when the notes can't be changed now, or nothing in them would change.
+    func changePart(_ range: ClosedRange<Double>, of tracks: [TrackID], title: String, _ change: ([Note]) -> [Note]) -> Bool {
+        if isPianoRollOpen { closeEditor() }
+        guard canEditSections, var snapshot = project.currentSnapshot else { return false }
+        var changed: Set<TrackID> = []
+        for i in snapshot.tracks.indices where tracks.contains(snapshot.tracks[i].id) {
+            let new = change(snapshot.tracks[i].notes)
+            if new != snapshot.tracks[i].notes { snapshot.tracks[i].notes = new; changed.insert(snapshot.tracks[i].id) }
+        }
+        guard let first = tracks.first(where: changed.contains) else { return false }
+        appendVersion(kind: .sectionEdit(first, title), changed: changed, snapshot: snapshot)
+        return true
     }
 
     func copySection() {

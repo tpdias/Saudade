@@ -21,6 +21,8 @@ struct AppliedChange: Equatable, Identifiable {
     var after: String? = nil
     /// Where a knob was and is, to go on from ("a bit more"); nil for any other change.
     var steps: Steps? = nil
+    /// The request itself, when it was about a part of the song.
+    var asked: ChatChange? = nil
 
     struct Steps: Equatable {
         var from: Double
@@ -69,6 +71,7 @@ enum ChatApplier {
                                                      label: label, after: L("The music model isn't available")))
                 continue
             }
+            if let part = change.part { apply(change, in: part, to: model, into: &outcome); continue }
             if change.action.asksFirst, !confirmed { waiting.append(change); continue }
             // A track the song doesn't have: its busyness is the whole song's.
             let track = change.track.flatMap { model.project.currentSnapshot?.hasTrack($0) == true ? $0 : nil }
@@ -97,6 +100,38 @@ enum ChatApplier {
             return ChatConfirmation(question: L("Add the \(track.inlineTitle)?"), button: L("Add"), changes: changes)
         }
         return ChatConfirmation(question: L("Write a new take?"), button: L("Write New Take"), changes: changes)
+    }
+
+    // MARK: A part of the song
+
+    /// Softer, louder, silent or new notes in one stretch: the notes change, and nothing outside it.
+    private static func apply(_ c: ChatChange, in part: ClosedRange<Double>, to model: ProjectViewModel, into out: inout ChatOutcome) {
+        let label = (c.track?.title ?? L("Whole band")) + " " + model.label(part)
+        func add(_ kind: AppliedChange.Kind, _ after: String) {
+            out.applied.append(AppliedChange(action: c.action, kind: kind, track: c.track, label: label, after: after, asked: kind == .skipped ? nil : c))
+        }
+        if let reason = model.mixBlocker { return add(.skipped, reason) }
+        guard let song = model.project.currentSnapshot else { return add(.skipped, L("Write a take first")) }
+        if let track = c.track, !song.hasTrack(track) { return add(.skipped, L("No \(track.inlineTitle) in this song")) }
+        if c.action == .rewrite {
+            guard let track = c.track else { return add(.skipped, L("Say which track")) }
+            guard !song.track(track).isLocked else { return add(.skipped, L("The \(track.inlineTitle) is locked")) }
+            model.rewrite(track, range: part)
+            guard model.rewritingTrack == track || model.rewriteSlot(of: track) != nil else { return add(.skipped, L("Busy. Try again in a moment")) }
+            out.rewrites.insert(track)
+            return add(.writing, writingStatus(of: track, model))
+        }
+        let tracks = c.track.map { [$0] } ?? song.tracks.filter { !$0.isMuted }.map(\.id)
+        guard tracks.contains(where: { !NoteEditing.notes(song.track($0).notes, in: part).isEmpty }) else { return add(.skipped, L("Nothing plays there")) }
+        guard !model.isGeneratorBusy else { return add(.skipped, L("Busy. Try again in a moment")) }
+        if c.action == .mute {
+            let done = model.changePart(part, of: tracks, title: label) { NoteEditing.removing($0, range: part) }
+            return add(done ? .mix : .skipped, done ? L("Silent") : L("No change"))
+        }
+        let isLouder = c.direction == .more
+        let step: Double = switch c.amount { case .little: 0.15; case .some: 0.3; case .lot: 0.5 }
+        let done = model.changePart(part, of: tracks, title: label) { NoteEditing.scaling($0, range: part, by: isLouder ? 1 + step : 1 - step) }
+        add(done ? .mix : .skipped, done ? (isLouder ? L("Louder") : L("Softer")) : L("No change"))
     }
 
     // MARK: One change

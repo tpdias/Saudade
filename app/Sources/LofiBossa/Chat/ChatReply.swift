@@ -13,6 +13,8 @@ struct ChatChange: Equatable, Sendable {
     var amount: ChatAmount = .some
     /// A key ("A minor"), a mode ("minor"), a BPM, a style ("bossa"), a background ("rain") or a name.
     var value: String? = nil
+    /// The part of the song it is about, in seconds; nil = all of it.
+    var part: ClosedRange<Double>? = nil
 }
 
 enum ChatAction: String, CaseIterable, Sendable {

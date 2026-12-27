@@ -32,6 +32,12 @@ enum OfflineChat {
         return track
     }
 
+    /// The instrument a message names; nil for none, or several.
+    static func track(in text: String) -> TrackID? {
+        let named = TrackID.allCases.filter { has(Words.track[$0] ?? [], in: OfflineIdeas.fold(text)) }
+        return named.count == 1 ? named[0] : nil
+    }
+
     /// Whether the message gives this sound change to another instrument and asks something else of
     /// this one: in "softer start on the guitar and more punch on the drums", the drums' start.
     /// Not in "softer start on the guitar and the piano", where the piano's part asks nothing else.

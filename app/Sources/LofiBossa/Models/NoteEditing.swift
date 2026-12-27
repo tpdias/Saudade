@@ -43,6 +43,16 @@ enum NoteEditing {
         return result
     }
 
+    /// The notes that start in the range, played louder or softer. Soft ones stay audible.
+    static func scaling(_ notes: [Note], range: ClosedRange<Double>, by factor: Double) -> [Note] {
+        notes.map { note in
+            guard note.start >= range.lowerBound, note.start < range.upperBound else { return note }
+            var n = note
+            n.velocity = min(max(Int((Double(note.velocity) * factor).rounded()), min(note.velocity, 10)), 127)
+            return n
+        }
+    }
+
     static func copy(_ notes: [Note], range: ClosedRange<Double>) -> SectionClip {
         let length = range.upperBound - range.lowerBound
         let inside: [Note] = Self.notes(notes, in: range).map { note in

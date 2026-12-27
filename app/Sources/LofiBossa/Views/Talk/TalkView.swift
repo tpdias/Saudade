@@ -59,6 +59,7 @@ struct TalkView: View {
                     .padding(.top, SaudadeSpace.s4)
             }
             if let note = chat.currentNote { TalkNoteRow(chat: chat, note: note) }
+            if let section = model.sectionSelection, model.mixBlocker == nil { TalkPartChip(model: model, section: section) }
             inputBar
         }
         .onAppear { chat.prewarm() }
