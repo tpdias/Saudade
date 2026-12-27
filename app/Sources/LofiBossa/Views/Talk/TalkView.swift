@@ -37,6 +37,12 @@ struct TalkView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .defaultScrollAnchor(.bottom)
+                // Someone speaks up in a Band Meeting.
+                .onChange(of: chat.turns.last?.said.count) { old, _ in
+                    guard let turn = chat.turns.last, chat.meeting == turn.id || turn.plan != nil, (old ?? 0) > 0 else { return }
+                    withAnimation(SaudadeMotion.moveAnimation) { proxy.scrollTo(turn.id, anchor: .bottom) }
+                    if case .says(_, let text, _)? = turn.said.last { announce(text) }
+                }
                 .onChange(of: chat.turns.last?.state) { _, state in
                     if let id = chat.turns.last?.id {
                         withAnimation(SaudadeMotion.moveAnimation) { proxy.scrollTo(id, anchor: .bottom) }
@@ -56,7 +62,7 @@ struct TalkView: View {
         }
         .onAppear { chat.prewarm() }
         // What Talk plays only to compare ends with it.
-        .onDisappear { model.hearInTalk(nil) }
+        .onDisappear { chat.endMeeting(); model.hearInTalk(nil) }
         // ⌘T: focus the field, once the tab (and the inspector) has had a moment to show.
         .task(id: model.focusesTalkField) {
             guard model.focusesTalkField else { return }
@@ -70,7 +76,7 @@ struct TalkView: View {
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
             HStack(spacing: SaudadeSpace.s8) {
-                TextField("Ask for a change…", text: $draft, axis: .vertical)
+                TextField("Talk to the band…", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)
                     .saudadeFont(.body)
@@ -85,7 +91,7 @@ struct TalkView: View {
                         return .handled
                     }
                     .submitLabel(.send)
-                    .accessibilityLabel("Ask for a change")
+                    .accessibilityLabel("Talk to the band")
                     .accessibilityIdentifier("talk-field")
                 Button { send(draft) } label: {
                     Image(systemName: "arrow.up").fontWeight(.semibold)
@@ -140,10 +146,11 @@ private struct TalkEmptyState: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+            CharacterView(art: .vibing).frame(height: 88)
             Text("Talk to your song")
                 .saudadeFont(.displayS).foregroundStyle(.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Ask for a change in your own words. You hear it at once, and each change can be undone.")
+            Text("Ask for a change, or ask a question, in your own words. The band knows the notes, and each change can be undone.")
                 .saudadeFont(.body).foregroundStyle(.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             TalkChips(items: suggestions, send: send)

@@ -8075,6 +8075,46 @@
         }
       }
     },
+    "Ask for a change, or ask a question, in your own words. The band knows the notes, and each change can be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte in eigenen Worten um eine Änderung oder stell eine Frage. Die Band kennt die Noten, und jede Änderung lässt sich widerrufen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pide un cambio o pregunta algo con tus palabras. La banda conoce las notas y cada cambio se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demandez un changement ou posez une question avec vos mots. Le groupe connaît les notes, et chaque changement peut être annulé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiedi una modifica o fai una domanda con parole tue. La band conosce le note e ogni modifica si può annullare."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peça uma mudança ou pergunte algo com suas palavras. A banda conhece as notas, e cada mudança pode ser desfeita."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用你自己的话提出修改或问题。乐队熟悉这些音符，每次修改都可以撤销。"
+          }
+        }
+      }
+    },
     "Ask for a change, or ask about the song." : {
       "localizations" : {
         "de" : {
@@ -9112,6 +9152,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "听感均衡"
+          }
+        }
+      }
+    },
+    "Band meeting. Everyone listens, whoever has something says it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bandbesprechung. Alle hören zu, und wer etwas hat, sagt es."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reunión de la banda. Todos escuchan y quien tenga algo lo dice."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réunion du groupe. Tout le monde écoute, et chacun dit ce qu’il a à dire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riunione della band. Tutti ascoltano, e chi ha qualcosa lo dice."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reunião da banda. Todos ouvem, e quem tiver algo fala."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "乐队会议。大家一起听，有话就说。"
           }
         }
       }
@@ -16715,6 +16795,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "空项目"
+          }
+        }
+      }
+    },
+    "End Meeting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Besprechung beenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar la reunión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminer la réunion"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termina la riunione"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encerrar a reunião"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束会议"
           }
         }
       }
@@ -48044,6 +48164,86 @@
         }
       }
     },
+    "Talk to the band" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit der Band sprechen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hablar con la banda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parler au groupe"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parla con la band"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falar com a banda"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "和乐队聊聊"
+          }
+        }
+      }
+    },
+    "Talk to the band…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprich mit der Band …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habla con la banda…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parlez au groupe…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parla con la band…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fale com a banda…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "和乐队聊聊…"
+          }
+        }
+      }
+    },
     "Talk to your song" : {
       "localizations" : {
         "de" : {
@@ -48562,6 +48762,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "该文件不是此 App 能读取的图片。"
+          }
+        }
+      }
+    },
+    "That is what the band hears. Here is what could change." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das hört die Band. Und das ließe sich ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eso es lo que oye la banda. Esto se podría cambiar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voilà ce que le groupe entend. Et voici ce qui pourrait changer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecco cosa sente la band. E questo si potrebbe cambiare."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "É isso que a banda ouve. E isto poderia mudar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这就是乐队听到的。下面是可以改的地方。"
           }
         }
       }
@@ -54951,6 +55191,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "海浪来来去去"
+          }
+        }
+      }
+    },
+    "What does the band think?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was meint die Band?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué opina la banda?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qu’en pense le groupe ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cosa ne pensa la band?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que a banda acha?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "乐队怎么看？"
           }
         }
       }

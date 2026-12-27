@@ -134,6 +134,11 @@ final class SongChat {
     }
 
     private(set) var turns: [Turn] = []
+    /// The turn of the Band Meeting going on now.
+    private(set) var meeting: Turn.ID?
+    @ObservationIgnored private var meetingTask: Task<Void, Never>?
+    /// How fast a meeting goes: 1 in real time, 0 at once (tests).
+    @ObservationIgnored var meetingPace = 1.0
     @ObservationIgnored private weak var model: ProjectViewModel?
     /// Called the moment a message is added, before its reply (the tutorial's Talk callout
     /// steps aside then, so it never lands on the new message).
@@ -166,6 +171,7 @@ final class SongChat {
         guard let model else { return [] }
         var out: [String] = []
         let snapshot = model.project.currentSnapshot
+        if suggestsRewrites, snapshot != nil { out.append(L("What does the band think?")) }
         if let drums = snapshot?.tracks.first(where: { $0.id == .drums }), drums.volume > 0.35, !drums.isMuted { out.append(L("Softer drums")) }
         // Changes heard at once first: tempo and busyness are only heard in the next take.
         let background = model.currentEffects.background
@@ -185,11 +191,13 @@ final class SongChat {
     func send(_ text: String) async {
         let message = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxLength))
         guard !message.isEmpty, !isThinking, let model else { return }
+        endMeeting()
         turns.append(Turn(message: message))
         onTurnAdded?()
         let i = turns.count - 1
         model.hearInTalk(nil)
 
+        if BandMeeting.isAsked(message), startMeeting(i) { return }
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
         var route = ChatSort.byWords(message)
         let known = route != nil
@@ -309,6 +317,70 @@ final class SongChat {
             let changes = turn.outcome.made.map { "\($0.label) \($0.after ?? "")" }.joined(separator: ", ")
             return "They said \"\(turn.message)\"; " + (changes.isEmpty ? "nothing changed." : "changed \(changes)\(turn.isUndone ? ", then undone." : ".")")
         }
+    }
+
+    // MARK: Band Meeting
+
+    /// False when there is nothing to hold one about: the usual plan answers then.
+    private func startMeeting(_ i: Int) -> Bool {
+        guard let model, let song = model.project.currentSnapshot, model.mixBlocker == nil, !model.isGenerating else { return false }
+        let stops = BandMeeting(SongEars(song, key: model.displayedKey, tempo: model.displayedTempo)).stops
+        guard !stops.isEmpty else { return false }
+        let id = turns[i].id
+        turns[i].said = [.says(.producer, L("Band meeting. Everyone listens, whoever has something says it."))]
+        turns[i].reply = ChatAnswers.Answer(blocks: turns[i].said).spoken
+        turns[i].state = .answered
+        meeting = id
+        meetingTask = Task { [weak self] in await self?.hold(stops, in: id) }
+        return true
+    }
+
+    private func hold(_ stops: [BandMeeting.Stop], in id: Turn.ID) async {
+        guard let model else { return }
+        let (home, wasLooping) = (model.position, model.isLoopEnabled)
+        model.isLoopEnabled = false
+        // Also when it is ended by hand.
+        defer { model.isLoopEnabled = wasLooping }
+        /// False once the meeting is over: ended, or the person paused the song.
+        func wait(_ seconds: Double) async -> Bool {
+            var left = seconds * meetingPace
+            while left > 0 {
+                try? await Task.sleep(for: .seconds(min(left, 0.2)))
+                left -= 0.2
+                if Task.isCancelled || !model.isPlaying { return false }
+            }
+            return !Task.isCancelled && meeting == id
+        }
+        for stop in stops {
+            model.hearInTalk(nil)
+            model.spotlight = nil
+            model.seek(to: max(stop.at - BandMeeting.lead, 0))
+            if !model.isPlaying { model.play() }
+            guard await wait(min(stop.at, BandMeeting.lead)) else { break }
+            guard let song = model.project.currentSnapshot, let i = turns.firstIndex(where: { $0.id == id }) else { break }
+            model.spotlight = stop.track
+            model.hearInTalk(BandMeeting.mix(song, front: stop.track))
+            turns[i].said.append(ChatAnswers.line(stop.fact, by: stop.track))
+            guard await wait(BandMeeting.stay) else { break }
+        }
+        guard meeting == id else { return }   // ended by hand: `endMeeting` has tidied up
+        let wasPlaying = model.isPlaying
+        endMeeting()
+        if wasPlaying { model.pause(); model.seek(to: home) }
+    }
+
+    /// Ends the meeting, early or at its end: what was said stays, and the plan follows.
+    func endMeeting() {
+        guard let id = meeting else { return }
+        meeting = nil
+        meetingTask?.cancel()
+        model?.spotlight = nil
+        model?.hearInTalk(nil)
+        guard let model, let i = turns.firstIndex(where: { $0.id == id }) else { return }
+        let offered = Set(turns.compactMap(\.plan).flatMap(\.moves).map(\.id))
+        guard let plan = MoveBook.propose([], for: model, offered: offered, writes: suggestsRewrites).plan else { return }
+        turns[i].said.append(.says(.producer, L("That is what the band hears. Here is what could change.")))
+        turns[i].plan = plan
     }
 
     // MARK: Plans

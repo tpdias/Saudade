@@ -179,6 +179,7 @@ final class ProjectViewModel {
     /// after the view model that scheduled it is gone. An open piano roll closes, so its edits
     /// and the take from before them are both kept.
     func teardown() {
+        chat.endMeeting()
         pause()
         stopPhrase()
         if isPianoRollOpen { closeEditor() }
@@ -1178,6 +1179,9 @@ final class ProjectViewModel {
     /// A mix Talk plays instead of the song's own: with or without an effect, before or after a
     /// plan. Never saved or exported; any change to the mix ends it.
     private(set) var talkMix: MixState?
+    /// The instrument speaking in a Band Meeting: the other lanes step back.
+    var spotlight: TrackID?
+    func isAside(_ id: TrackID) -> Bool { spotlight != nil && spotlight != id }
 
     /// Plays the song with another mix; nil goes back to the song's own.
     func hearInTalk(_ mix: MixState?) {
