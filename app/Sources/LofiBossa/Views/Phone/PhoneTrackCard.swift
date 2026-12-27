@@ -417,6 +417,19 @@ struct PhoneTransport: View {
         .frame(minHeight: SaudadeSize.Phone.transport)
         .saudadeGlass(in: shape, tint: style.transport.opacity(0.82), solid: style.transport, edge: Color.stageLineStrong)
         .environment(\.colorScheme, .dark)   // the transport continues the stage: dark in every appearance
+        .modifier(Invitation(model: model, onMixer: onMixer, hasVersions: onVersions != nil))
+    }
+
+    /// The Mixer's invitation, where there is a button for it.
+    private struct Invitation: ViewModifier {
+        let model: ProjectViewModel
+        let onMixer: (() -> Void)?
+        let hasVersions: Bool
+        func body(content: Content) -> some View {
+            if let onMixer {
+                content.mixerInvitation(model, fromEnd: SaudadeSpace.s4 + SaudadeSize.Phone.hit / 2 + (hasVersions ? SaudadeSize.Phone.hit + SaudadeSpace.s4 : 0), open: onMixer)
+            } else { content }
+        }
     }
 
     private var time: some View {

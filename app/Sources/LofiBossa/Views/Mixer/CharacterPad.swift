@@ -110,7 +110,7 @@ struct CharacterPad: View {
     private func names(in field: Field, blob: CGPoint) -> some View {
         ForEach(sounds, id: \.name) { sound in
             let at = field.point(sound.spot), isCovered = hypot(at.x - blob.x, at.y + 16 - blob.y) < field.radius * 1.25
-            Text(verbatim: localizedName(sound.name)).saudadeFont(.caption).foregroundStyle(Color.sgInk2)
+            Text(verbatim: sound.title).saudadeFont(.caption).foregroundStyle(Color.sgInk2)
                 .lineLimit(1).fixedSize().dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .position(x: at.x, y: at.y + 16)
                 .opacity(isCovered ? 0 : 1)

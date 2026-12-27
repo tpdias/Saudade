@@ -526,6 +526,7 @@ final class Onboarding {
 
     func finish() {
         guard step != nil else { return }
+        if let song, song.displayedSnapshot != nil { MixerInvitation.shared.offer(on: song, after: 6) }
         close()
         Self.isDone = true
         session?.showWhenFree(Toast(Self.replayHint, duration: 5))

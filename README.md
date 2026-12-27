@@ -24,7 +24,8 @@ No server, no account, no internet.
 | 🎹 **A piano roll** | Draw, move, stretch and shape notes by hand, with the other parts as ghost notes. |
 | 📻 **Radio** | Endless lo-fi or bossa written live while you listen. Each song is written a minute ahead and crossfades into the next, within an Eco, Balanced or Fast budget. |
 | 🎬 **Soundtrack a video** | Pick a video, match the song to its length, and export the video with the music mixed in. |
-| 💬 **Talk to your song** | Ask for a change in your own words ("softer drums", "rain instead", "rewrite the bass"). Apple Intelligence reads it on the device and the change is made at once, on a card with one Undo. |
+| 🎚️ **A mixer you can play** | Drag one blob to turn a piano into felt, glass or a soft synth while the song plays, then shape the wave, tone and movement yourself. Everything is made on the device. |
+| 💬 **Talk to your song** | Ask for a change in your own words ("softer drums", "make the piano sound like a synth", "rewrite the bass"). Apple Intelligence reads it on the device and the change is made at once, on a card with one Undo. |
 | 🧑‍🎤 **A two-minute first launch** | A short tutorial opens a finished song (written ahead of time by the app's own model), has you drag one note in the piano roll, change the song by talking to it, then write one of your own from a few words, a picture or a ready-made idea. |
 
 ## What it does
@@ -32,7 +33,7 @@ No server, no account, no internet.
 - **Moods and settings.** Start from a mood (Rainy study, Beach sunset…) or set things yourself: style, length (15 s to 3 min), busyness, note length, groove, dynamics, key and tempo, and a background sound (rain, forest, ocean, vinyl…).
 - **Start from a picture or words.** Describe a moment ("rainy Sunday, a little hopeful"), add a photo, or both. Apple Intelligence reads them on the device (it looks at the photo itself) and picks the style, tempo, key, feel, background sound and mix. With both, a slider sets which counts more, and anything you ask for outright in words wins. The photo becomes the song's sleeve and cover. Without Apple Intelligence, a keyword matcher in every app language and the Vision framework's photo labels stand in.
 - **Generate, with a seed.** Pin a seed to get the same take again, or leave it random and copy out the one you liked.
-- **Talk to your song.** Ask in words for softer drums, a different background sound, more wobble, a new bass line… Each message's changes are made at once and shown on a card with one Undo; bigger ones (rewriting a track) wait for a tap. Without Apple Intelligence a keyword reader handles the common requests.
+- **Talk to your song.** Ask in words for softer drums, a different background sound, a piano like a synth, a softer start on the guitar, more punch on the drums, a new bass line… Each message's changes are made at once and shown on a card with one Undo; bigger ones (rewriting a track) wait for a tap. Without Apple Intelligence a keyword reader handles the common requests.
 - **Versions.** Every generate, rewrite, note-editing session and restore adds a version. Undo and Redo step through them.
 - **Rewrite a track or a section.** Select a stretch of one instrument and the model rewrites only that, around the other instruments and the music before and after it.
 - **Lock and extend.** Lock a track and the next take is written around it. Extend continues the song from where it ends, up to 3:00.
@@ -46,7 +47,7 @@ No server, no account, no internet.
 - **Export** WAV, M4A or MIDI, for the whole song or a loop, or a video with the song mixed in.
 - **Song pictures**: a sleeve and a cover for each song, from your photos or drawn from its mood.
 - **Every layout**: Mac (sidebar, stage and inspector), iPad, iPhone, and iPhone Duo (the iPhone app closed; the song on one page and Sound, Versions, Notes and Talk on the other when open; above and below the fold when half-open like a laptop).
-- **Accessible**: VoiceOver labels on every control and note, Dynamic Type, Reduce Motion (the characters hold still) and Increase Contrast.
+- **Accessible**: VoiceOver labels on every control and note (the pad and every picture in the Mixer are sliders to it), Dynamic Type, Reduce Motion (the characters hold still) and Increase Contrast.
 
 ## How it works
 
@@ -82,7 +83,8 @@ For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run 
 1. **The tutorial (about 2 minutes).** It starts on first launch: press **+**, pick **Rainy study**, press **Generate**. A finished song opens and plays. Drag the highlighted note up or down in the piano roll, then tap **Softer drums** in Talk and hear the change. Last, say what your own song should feel like: the first one plays on until yours can be heard.
 2. **Generate New Take** (`⌘↩`). The model writes a fresh take on the Mac in about twenty seconds. Lock a track first and the new take is written around it.
 3. **Talk to your song** (`⌘T`). Type something like "rain instead" or "rewrite the bass". Each change can be undone from its card.
-4. **Radio** in the sidebar: endless lo-fi or bossa written live, one song ahead.
+4. **Mixer** (`⌥⌘X`). In the tutorial's song, open the keys: they have the "Glow" sound. Drag the blob, or press **Surprise Me**, and hear them change in the song.
+5. **Radio** in the sidebar: endless lo-fi or bossa written live, one song ahead.
 
 Replay the tutorial any time from **Credits & Settings** at the bottom of the sidebar.
 

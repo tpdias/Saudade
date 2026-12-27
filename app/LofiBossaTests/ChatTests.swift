@@ -398,4 +398,124 @@ final class ChatTests: XCTestCase {
             XCTAssertFalse(changes?.contains { $0.action == .tempo } ?? true, chip)
         }
     }
+
+    // MARK: An instrument's own sound
+
+    func testKeywordsReadAnInstrumentsSound() {
+        func read(_ text: String) -> [String] {
+            (OfflineChat.changes(from: text) ?? []).map { "\($0.action) \($0.track?.rawValue ?? "-") \($0.direction)" + ($0.value.map { " \($0)" } ?? "") }
+        }
+        XCTAssertEqual(read("make the piano sound like a synth"), ["sound piano set synth"])
+        XCTAssertEqual(read("a synth lead"), ["sound lead set synth"])
+        XCTAssertEqual(read("softer start on the guitar"), ["start guitar more"])
+        XCTAssertEqual(read("a lot more punch on the drums"), ["punch drums more"])
+        XCTAssertEqual(read("less synth on the piano"), ["synth piano less"])
+        XCTAssertEqual(read("let the vibes ring longer"), ["fade vibes more"])
+        XCTAssertEqual(read("dusty drums and a wider guitar"), ["sound drums set Dusty", "width guitar more"])
+        XCTAssertEqual(read("soft synth on the guitar"), ["sound guitar set Soft Synth"])
+        XCTAssertEqual(read("natural piano"), ["sound piano set Natural"])
+        XCTAssertEqual(read("no treble on the lead"), ["high lead off"])
+        // What these words meant before, they still do.
+        XCTAssertEqual(read("softer drums"), ["volume drums less"])
+        XCTAssertEqual(read("softer keys"), ["volume keys less"])
+        XCTAssertEqual(read("louder synth"), ["volume keys more"])
+        XCTAssertEqual(read("make it longer"), ["extend - set"])
+        XCTAssertEqual(read("mute the guitar"), ["mute guitar off"])
+        XCTAssertEqual(read("brighter lead"), ["warmth lead less"])
+        XCTAssertEqual(read("rewrite the bass"), ["rewrite bass set"])
+    }
+
+    func testKeywordsReadAnInstrumentsSoundInEveryLanguage() {
+        let synth = ["Lass das Klavier wie einen Synthesizer klingen", "Que el piano suene como un sintetizador",
+                     "Fais sonner le piano comme un synthé", "Fai suonare il piano come un sintetizzatore",
+                     "Faça o piano soar como um sintetizador", "让钢琴听起来像合成器"]
+        for text in synth { XCTAssertEqual(OfflineChat.changes(from: text), [ChatChange(action: .sound, track: .piano, direction: .set, value: "synth")], text) }
+        let start = ["Weicherer Anfang bei der Gitarre", "Inicio más suave en la guitarra", "Un début plus doux pour la guitare",
+                     "Un inizio più morbido per la chitarra", "Um início mais suave na guitarra", "吉他的起音更柔和"]
+        for text in start { XCTAssertEqual(OfflineChat.changes(from: text), [ChatChange(action: .start, track: .guitar)], text) }
+        let punch = ["Mehr Punch beim Schlagzeug", "Más pegada en la batería", "Une batterie plus percutante", "Più punch alla batteria",
+                     "Mais punch na bateria", "鼓更有冲击力"]
+        for text in punch { XCTAssertEqual(OfflineChat.changes(from: text), [ChatChange(action: .punch, track: .drums)], text) }
+    }
+
+    func testNoIsAWordOfItsOwn() {
+        XCTAssertEqual(OfflineChat.changes(from: "Mais reverb no piano"), [ChatChange(action: .reverb, track: .piano)])
+        XCTAssertEqual(OfflineChat.changes(from: "no reverb on the piano"), [ChatChange(action: .reverb, track: .piano, direction: .off)])
+        XCTAssertEqual(OfflineChat.changes(from: "sem eco no piano"), [ChatChange(action: .echo, track: .piano, direction: .off)])
+        XCTAssertEqual(OfflineChat.changes(from: "no echo"), [ChatChange(action: .echo, direction: .off)])
+        XCTAssertEqual(OfflineChat.changes(from: "keinen Hall auf dem Klavier"), [ChatChange(action: .reverb, track: .piano, direction: .off)])
+        XCTAssertEqual(OfflineChat.changes(from: "钢琴更柔和"), [ChatChange(action: .volume, track: .piano, direction: .less)])
+    }
+
+    func testTalkShapesAnInstrumentAndTakesItBack() async throws {
+        await generate()
+        let chat = chat()
+        let before = model.project.currentSnapshot!.track(.piano)
+        responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .sound, track: .piano, direction: .set, value: "synth")]))
+        await chat.send("make the piano sound like a synth")
+        XCTAssertEqual(model.soundName(.piano), "Soft Synth")
+        XCTAssertEqual(chat.turns[0].outcome.applied.first?.before, "Natural")
+        XCTAssertEqual(chat.turns[0].outcome.applied.first?.after, "Soft Synth")
+        XCTAssertEqual(chat.turns[0].outcome.applied.count, 1, "the keywords' synth is the same request")
+        XCTAssertFalse(model.isSounding, "with the song stopped, Talk stays quiet")
+
+        responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .start, track: .piano, amount: .lot),
+                                                                 ChatChange(action: .low, track: .piano, direction: .less)]))
+        await chat.send("softer start and fewer lows on the piano")
+        let changes = chat.turns[1].outcome.applied
+        XCTAssertEqual(model.value(of: .start, for: .piano), 0.6, accuracy: 1e-9)
+        XCTAssertTrue(model.isSetByHand(.start, for: .piano))
+        XCTAssertEqual(changes.first { $0.action == .low }?.after, "−4 dB")
+        // The model can answer "less": the words say softer.
+        responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .start, track: .guitar, direction: .less)]))
+        await chat.send("softer start on the guitar")
+        XCTAssertEqual(model.value(of: .start, for: .guitar), 0.2, accuracy: 1e-9)
+        responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .tremble, track: .guitar, direction: .less)]))
+        await chat.send("steadier guitar")
+        XCTAssertEqual(chat.turns[3].reply, "Nothing changed: No change.")
+        chat.undo(chat.turns[0].id)
+        XCTAssertEqual(model.project.currentSnapshot!.track(.piano), before)
+    }
+
+    func testASoundIsFoundByNameAndOneThatIsntSaysSo() async throws {
+        await generate()
+        XCTAssertEqual(ChatApplier.sound("glass", for: .piano), .readyMade(ReadyMadeSound.all(for: .piano)[2]))
+        XCTAssertEqual(ChatApplier.sound("synth", for: .drums), .readyMade(ReadyMadeSound.all(for: .drums)[5]))
+        for id in TrackID.allCases {
+            guard case .readyMade(let sound)? = ChatApplier.sound("a synthesizer", for: id) else { return XCTFail("\(id)") }
+            XCTAssertGreaterThan(sound.values[.blend], 0.7, "\(id)")
+        }
+        model.openInstrument(.piano)
+        model.setControls([.tremble: 0.6], for: .piano)
+        model.saveSound(.piano, as: "Glass")
+        model.pickSound(ReadyMadeSound.all(for: .piano)[0], for: .piano)
+        model.closeInstrument()
+        func ask(_ change: ChatChange) -> AppliedChange? { ChatApplier.apply([change], to: model).applied.first }
+        XCTAssertEqual(ask(ChatChange(action: .sound, track: .piano, direction: .set, value: "glass"))?.kind, .mix)
+        XCTAssertEqual(model.value(of: .tremble, for: .piano), 0.6, "the player's own comes first")
+        XCTAssertEqual(ask(ChatChange(action: .sound, track: .piano, direction: .set, value: "zither"))?.kind, .skipped)
+        XCTAssertEqual(ask(ChatChange(action: .sound, direction: .set, value: "Felt"))?.after, "Say which track")
+        XCTAssertEqual(ask(ChatChange(action: .punch, track: .vibes))?.kind, .skipped)
+        XCTAssertEqual(ask(ChatChange(action: .sound, track: .piano, direction: .off))?.after, "Natural")
+        XCTAssertEqual(ask(ChatChange(action: .sound, track: .piano, direction: .off))?.kind, .skipped)
+        XCTAssertTrue(ChatContext.describe(model).contains("piano Natural, Felt, Glass"))
+    }
+
+    func testEverySoundsNameIsTranslatedAndTellsThemApart() throws {
+        for language in ["de", "es", "fr", "it", "pt-BR", "zh-Hans"] {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)), language)
+            func text(_ key: String) -> String { bundle.localizedString(forKey: key, value: "missing", table: nil) }
+            for id in TrackID.allCases {
+                let names = ReadyMadeSound.all(for: id).map { text($0.name == "Muted" ? "Muted (sound)" : $0.name) }
+                XCTAssertFalse(names.contains("missing"), "\(language) \(id)")
+                XCTAssertEqual(Set(names).count, names.count, "\(language) \(id): \(names)")
+            }
+            for key in ["Space (sound)", "Start (note)", "Shape It Yourself"] { XCTAssertNotEqual(text(key), "missing", "\(language) \(key)") }
+            // The suggestion to tap is understood without Apple Intelligence too.
+            XCTAssertEqual(OfflineChat.changes(from: text("Piano like a synth"))?.map(\.action), [.sound], language)
+        }
+        XCTAssertEqual(L("Space (sound)"), "Space")
+        XCTAssertEqual(ReadyMadeSound.all(for: .guitar)[1].title, "Muted")
+        XCTAssertEqual(OfflineChat.changes(from: "more dusty drums")?.map(\.value), ["Dusty"])
+    }
 }

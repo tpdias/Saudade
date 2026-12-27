@@ -44,7 +44,8 @@ enum DemoSongs {
 
     /// The first-launch tutorial's song, "Rainy Study": 90 s of Lo-Fi in A minor, written by the
     /// app's own model (seed 17, with a keys track), then shaped, polished and mixed by hand
-    /// (a sparse intro, the piano on top, soft rain, an ending on the home chord). Unlike the
+    /// (a sparse intro, the piano on top, soft rain, an ending on the home chord). Its keys have the
+    /// Mixer's "Glow" sound, so there is something to find there. Unlike the
     /// Radio's demos it keeps its own mix and rain. In `Demo/tutorial.json`.
     static var tutorialSong: SongSnapshot? { tutorialSong(in: directory) }
 

@@ -20,6 +20,8 @@ enum ChatAction: String, CaseIterable, Sendable {
     case tempo, busyness, noteLength, groove, dynamics, key, mode
     // The mix: heard at once.
     case volume, mute, unmute, warmth, reverb, echo, grit, vinyl, wobble, pump, tape, background
+    // One instrument's own sound (the Mixer's page): heard at once too.
+    case sound, synth, start = "softStart", fade, punch, shimmer, tremble, width, low, high
     // Writing: new notes, through the usual line.
     case rewrite, extend, addTrack
     // Asked first.
@@ -28,6 +30,23 @@ enum ChatAction: String, CaseIterable, Sendable {
 
     /// These wait for a tap: they replace the song's notes or drop a part.
     var asksFirst: Bool { [.newTake, .style, .removeTrack, .addTrack].contains(self) }
+    /// The Mixer control a sound action moves; nil for the others, and for `sound`, which picks a whole one.
+    var soundControl: SoundControl? {
+        switch self {
+        case .synth: .blend
+        case .start: .start
+        case .fade: .fade
+        case .punch: .punch
+        case .shimmer: .shimmer
+        case .tremble: .tremble
+        case .width: .width
+        case .low: .low
+        case .high: .high
+        default: nil
+        }
+    }
+    /// It says what an instrument is made of, by name or by how much synth: one of these is enough.
+    var isKindOfSound: Bool { self == .sound || self == .synth }
     /// Saved now, heard when the next take is written.
     var isSongSetting: Bool { [.tempo, .busyness, .noteLength, .groove, .dynamics, .key, .mode].contains(self) }
 }
@@ -59,7 +78,7 @@ struct ChatReply: Equatable, Sendable {
 
 @Generable(description: "One change to a short instrumental lo-fi or bossa nova song")
 struct ModelChatChange {
-    @Guide(description: "What to change. tempo, key, mode, busyness, noteLength, groove and dynamics are heard in the next take; volume, mute, unmute, warmth, reverb, echo, grit, vinyl, wobble, pump, tape and background are heard at once; rewrite writes a track again; extend makes the song longer; newTake writes the whole song again; style switches between lofi and bossa; addTrack and removeTrack add or remove keys, lead or vibes; rename gives the song a new name; undo takes back the last change",
+    @Guide(description: "What to change. tempo, key, mode, busyness, noteLength, groove and dynamics are heard in the next take; volume, mute, unmute, warmth, reverb, echo, grit, vinyl, wobble, pump, tape and background are heard at once; sound gives one track a named sound (value), or synth; synth blends a synth wave into one track; softStart makes the notes of one track begin more softly (more) or more sharply (less); fade more lets its notes ring longer; punch, shimmer, tremble, width, low and high shape one track; rewrite writes a track again; extend makes the song longer; newTake writes the whole song again; style switches between lofi and bossa; addTrack and removeTrack add or remove keys, lead or vibes; rename gives the song a new name; undo takes back the last change",
            .anyOf(ChatAction.allCases.map(\.rawValue)))
     var action: String
     @Guide(description: "The track it is about, or song for the whole song",
@@ -70,7 +89,7 @@ struct ModelChatChange {
     var direction: String
     @Guide(description: "How much: a little, some, or a lot", .anyOf(ChatAmount.allCases.map(\.rawValue)))
     var amount: String
-    @Guide(description: "Only when needed, otherwise empty: a key like A minor, major or minor, a BPM, lofi or bossa, a background (rain, forest, wind, ocean, white, grey, brown, none), or a new name")
+    @Guide(description: "Only when needed, otherwise empty: a key like A minor, major or minor, a BPM, lofi or bossa, a background (rain, forest, wind, ocean, white, grey, brown, none), a sound name, or a new name")
     var value: String
 
     var change: ChatChange? {

@@ -59,6 +59,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(Set(song.trackIDs), [.piano, .guitar, .bass, .drums, .keys])
         XCTAssertTrue(song.tracks.allSatisfy { !$0.notes.isEmpty })
         XCTAssertEqual(song.effects.background.ambience, .rain, "it keeps its own mix and rain")
+        XCTAssertEqual(song.track(.keys).sound?.readyMade(for: .keys)?.name, "Glow", "one instrument is shaped, to find in the Mixer")
         XCTAssertNotNil(Onboarding.targetNote(in: song.track(Onboarding.noteTrack).notes), "the note step has a note to point at")
     }
 
@@ -1110,6 +1111,33 @@ final class OnboardingTests: XCTestCase {
         store.insert(p)
         store.insert(p)
         XCTAssertEqual(store.projects.count, 1)
+    }
+
+    // MARK: The Mixer's invitation
+
+    func testTheTutorialsSongInvitesToTheMixerOnce() throws {
+        let name = "MixerInvitationTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let session = AppSession(store: store, generator: FakeGeneratorClient())
+        toGenerate(session)
+        session.onboarding.generate(name: "First")
+        let song = try XCTUnwrap(session.onboarding.song)
+        let invitation = MixerInvitation(defaults: defaults)
+        invitation.offer(on: song)
+        XCTAssertFalse(invitation.shows(on: song), "not while the tutorial is running")
+        session.onboarding.skip()
+        XCTAssertTrue(invitation.shows(on: song))
+        XCTAssertTrue(MixerInvitation(defaults: defaults).shows(on: song), "still there after a relaunch")
+        let other = store.createTutorialSong(from: ProjectDraft(), snapshot: try XCTUnwrap(DemoSongs.tutorialSong))
+        XCTAssertNotEqual(invitation.songID, other.id)
+
+        song.openMixer()
+        XCTAssertFalse(invitation.shows(on: song))
+        song.closeMixer()
+        invitation.answer()
+        invitation.offer(on: song)
+        XCTAssertFalse(MixerInvitation(defaults: defaults).shows(on: song), "answered once, never again")
     }
 }
 

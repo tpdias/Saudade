@@ -1,5 +1,5 @@
 # Knob
-Compact rotary control for the five per-track effects (Warmth, Grit, Echo, Reverb, Pan) inside the track's effects popover. Dense, like a channel strip.
+Compact rotary control for the five per-track effects (Warmth, Grit, Echo, Reverb, Pan) in a dense strip. The app has none at the moment: an instrument's effects are sliders in the Mixer's Space section.
 
 - 40 pt dial (touch 52) in a 56 pt column; 270° sweep; track `hairline` 3 pt, value arc `accent` 3 pt; cap `surface` with `control-stroke`; indicator `ink` 2 pt.
 - Pan is bipolar: the arc grows from 12 o'clock.

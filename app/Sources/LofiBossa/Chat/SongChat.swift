@@ -27,7 +27,8 @@ final class ModelChatResponder: ChatResponding {
         no others. \
         Softer, quieter and louder are volume; calmer or simpler is less busyness, busier is more; \
         dreamier is longer notes and more reverb; warmer is more warmth; faster and slower are tempo; \
-        dusty or old is more vinyl and tape. When they name an instrument, set track. \
+        dusty or old is more vinyl and tape; an instrument that should sound like something is sound, \
+        with one of its sounds as value; a softer start of its notes is more softStart, not volume. When they name an instrument, set track. \
         If it is unclear which track they mean, make no changes and ask. If they ask for something \
         the app can't do, or it isn't about the music, make no changes and say what can change. \
         Never say I. Never write lyrics, and never name real artists or songs.
@@ -142,6 +143,9 @@ final class SongChat {
         let background = model.currentEffects.background
         out.append(!background.isOn ? L("Add rain") : background.ambience == .rain ? L("Ocean waves instead") : L("Rain instead"))
         out.append(L("More wobble"))
+        if suggestsRewrites, let piano = snapshot?.tracks.first(where: { $0.id == .piano }), piano.sound == nil, !piano.isMuted {
+            out.append(L("Piano like a synth"))
+        }
         if suggestsRewrites, snapshot?.hasTrack(.bass) == true { out.append(L("Rewrite the bass")) }
         return out
     }
@@ -168,9 +172,19 @@ final class SongChat {
                         reply = ChatReply(reply: "", changes: found)
                         keywords = true
                     } else {
+                        // It can take a softer start for less of it: the words themselves say which.
+                        for k in found where k.action == .start {
+                            for i in reply.changes.indices where reply.changes[i].action == .start && reply.changes[i].track == k.track {
+                                reply.changes[i].direction = k.direction
+                            }
+                        }
                         // The small model sometimes drops part of a request ("…and add rain"):
                         // what the keywords clearly found and the model left out is added.
-                        let missed = found.filter { k in !reply.changes.contains { $0.action == k.action && ($0.track == k.track || k.track == nil) } }
+                        let missed = found.filter { k in
+                            !reply.changes.contains {
+                                ($0.action == k.action || $0.action.isKindOfSound && k.action.isKindOfSound) && ($0.track == k.track || k.track == nil)
+                            }
+                        }
                         if !missed.isEmpty {
                             reply.changes = Array((reply.changes + missed).prefix(4))
                             reply.reply = ""   // its words no longer cover everything

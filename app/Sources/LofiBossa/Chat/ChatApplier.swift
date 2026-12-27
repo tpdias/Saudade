@@ -185,6 +185,34 @@ enum ChatApplier {
             } else {
                 skip(effectTitle(c.action), L("Say which track"))
             }
+        case .sound, .synth, .start, .fade, .punch, .shimmer, .tremble, .width, .low, .high:
+            guard let track = c.track else { return skip(effectTitle(c.action), L("Say which track")) }
+            guard p.currentSnapshot?.hasTrack(track) == true else {
+                return skip(effectTitle(c.action), L("No \(track.inlineTitle) in this song"))
+            }
+            model.endCompare()   // what is changed is the sound as it is now
+            if let control = c.action.soundControl {
+                let old = model.value(of: control, for: track), new = step(old, c, control)
+                guard new != old else { return skip(soundTitle(c.action, track), L("No change")) }
+                model.setSound(model.sound(of: track, setting: [control: new]), for: track)
+                out.applied.append(AppliedChange(action: c.action, kind: .mix, track: track, label: soundTitle(c.action, track),
+                                                 before: words(old, control), after: words(new, control)))
+            } else {
+                guard let pick = sound(c.direction == .off ? "Natural" : c.value ?? "", for: track, saved: model.store.savedSounds(for: track)) else {
+                    return skip(L("Sound"), L("Say which sound"))
+                }
+                let old = model.soundName(track)
+                switch pick {
+                case .readyMade(let sound):
+                    guard model.shownSound(track) ?? TrackSound() != TrackSound(sound) else { return skip(L("Sound"), L("Already \(old)")) }
+                    model.change(to: TrackSound(sound), for: track)
+                case .saved(let sound):
+                    guard model.savedSound(track)?.id != sound.id else { return skip(L("Sound"), L("Already \(old)")) }
+                    model.change(to: sound)
+                }
+                out.applied.append(AppliedChange(action: .sound, kind: .mix, track: track, label: soundTitle(.sound, track),
+                                                 before: old, after: model.soundName(track)))
+            }
         case .vinyl: mixKnob(\.vinyl, c, model, &out)
         case .wobble: mixKnob(\.wobble, c, model, &out)
         case .pump: mixKnob(\.pump, c, model, &out)
@@ -284,6 +312,7 @@ enum ChatApplier {
         switch c.action {
         case .volume, .mute, .unmute: L("Volume")
         case .warmth, .reverb, .echo, .grit, .vinyl, .wobble, .pump, .tape: effectTitle(c.action)
+        case .sound, .synth, .start, .fade, .punch, .shimmer, .tremble, .width, .low, .high: effectTitle(c.action)
         case .background: L("Background")
         case .busyness, .noteLength:
             c.track.map { project.currentSnapshot?.hasTrack($0) == true } == true
@@ -315,6 +344,45 @@ enum ChatApplier {
         case .set: c.value.flatMap { Double($0.filter { $0.isNumber || $0 == "." }) }.map { $0 > 1 ? $0 / 100 : $0 } ?? old + c.amount.step
         }
         return (min(max(new, 0), 1) * 100).rounded() / 100
+    }
+
+    /// An instrument's own control moved the same way, over its own range: tone in decibels, fade
+    /// and width to both sides of as recorded.
+    static func step(_ old: Double, _ c: ChatChange, _ control: SoundControl) -> Double {
+        let isTone = control.range.upperBound > 1, size = c.amount.step * (isTone ? 20 : control.range.lowerBound < 0 ? 1.5 : 1)
+        let new: Double = switch c.direction {
+        case .more: old + size
+        case .less: old - size
+        case .on: max(old, control.range.upperBound / 2)
+        case .off: control.neutral
+        case .set: c.value.flatMap { Double($0.filter { $0.isNumber || $0 == "." || $0 == "-" }) }
+            .map { !isTone && abs($0) > 1 ? $0 / 100 : $0 } ?? old + size
+        }
+        let clamped = min(max(new, control.range.lowerBound), control.range.upperBound)
+        return isTone ? clamped.rounded() : (clamped * 100).rounded() / 100
+    }
+    /// As the Mixer writes it: "60", "+30", "−4 dB".
+    private static func words(_ v: Double, _ control: SoundControl) -> String {
+        if control.range.upperBound > 1 { return ShapeItYourself.decibels(v) }
+        return control.range.lowerBound < 0 ? ShapeItYourself.signed(v * 100) : pct(v)
+    }
+
+    enum SoundPick: Equatable { case readyMade(ReadyMadeSound), saved(SavedSound) }
+
+    /// The sound a name means on this instrument, in English or the app's language: one of the
+    /// player's own first; "synth" is the ready-made one that is mostly synth.
+    static func sound(_ value: String, for track: TrackID, saved: [SavedSound] = []) -> SoundPick? {
+        let v = OfflineIdeas.fold(value).trimmingCharacters(in: .whitespacesAndNewlines), all = ReadyMadeSound.all(for: track)
+        guard !v.isEmpty else { return nil }
+        if let own = saved.last(where: { OfflineIdeas.fold($0.name) == v }) { return .saved(own) }
+        func isNamed(_ sound: ReadyMadeSound, _ test: (String) -> Bool) -> Bool {
+            [sound.name, sound.title].contains { test(OfflineIdeas.fold($0)) }
+        }
+        if let same = all.first(where: { isNamed($0) { $0 == v } }) { return .readyMade(same) }
+        if v.contains("synth") || v.contains("sintet") || v.contains("合成") {
+            return (all.first { $0.name.hasSuffix("Synth") } ?? all.last).map { .readyMade($0) }
+        }
+        return all.first { isNamed($0) { v.contains($0) } }.map { .readyMade($0) }
     }
 
     static func pct(_ v: Double) -> String { "\(Int((v * 100).rounded()))" }
@@ -378,6 +446,21 @@ enum ChatApplier {
         }
     }
 
+    static func soundTitle(_ action: ChatAction, _ track: TrackID) -> String {
+        switch action {
+        case .synth: L("\(track.title) synth")
+        case .start: L("\(track.title) start")
+        case .fade: L("\(track.title) fade")
+        case .punch: L("\(track.title) punch")
+        case .shimmer: L("\(track.title) shimmer")
+        case .tremble: L("\(track.title) tremble")
+        case .width: L("\(track.title) width")
+        case .low: L("\(track.title) lows")
+        case .high: L("\(track.title) highs")
+        default: L("\(track.title) sound")
+        }
+    }
+
     static func effectTitle(_ action: ChatAction) -> String {
         switch action {
         case .warmth: L("Warmth")
@@ -388,6 +471,16 @@ enum ChatApplier {
         case .wobble: L("Wobble")
         case .pump: L("Pump")
         case .tape: L("Tape")
+        case .synth: L("Blend")
+        case .start: L("Start (note)")
+        case .fade: L("Fade")
+        case .punch: L("Punch")
+        case .shimmer: L("Shimmer")
+        case .tremble: L("Tremble")
+        case .width: L("Width")
+        case .low: L("Low")
+        case .high: L("High")
+        case .sound: L("Sound")
         default: action.rawValue
         }
     }

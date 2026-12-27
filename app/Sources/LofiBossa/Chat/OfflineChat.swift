@@ -17,7 +17,7 @@ enum OfflineChat {
 
     /// "softer drums and add rain" → ["softer drums", "add rain"], so each track goes with its verb.
     static func clauses(of folded: String) -> [String] {
-        var text = " " + folded + " "
+        var text = " " + folded.replacingOccurrences(of: "柔和", with: "柔") + " "   // "soft", with an "and" in it
         for joiner in [",", ";", "，", "、", "。", " and ", " then ", " und ", " dann ", " y ", " luego ", " et ", " puis ",
                        " e ", " poi ", " depois ", "和", "然后", "再"] {
             text = text.replacingOccurrences(of: joiner, with: "|")
@@ -31,10 +31,18 @@ enum OfflineChat {
         for phrase in (Words.softer + Words.louder).filter({ $0.contains(" ") }) {
             named = named.replacingOccurrences(of: " " + OfflineIdeas.fold(phrase) + " ", with: " ")
         }
-        let track = TrackID.allCases.first { has(Words.track[$0] ?? [], in: named) }
+        // "Synth" is a name for the keys, unless another instrument is to sound like one.
+        let tracks = TrackID.allCases.filter { has(Words.track[$0] ?? [], in: named) || $0 == .keys && has(Words.synth, in: named) }
+        let isSynthOther = has(Words.synth, in: named) && !has(Words.track[.keys] ?? [], in: named) && tracks.count > 1
+        let track = tracks.first { !isSynthOther || $0 != .keys }
         let amount: ChatAmount = has(Words.little, in: c) ? .little : has(Words.lot, in: c) ? .lot : .some
         let less = has(Words.less, in: c)
-        let no = has(Words.no, in: c)
+        // Short ones whole: "sin" isn't in "sintetizador", nor "no" in "notes". In Portuguese "no piano"
+        // is "on the piano", unless the clause starts with it.
+        var refused = " " + c + " "
+        for name in tracks.flatMap({ Words.track[$0] ?? [] }) { refused = refused.replacingOccurrences(of: " no " + OfflineIdeas.fold(name), with: " ") }
+        if c.hasPrefix("no ") { refused = c }
+        let no = Words.no.contains { ["no", "sin", "sem"].contains($0) ? isWhole($0, in: refused) : has([$0], in: refused) }
         func change(_ action: ChatAction, _ direction: ChatDirection, value: String? = nil, track t: TrackID? = track) -> ChatChange {
             ChatChange(action: action, track: t, direction: direction, amount: amount, value: value)
         }
@@ -42,6 +50,45 @@ enum OfflineChat {
 
         if has(Words.undo, in: c) { return [change(.undo, .set, track: nil)] }
         if has(Words.newTake, in: c) { return [change(.newTake, .set, track: nil)] }
+
+        // An instrument's own sound first: "a softer start" isn't softer, "rings longer" isn't longer.
+        // What was read is taken out of the clause.
+        var c = c
+        if let track, !has(Words.rewrite, in: c) {
+            let way: ChatDirection = no ? .off : less ? .less : .more
+            func take(_ words: [String]) -> Bool {
+                guard has(words, in: c) else { return false }
+                for word in words { c = without(word, in: c) }
+                return true
+            }
+            let spoken = " " + c + " "
+            // Two of the names are also everyday words for playing quietly or not at all, and "más
+            // brillante" is brighter, not the sound called Brillante.
+            let name = ReadyMadeSound.all(for: track).first { sound in
+                !["Muted", "Soft"].contains(sound.name) && !(sound.name == "Bright" && has(Words.more, in: c)) && [sound.name, sound.title].contains { isWhole(OfflineIdeas.fold($0), in: spoken) }
+            }
+            if let name {
+                out.append(change(.sound, .set, value: name.name))
+                c = without(name.name, in: without(name.title, in: c))
+                _ = take(Words.synth)
+            } else if take(Words.natural) {
+                out.append(change(.sound, .set, value: "Natural"))
+            } else if isSynthOther || track != .keys, has(Words.synth, in: c) {
+                out.append(no || less || has(Words.more, in: c) ? change(.synth, way) : change(.sound, .set, value: "synth"))
+                _ = take(Words.synth)
+            }
+            if take(Words.softerStart) { out.append(change(.start, less || no ? .less : .more)) }
+            if take(Words.sharperStart) { out.append(change(.start, .less)) }
+            if take(Words.longerFade) { out.append(change(.fade, less || no ? .less : .more)) }
+            if take(Words.shorterFade) { out.append(change(.fade, .less)) }
+            if take(Words.punch) { out.append(change(.punch, way)) }
+            if take(Words.shimmer) { out.append(change(.shimmer, way)) }
+            if take(Words.tremble) { out.append(change(.tremble, way)) }
+            if take(Words.wider) { out.append(change(.width, .more)) }
+            if take(Words.narrower) { out.append(change(.width, .less)) }
+            if take(Words.lows) { out.append(change(.low, way)) }
+            if take(Words.highs) { out.append(change(.high, way)) }
+        }
 
         // Background sounds: "add rain", "no rain", "less rain".
         if let ambience = Words.ambience.first(where: { has($0.words, in: c) })?.ambience {
@@ -83,9 +130,24 @@ enum OfflineChat {
     static func has(_ words: [String], in folded: String) -> Bool {
         words.contains { word in
             let w = OfflineIdeas.fold(word)
-            if w.unicodeScalars.contains(where: { $0.value >= 0x4E00 && $0.value <= 0x9FFF }) { return folded.contains(w) }
+            if isHan(w) { return folded.contains(w) }
             return folded.range(of: "\\b\(NSRegularExpression.escapedPattern(for: w))", options: .regularExpression) != nil
         }
+    }
+
+    private static func isHan(_ w: String) -> Bool { w.unicodeScalars.contains { $0.value >= 0x4E00 && $0.value <= 0x9FFF } }
+
+    /// The clause with every word that starts like this one taken out.
+    private static func without(_ word: String, in folded: String) -> String {
+        let w = OfflineIdeas.fold(word)
+        if isHan(w) { return folded.replacingOccurrences(of: w, with: " ") }
+        return folded.replacingOccurrences(of: "\\b\(NSRegularExpression.escapedPattern(for: w))\\w*", with: " ", options: .regularExpression)
+    }
+
+    /// The word itself, not one that starts like it ("bright", not "brighter").
+    private static func isWhole(_ w: String, in folded: String) -> Bool {
+        isHan(w) ? folded.contains(w)
+            : folded.range(of: "\\b\(NSRegularExpression.escapedPattern(for: w))\\b", options: .regularExpression) != nil
     }
 
     /// Word starts match, so "slow" also finds "slower".
@@ -94,18 +156,50 @@ enum OfflineChat {
             .piano: ["piano", "rhodes", "klavier", "钢琴"],
             .guitar: ["guitar", "gitarre", "guitarra", "guitare", "chitarra", "violão", "violao", "吉他"],
             .bass: ["bass", "bajo", "basse", "basso", "baixo", "贝斯", "低音"],
-            .drums: ["drum", "beat", "percussion", "schlagzeug", "trommel", "bateria", "batería", "batterie", "tambor", "鼓"],
-            .keys: ["keys", "pad", "synth", "teclado", "clavier", "tastiera", "键盘", "合成器"],
+            .drums: ["drum", "beat", "percussion", "schlagzeug", "trommel", "bateria", "batería", "batterie", "batteria", "tambor", "鼓"],
+            .keys: ["keys", "pad", "teclado", "clavier", "tastiera", "键盘"],
             .lead: ["lead", "melody", "melodie", "melodía", "melodia", "mélodie", "旋律", "主音"],
             .vibes: ["vibes", "vibraphone", "vibrafon", "vibráfono", "vibrafono", "vibrafone", "颤音琴"],
         ]
+        static let synth = ["synth", "sintetizador", "sintetizzatore", "合成器"]
+        static let more = ["more", "mehr", "mas", "plus", "piu", "mais", "更多", "多一点", "加"]
+        static let natural = ["natural", "as recorded", "original sound", "naturlich", "naturel", "naturale", "原声", "自然"]
+        static let softerStart = ["softer start", "soft start", "gentler start", "slower start", "softer attack", "slower attack",
+                                  "softer beginning", "start softer", "start softly", "start more softly", "start gently", "swell",
+                                  "fade in", "weicherer anfang", "weicheren anfang", "weicher anfang", "sanfterer anfang",
+                                  "sanfteren anfang", "weicher beginnen", "sanfter beginnen", "weicher einsetzen", "inicio mas suave",
+                                  "comienzo mas suave", "ataque mas suave", "debut plus doux", "attaque plus douce",
+                                  "commence plus doucement", "inizio piu morbido", "inizio piu dolce", "attacco piu morbido",
+                                  "attacco piu dolce", "inicio mais suave", "comeco mais suave", "ataque mais suave",
+                                  "开头更柔", "开头柔", "起音更柔", "起音柔", "柔的开头"]
+        static let sharperStart = ["sharper start", "harder start", "faster start", "sharper attack", "harder attack", "faster attack",
+                                   "scharferer anfang", "scharferen anfang", "harterer anfang", "harteren anfang", "inicio mas marcado",
+                                   "ataque mas fuerte", "ataque mas marcado", "debut plus net", "attaque plus nette", "attaque plus forte",
+                                   "inizio piu deciso", "attacco piu deciso", "attacco piu forte", "inicio mais marcado",
+                                   "ataque mais forte", "ataque mais marcado", "起音更硬", "起音更快", "开头更硬"]
+        static let longerFade = ["ring longer", "rings longer", "ring out", "longer fade", "longer tail", "sustain", "langer ausklingen",
+                                 "langer klingen", "langerer ausklang", "langeren ausklang", "suene mas tiempo", "suenen mas tiempo",
+                                 "resonner plus", "resonne plus", "sonner plus longtemps", "risuonare piu a lungo", "risuoni piu a lungo",
+                                 "suonare piu a lungo", "soar mais tempo", "soe mais tempo", "余音更长", "延音"]
+        static let shorterFade = ["shorter fade", "shorter tail", "cut short", "ring shorter", "kurzer ausklingen", "kurzer klingen",
+                                  "kurzerer ausklang", "kurzeren ausklang", "suene menos tiempo", "sonner moins longtemps",
+                                  "risuonare meno", "soar menos tempo", "余音更短"]
+        static let punch = ["punch", "knackig", "wucht", "pegada", "percutant", "incisiv", "冲击力"]
+        static let shimmer = ["shimmer", "chorus", "schimmer", "scintill", "luccic", "cintil", "destello", "闪烁"]
+        static let tremble = ["tremble", "trembling", "tremolo", "zitter", "temblor", "tremblement", "tremolio", "tremor", "震音"]
+        static let wider = ["wider", "breiter", "mas ancho", "mas ancha", "mas amplio", "mas amplia", "plus large", "piu ampio",
+                            "piu ampia", "piu largo", "piu larga", "mais largo", "mais larga", "mais amplo", "mais ampla", "更宽"]
+        static let narrower = ["narrower", "schmaler", "mas estrecho", "mas estrecha", "plus etroit", "piu stretto", "piu stretta",
+                               "mais estreito", "mais estreita", "更窄"]
+        static let lows = ["low end", "lows", "bottom end", "tiefen", "graves", "toni bassi", "低频"]
+        static let highs = ["treble", "highs", "high end", "top end", "hohen", "agudos", "aigus", "acuti", "高频"]
         static let little = ["a bit", "a little", "slightly", "bit", "ein bisschen", "etwas", "un poco", "un peu", "un po", "um pouco",
                              "pouco", "一点", "稍微"]
         static let lot = ["a lot", "much", "very", "viel", "sehr", "mucho", "muy", "beaucoup", "tres", "très", "molto",
                           "muito", "很", "非常", "多一些"]
         static let less = ["less", "weniger", "menos", "moins", "meno", "少"]
-        static let no = ["no", "without", "remove", "turn off", "kein", "ohne", "sin", "quita", "sans", "enleve", "enlève", "senza",
-                         "togli", "sem", "tira", "去掉", "关掉", "不要"]
+        static let no = ["no", "without", "remove", "turn off", "kein", "ohne", "sin", "quita", "quitar", "sans", "enleve", "enlever", "senza",
+                         "togli", "togliere", "sem", "tira", "tirar", "去掉", "关掉", "不要"]
         static let undo = ["undo", "take that back", "go back", "revert", "ruckgangig", "rückgängig", "zuruck", "zurück", "deshacer",
                            "deshaz", "annuler", "annule", "annulla", "desfazer", "desfaz", "撤销", "还原"]
         static let newTake = ["new take", "start over", "from scratch", "neuer take", "neue version", "nueva toma", "nouvelle prise",
@@ -125,7 +219,7 @@ enum OfflineChat {
                              "piu forte", "più forte", "mais alto", "mais forte", "大声", "响一点"]
         static let softer = ["softer", "quieter", "turn down", "lower", "leiser", "mas suave", "más suave", "mas bajo", "más bajo",
                              "plus doux", "moins fort", "piu piano", "più piano", "piu basso", "più basso", "mais baixo",
-                             "mais suave", "小声", "轻一点", "柔和"]
+                             "mais suave", "小声", "轻一点", "柔"]
         static let mute = ["mute", "silence the", "stumm", "silencia", "muet", "coupe", "muto", "silenzia", "mudo", "静音"]
         static let unmute = ["unmute", "bring back", "laut schalten", "reactiva", "remets", "riattiva", "reativa", "取消静音"]
         static let busier = ["busier", "more notes", "fuller", "more going on", "mehr noten", "voller", "mas notas", "más notas",

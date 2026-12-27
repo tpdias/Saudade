@@ -433,6 +433,7 @@ private struct TalkChangeRow: View {
         case .background: "cloud.rain"
         case .vinyl: "record.circle"
         case .wobble, .pump, .tape, .warmth, .reverb, .echo, .grit: "dial.medium"
+        case .sound, .synth, .start, .fade, .punch, .shimmer, .tremble, .width, .low, .high: "waveform"
         case .rewrite, .newTake, .style: "sparkles"
         case .extend: "arrow.right.to.line"
         case .addTrack, .removeTrack: "plus.square.on.square"

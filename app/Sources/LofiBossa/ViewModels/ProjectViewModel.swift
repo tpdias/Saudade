@@ -1090,6 +1090,7 @@ final class ProjectViewModel {
         sectionSelection = nil
         resetMixUndo()
         isMixerOpen = true
+        MixerInvitation.shared.answer()
     }
 
     func closeMixer() {
@@ -1203,7 +1204,7 @@ final class ProjectViewModel {
     func soundName(_ id: TrackID) -> String {
         if let saved = savedSound(id) { return saved.name }
         guard let sound = shownSound(id) else { return localizedName("Natural") }
-        return sound.readyMade(for: id).map { localizedName($0.name) } ?? L("My Sound")
+        return sound.readyMade(for: id).map(\.title) ?? L("My Sound")
     }
 
     /// A ready-made sound takes the place of everything set before. One step of undo.
@@ -1250,14 +1251,18 @@ final class ProjectViewModel {
     /// Sets controls by hand; nil, or the value the pad has anyway, gives one back to the pad.
     func setControls(_ values: [SoundControl: Double?], for id: TrackID) {
         guard mixBlocker == nil else { return }
+        setSound(sound(of: id, setting: values), for: id)
+        if !isHearingPhrase { playPhrase(of: id) }
+    }
+    /// The instrument's sound with these controls set, as `setSound` takes it.
+    func sound(of id: TrackID, setting values: [SoundControl: Double?]) -> TrackSound? {
         var sound = displayedSnapshot?.track(id).sound ?? TrackSound()
         let pad = TrackSound(pad: sound.pad).values(for: id)
         for (control, value) in values {
             let value = value.map { min(max($0, control.range.lowerBound), control.range.upperBound) }
             sound[control] = value == pad[control] ? nil : value
         }
-        setSound(sound == TrackSound() ? nil : sound, for: id)
-        if !isHearingPhrase { playPhrase(of: id) }
+        return sound == TrackSound() ? nil : sound
     }
 
     /// Warmth, Grit, Echo, Reverb and Pan, heard like the controls above.
@@ -1290,6 +1295,10 @@ final class ProjectViewModel {
         store.add(SavedSound(name: name.isEmpty ? suggestedSoundName(id) : name, of: track))
     }
     func pick(_ saved: SavedSound) {
+        change(to: saved)
+        playPhrase(of: saved.track)
+    }
+    func change(to saved: SavedSound) {
         guard mixBlocker == nil else { return }
         endCompare()
         endMixGesture()
@@ -1300,17 +1309,16 @@ final class ProjectViewModel {
             $0.effects.pan = pan
         }
         endMixGesture()
-        playPhrase(of: saved.track)
     }
 
-    private func change(to sound: TrackSound, for id: TrackID) {
+    func change(to sound: TrackSound, for id: TrackID) {
         guard mixBlocker == nil else { return }
         endCompare()
         endMixGesture()   // however quickly they follow each other, each is a step
         setSound(sound == TrackSound() ? nil : sound, for: id)
         endMixGesture()
     }
-    private func endCompare() {
+    func endCompare() {
         guard isComparing else { return }
         isComparing = false
         pushMixToAudio()

@@ -4,6 +4,8 @@ import Foundation
 struct ReadyMadeSound: Hashable {
     /// The English name, which is also what identifies it.
     let name: String
+    /// The name in the reader's language. "Muted" alone means silenced in the rest of the app.
+    var title: String { name == "Muted" ? L("Muted (sound)") : localizedName(name) }
     let spot: TrackSound.Place
     let values: SoundValues
 
