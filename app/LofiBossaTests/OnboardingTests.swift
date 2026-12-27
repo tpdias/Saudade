@@ -695,6 +695,46 @@ final class OnboardingTests: XCTestCase {
         song.teardown()
     }
 
+    /// The last page says what they made one at a time, then celebrates, then says what comes next.
+    func testTheEndingBuildsUp() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient()), onboarding = session.onboarding
+        toNote(session)
+        try moveTheNote(session)
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .talk)
+        let celebrated = onboarding.celebrationCount
+        onboarding.hearsFirst = true
+        onboarding.skipStep()
+        XCTAssertEqual(onboarding.step, .yours)
+        XCTAssertEqual(onboarding.made, [.memory, .note])
+        XCTAssertEqual(onboarding.saidCount, 0)
+        await waitUntil { onboarding.saidCount == 1 }
+        XCTAssertEqual(onboarding.celebrationCount, celebrated)
+        await waitUntil { onboarding.saidCount == 2 }
+        await waitUntil { onboarding.celebrationCount == celebrated + 1 }
+        XCTAssertEqual(onboarding.celebration?.kind, .finale)
+        XCTAssertFalse(onboarding.isEndTold, "nothing beside it")
+        await waitUntil { onboarding.isEndTold }
+        onboarding.next()
+        XCTAssertNil(onboarding.step)
+        session.pauseAll()
+    }
+
+    /// Done in the middle of it leaves nothing behind.
+    func testTheEndingCanBeLeftEarly() async throws {
+        let session = AppSession(store: store, generator: FakeGeneratorClient()), onboarding = session.onboarding
+        toNote(session)
+        onboarding.skipStep()
+        onboarding.hearsFirst = true
+        onboarding.skipStep()
+        let celebrated = onboarding.celebrationCount
+        onboarding.next()
+        XCTAssertNil(onboarding.step)
+        try? await Task.sleep(for: .milliseconds(1500))
+        XCTAssertEqual(onboarding.celebrationCount, celebrated)
+        session.pauseAll()
+    }
+
     func testTheNotesNameHasNoOctave() {
         XCTAssertEqual(TutorialNoteMark.name(67), "G")
         XCTAssertEqual(TutorialNoteMark.name(5), "F")
