@@ -224,8 +224,9 @@ final class ProjectViewModel {
     private var currentIndex: Int? { project.versions.firstIndex { $0.id == project.currentVersionID } }
     /// While a piano roll is open, Undo / Redo step through that session's note edits (the
     /// version list stays put until the roll closes); otherwise they move the version pointer.
-    var canUndo: Bool { isPianoRollOpen ? canUndoNoteEdit : canUndoVersion }
-    var canRedo: Bool { isPianoRollOpen ? canRedoNoteEdit : canRedoVersion }
+    /// In the Mixer they step through its changes and never touch the take.
+    var canUndo: Bool { isPianoRollOpen ? canUndoNoteEdit : isMixerOpen ? canUndoMix : canUndoVersion }
+    var canRedo: Bool { isPianoRollOpen ? canRedoNoteEdit : isMixerOpen ? canRedoMix : canRedoVersion }
     var canUndoVersion: Bool { undoVersionIndex != nil }
     var canRedoVersion: Bool { redoVersionIndex != nil }
 
@@ -705,9 +706,9 @@ final class ProjectViewModel {
     // MARK: Versions (history)
 
     /// ⌘Z, the toolbar Undo buttons and the iPhone roll's Undo: a note edit while a roll is
-    /// open, otherwise the previous version.
-    func undo() { isPianoRollOpen ? undoNoteEdit() : undoVersion() }
-    func redo() { isPianoRollOpen ? redoNoteEdit() : redoVersion() }
+    /// open, a change to the mix in the Mixer, otherwise the previous version.
+    func undo() { isPianoRollOpen ? undoNoteEdit() : isMixerOpen ? undoMix() : undoVersion() }
+    func redo() { isPianoRollOpen ? redoNoteEdit() : isMixerOpen ? redoMix() : redoVersion() }
 
     func undoVersion() {
         guard !isPianoRollOpen, let undone = project.currentVersionID, let target = undoVersionIndex else { return }
@@ -940,6 +941,7 @@ final class ProjectViewModel {
         if project.style != oldStyle { generator.prepare(style: project.style) }
         listeningVersionID = nil
         if versionChanged { sectionSelection = nil }
+        resetMixUndo()   // Talk's own Undo covers what it changed
         persist()
         if let s = project.currentSnapshot { loadIntoAudio(s, resumeIfPlaying: isPlaying) }
     }
@@ -951,6 +953,8 @@ final class ProjectViewModel {
 
     private func mutateCurrentTrack(_ id: TrackID, _ body: (inout Track) -> Void) {
         guard mixBlocker == nil else { return }
+        let before = mixState
+        defer { recordMix(from: before) }
         // A take being written shows (and plays) its own copy of the mix: change it too, so the
         // keys answer now; each part that lands carries the current take's mix over again.
         if var take = writingTake, let ti = take.tracks.firstIndex(where: { $0.id == id }) {
@@ -996,6 +1000,8 @@ final class ProjectViewModel {
 
     func setEffects(_ effects: MixEffects) {
         guard mixBlocker == nil else { return }
+        let before = mixState
+        defer { recordMix(from: before) }
         writingTake?.effects = effects
         guard let vi = currentIndex else { return }
         let old = project.versions[vi].snapshot.effects
@@ -1050,6 +1056,105 @@ final class ProjectViewModel {
             e.background = background
             setEffects(e)
         }
+    }
+
+    // MARK: The Mixer
+
+    /// The Mixer shows in the notes' place. It and the piano roll are never open together.
+    private(set) var isMixerOpen = false
+    /// The Mixer asked for the song's own mix: the Sound tab scrolls to it and turns this off.
+    var wantsSongMix = false
+    /// How many Mixers are on screen: while there is one, meters and waves are kept up to date.
+    /// Two for a moment when the Duo opens or closes, as the new layout comes before the old goes.
+    @ObservationIgnored private var mixersOnScreen = 0 { didSet { audio.isMetering = isMetering } }
+    var isMetering: Bool { mixersOnScreen > 0 }
+    func mixerAppeared() { mixersOnScreen += 1 }
+    func mixerDisappeared() { mixersOnScreen = max(mixersOnScreen - 1, 0) }
+
+    /// Not under the tutorial, whose steps point at the notes.
+    var canOpenMixer: Bool { writingBlocker == nil }
+
+    func openMixer() {
+        guard canOpenMixer, !isMixerOpen else { return }
+        if isPianoRollOpen { closeEditor() }
+        sectionSelection = nil
+        resetMixUndo()
+        isMixerOpen = true
+    }
+
+    func closeMixer() {
+        guard isMixerOpen else { return }
+        isMixerOpen = false
+        resetMixUndo()
+    }
+
+    func showSongMix() {
+        inspectorTab = .sound
+        wantsSongMix = true
+    }
+
+    /// The changes made in the Mixer since it opened (most recent last), and the ones undone.
+    /// They belong to the version they were made on: with another one current they don't apply.
+    private(set) var mixUndoStack: [MixStep] = []
+    private(set) var mixRedoStack: [MixStep] = []
+    @ObservationIgnored private var mixStepsVersion: Version.ID?
+    @ObservationIgnored private var isInMixGesture = false
+    /// Until when another change of the same kind belongs to the last step. (Sliders outside the
+    /// Mixer don't say when a drag ends.)
+    @ObservationIgnored private var mixStepGrowsUntil = Date.distantPast
+    static let maxMixUndoSteps = 200
+
+    var canUndoMix: Bool { isMixerOpen && mixBlocker == nil && !mixUndoStack.isEmpty && mixStepsVersion == project.currentVersionID }
+    var canRedoMix: Bool { isMixerOpen && mixBlocker == nil && !mixRedoStack.isEmpty && mixStepsVersion == project.currentVersionID }
+
+    private var mixState: MixState? { project.currentSnapshot.map(MixState.init) }
+
+    /// Changes until `endMixGesture()` (one drag) undo as a single step.
+    func beginMixGesture() { isInMixGesture = true; mixStepGrowsUntil = .distantPast }
+    func endMixGesture() { isInMixGesture = false; mixStepGrowsUntil = .distantPast }
+
+    private func recordMix(from before: MixState?) {
+        guard isMixerOpen, let before, let after = mixState, let change = MixChange(from: before, to: after) else { return }
+        if mixStepsVersion != project.currentVersionID {
+            mixUndoStack = []; mixRedoStack = []
+            mixStepsVersion = project.currentVersionID
+        }
+        let grows = change.isGradual && mixUndoStack.last?.change == change && mixRedoStack.isEmpty && mixStepGrowsUntil > .now
+        if !grows {
+            mixUndoStack.append(MixStep(state: before, change: change))
+            if mixUndoStack.count > Self.maxMixUndoSteps { mixUndoStack.removeFirst() }
+            mixRedoStack = []
+        }
+        mixStepGrowsUntil = isInMixGesture ? .distantFuture : .now.addingTimeInterval(0.8)
+    }
+
+    private func undoMix() {
+        guard canUndoMix, let now = mixState, let step = mixUndoStack.popLast() else { return }
+        mixRedoStack.append(MixStep(state: now, change: step.change))
+        restore(step.state)
+    }
+
+    private func redoMix() {
+        guard canRedoMix, let now = mixState, let step = mixRedoStack.popLast() else { return }
+        mixUndoStack.append(MixStep(state: now, change: step.change))
+        restore(step.state)
+    }
+
+    private func restore(_ mix: MixState) {
+        guard let vi = currentIndex else { return }
+        endMixGesture()
+        let old = project.versions[vi].snapshot.effects
+        mix.apply(to: &project.versions[vi].snapshot)
+        if var take = writingTake { mix.apply(to: &take); writingTake = take }
+        persist()
+        pushMixToAudio()
+        if old.wobble != mix.effects.wobble || old.pump != mix.effects.pump { scheduleTapeReload() }
+    }
+
+    private func resetMixUndo() {
+        mixUndoStack = []
+        mixRedoStack = []
+        endMixGesture()
     }
 
     private func pushMixToAudio() {
@@ -1195,6 +1300,7 @@ final class ProjectViewModel {
             if editingTrack == track { return }   // already editing it: keep the session and its undo steps
             closeEditor()                         // another track: that session becomes its version first
         }
+        closeMixer()
         editingTrack = track
         editingSnapshotBeforeSession = project.currentSnapshot
         isPianoRollOpen = true
@@ -1531,6 +1637,7 @@ final class ProjectViewModel {
     func rebuildAudio() {
         pause()
         audio = AudioEngine()
+        audio.isMetering = isMetering
         listenToAudio()
         if let snapshot = displayedSnapshot { loadIntoAudio(snapshot) }
     }
@@ -1564,11 +1671,13 @@ final class ProjectViewModel {
     /// is open; nil when there is nothing to undo.
     var undoTitle: String? {
         if isPianoRollOpen { return noteUndoTitle }
+        if isMixerOpen { return canUndoMix ? mixUndoStack.last?.change.title : nil }
         return canUndoVersion ? currentIndex.map { project.versions[$0].kind.title } : nil
     }
     /// The version Redo would step forward to, or the note edit it would bring back.
     var redoTitle: String? {
         if isPianoRollOpen { return noteRedoTitle }
+        if isMixerOpen { return canRedoMix ? mixRedoStack.last?.change.title : nil }
         return redoVersionIndex.map { project.versions[$0].kind.title }
     }
 

@@ -32,7 +32,7 @@ struct PhoneTrackCard: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var track: Track { model.displayedSnapshot?.track(id) ?? Track(id: id, instrument: id.defaultInstrument) }
-    private var binding: Binding<Track> { phoneTrackBinding(model, id) }
+    private var binding: Binding<Track> { trackBinding(model, id) }
     private var isRewriting: Bool { model.rewritingTrack == id }
     private var isDimmed: Bool { model.isDimmedBySolo(id) }
     private var duration: Double { max(model.duration, 1) }
@@ -331,12 +331,13 @@ struct PhoneHatch: View {
 /// The floating glass transport (components/Transport, iPhone): 64 pt, `radius-card`, system
 /// glass tinted with the transport colour so it reads as the end of the stage. Back to start,
 /// the 56 pt play disc and Loop on the left; the time (`timecode`, current in `stage-ink`,
-/// duration in `stage-ink-2`); Sound and Versions on the right. No generator state when all is
+/// duration in `stage-ink-2`); the Mixer and Versions on the right. No generator state when all is
 /// well. At accessibility sizes the time shows the current time only.
 struct PhoneTransport: View {
     @Bindable var model: ProjectViewModel
-    /// nil where Sound and Versions are already on screen (the open Duo).
-    var onSound: (() -> Void)? = nil
+    /// Opens the Mixer (closes it, on the open Duo). nil in the Mixer itself.
+    var onMixer: (() -> Void)? = nil
+    /// nil where Versions is already on screen (the open Duo) and in the Mixer.
     var onVersions: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.saudadeStyle) private var style
@@ -385,11 +386,14 @@ struct PhoneTransport: View {
                 .padding(.leading, SaudadeSpace.s4)
             Spacer(minLength: 0)
 
-            if let onSound {
-                Button(action: onSound) { Image(systemName: "slider.horizontal.3") }
-                    .buttonStyle(PhoneStageIconStyle())
-                    .accessibilityLabel("Sound")
-                    .accessibilityIdentifier("sound")
+            if let onMixer {
+                Button(action: onMixer) { Image(systemName: "slider.vertical.3") }
+                    .buttonStyle(PhoneStageIconStyle(isOn: model.isMixerOpen))
+                    .disabled(!model.canOpenMixer)
+                    .accessibilityLabel("Mixer")
+                    .accessibilityHint("The sound of each instrument and of the whole song")
+                    .accessibilityAddTraits(model.isMixerOpen ? .isSelected : [])
+                    .accessibilityIdentifier("mixer")
             }
             if let onVersions {
                 Button(action: onVersions) { Image(systemName: "clock.arrow.circlepath") }

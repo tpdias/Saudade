@@ -83,7 +83,7 @@ private struct HiddenToolbarBackground: ViewModifier {
 // MARK: - The screen (Mac and iPad)
 
 /// Band, banners, stage and transport, shared by the Mac and the iPad. The band compacts to
-/// 56 pt when the screen is short or the piano roll is open.
+/// 56 pt when the screen is short, or the piano roll or the Mixer is open.
 struct ProjectScreen: View {
     @Bindable var model: ProjectViewModel
     var metrics: StageMetrics = .current
@@ -93,7 +93,7 @@ struct ProjectScreen: View {
     @State private var choosingImage = false
 
     private var snapshot: SongSnapshot? { model.displayedSnapshot }
-    private var bandCompact: Bool { model.isPianoRollOpen || height < SaudadeSize.bandCollapseBelowHeight - 52 }
+    private var bandCompact: Bool { model.isPianoRollOpen || model.isMixerOpen || height < SaudadeSize.bandCollapseBelowHeight - 52 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -117,7 +117,9 @@ struct ProjectScreen: View {
             }
             banner
             Group {
-                if let snapshot {
+                if let snapshot, model.isMixerOpen {
+                    MixerStage(model: model, snapshot: snapshot, metrics: metrics)
+                } else if let snapshot {
                     StageView(model: model, snapshot: snapshot, metrics: metrics)
                 } else {
                     EmptyStage(model: model, metrics: metrics)
@@ -448,7 +450,7 @@ private struct StageView: View {
     private func row(_ id: TrackID, compact: Bool, index: Int) -> some View {
         let beat = snapshot.beatGrid?.beat ?? 0.5
         return TrackRowView(
-            track: trackBinding(id), duration: duration, window: window, grid: snapshot.beatGrid,
+            track: trackBinding(model, id), duration: duration, window: window, grid: snapshot.beatGrid,
             metrics: metrics,
             isSelected: compact ? model.editingTrack == id : model.selectedTrack == id,
             isDimmedBySolo: model.isDimmedBySolo(id),
@@ -491,23 +493,6 @@ private struct StageView: View {
                 case .rewrite: model.rewriteSection()
                 case .clear: model.clearSectionSelection()
                 }
-            }
-        )
-    }
-
-    private func trackBinding(_ id: TrackID) -> Binding<Track> {
-        Binding(
-            get: { model.displayedSnapshot?.track(id) ?? Track(id: id, instrument: id.defaultInstrument) },
-            set: { new in
-                let old = model.displayedSnapshot?.track(id)
-                if new.isMuted != old?.isMuted { model.setMuted(new.isMuted, for: id) }
-                if new.isSoloed != old?.isSoloed { model.setSoloed(new.isSoloed, for: id) }
-                if new.volume != old?.volume { model.setVolume(new.volume, for: id) }
-                if new.instrument != old?.instrument { model.setInstrument(new.instrument, for: id) }
-                if new.effects != old?.effects { model.setTrackEffects(new.effects, for: id) }
-                if new.busyness != old?.busyness { model.setTrackBusyness(new.busyness, for: id) }
-                if new.noteLength != old?.noteLength { model.setTrackNoteLength(new.noteLength, for: id) }
-                if new.isLocked != old?.isLocked { model.setLocked(new.isLocked, for: id) }
             }
         )
     }
@@ -736,4 +721,21 @@ struct AnyLabelStyle: LabelStyle {
     private let make: (Configuration) -> AnyView
     init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
+}
+
+/// A track of the song on screen; what changes goes through the model, one setter each.
+@MainActor func trackBinding(_ model: ProjectViewModel, _ id: TrackID) -> Binding<Track> {
+    Binding(
+        get: { model.displayedSnapshot?.track(id) ?? Track(id: id, instrument: id.defaultInstrument) },
+        set: { new in
+            let old = model.displayedSnapshot?.track(id)
+            if new.isMuted != old?.isMuted { model.setMuted(new.isMuted, for: id) }
+            if new.isSoloed != old?.isSoloed { model.setSoloed(new.isSoloed, for: id) }
+            if new.volume != old?.volume { model.setVolume(new.volume, for: id) }
+            if new.instrument != old?.instrument { model.setInstrument(new.instrument, for: id) }
+            if new.effects != old?.effects { model.setTrackEffects(new.effects, for: id) }
+            if new.busyness != old?.busyness { model.setTrackBusyness(new.busyness, for: id) }
+            if new.noteLength != old?.noteLength { model.setTrackNoteLength(new.noteLength, for: id) }
+            if new.isLocked != old?.isLocked { model.setLocked(new.isLocked, for: id) }
+        })
 }

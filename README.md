@@ -39,6 +39,7 @@ No server, no account, no internet.
 - **Seven tracks.** Piano, guitar, bass and drums always, plus optional Keys & Pads, Lead and Vibes.
 - **Edit sections** of a lane: cut, copy, paste, duplicate, delete, move (`⌘X ⌘C ⌘V ⌘D`, `⌫`).
 - **Piano roll**: select, draw, move, resize, snap to the beat grid, zoom, follow the playhead, and drag loudness stems. Notes sound as you touch them.
+- **Mixer.** Notes and Mixer are two sides of the same song (`⌥⌘X` on the Mac, a page of its own on the iPhone): a channel per instrument with its live wave, a lava lamp for the volume, level, pan, mute, solo and lock. Undo there steps through sound changes, one per drag, and never touches the take.
 - **Mix and effects.** Mute, solo, volume and instrument per track. Warmth, Grit, Echo, Reverb and Pan per track, and master Warmth, Reverb and Vinyl.
 - **Clean songs.** After the model writes, every part is tidied (chord sizes, repeats, rests, a notes-per-second cap) and the parts are arranged against each other, so they don't all play at once.
 - **Export** WAV, M4A or MIDI, for the whole song or a loop, or a video with the song mixed in.
@@ -247,7 +248,7 @@ ignores it and only the Xcode build picks it up).
 
 Help ▸ Keyboard Shortcuts (⌘/) lists them all, and so does Credits & Settings. The menus carry them: Edit (⌘Z / ⇧⌘Z step through
 versions and name what they undo), Song (⌘↩ new take, ⌘T talk), Transport (⌘[ ⌘] nudge the playhead), Track (⌘1–⌘7 pick a
-track; ⌥⌘M mute, ⌥⌘S solo, ⌥⌘P piano roll, ⌘R rewrite), View (⌥⌘I inspector). Section and
+track; ⌥⌘M mute, ⌥⌘S solo, ⌥⌘P piano roll, ⌘R rewrite), View (⌥⌘I inspector, ⌥⌘X Mixer). Section and
 piano-roll keys work when those have focus.
 
 ## Tests

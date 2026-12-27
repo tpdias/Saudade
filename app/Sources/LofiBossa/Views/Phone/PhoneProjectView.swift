@@ -3,11 +3,10 @@ import SwiftUI
 #if os(iOS)
 /// The sheets the project screen can show (components/Sheet). One at a time.
 enum PhoneSheet: Identifiable, Hashable {
-    case track(TrackID), sound, versions, export, log, nextTake, addTracks, talk
+    case track(TrackID), versions, export, log, nextTake, addTracks, talk
     var id: String {
         switch self {
         case .track(let t): "track-\(t.rawValue)"
-        case .sound: "sound"
         case .versions: "versions"
         case .export: "export"
         case .log: "log"
@@ -21,8 +20,8 @@ enum PhoneSheet: Identifiable, Hashable {
 /// The iPhone project screen on Saudade: the StyleBand (148 pt, collapsing to 52 as the cards
 /// scroll), a quiet status line only when something isn't fine, the ruler, the TrackCards on the
 /// canvas and the floating glass transport. The band's actions live in the toolbar: Undo,
-/// Generate New Take (the one primary; Queue Another Take and Stop while one is written) and More. Sound, Versions, Track, Export and Next Take
-/// are sheets; Edit Notes pushes the piano roll.
+/// Generate New Take (the one primary; Queue Another Take and Stop while one is written) and More. Versions, Track, Export and Next Take
+/// are sheets; Edit Notes pushes the piano roll, and the transport's Mixer button the Mixer.
 struct PhoneProjectView: View {
     @Bindable var model: ProjectViewModel
     @Environment(ProjectStore.self) private var store
@@ -87,7 +86,7 @@ struct PhoneProjectView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            PhoneTransport(model: model, onSound: { sheet = .sound }, onVersions: { sheet = .versions })
+            PhoneTransport(model: model, onMixer: model.openMixer, onVersions: { sheet = .versions })
                 .padding(.horizontal, SaudadeSpace.s16)
                 .padding(.bottom, SaudadeSpace.s4)
         }
@@ -115,6 +114,7 @@ struct PhoneProjectView: View {
                 PhonePianoRollView(model: model, track: track)
             }
         }
+        .navigationDestination(isPresented: mixerIsOpen) { PhoneMixerView(model: model) }
         .alert("Rename", isPresented: $renaming) {
             TextField("Name", text: $draftName)
             Button("Cancel", role: .cancel) {}
@@ -139,7 +139,6 @@ struct PhoneProjectView: View {
         .onChange(of: sheet) { _, new in
             // Opening the Duo with a sheet up: its panel shows the same thing.
             switch new {
-            case .sound: model.inspectorTab = .sound
             case .versions: model.inspectorTab = .versions
             case .talk: model.inspectorTab = .talk
             default: break
@@ -158,11 +157,11 @@ struct PhoneProjectView: View {
         }
         .onAppear {
             if let i = CommandLine.arguments.firstIndex(of: "--phone-sheet"), CommandLine.arguments.count > i + 1 {
-                // `--phone-sheet sound|versions|export|track|next` opens a sheet, for screenshot checks.
+                // `--phone-sheet mixer|versions|export|track|next` opens a sheet (or the Mixer), for screenshot checks.
                 Task {
                     try? await Task.sleep(for: .seconds(1.5))
                     switch CommandLine.arguments[i + 1] {
-                    case "sound": sheet = .sound
+                    case "mixer": model.openMixer()
                     case "versions": sheet = .versions
                     case "export": sheet = .export
                     case "track": sheet = .track(.piano)
@@ -332,7 +331,6 @@ struct PhoneProjectView: View {
                     sheet = nil
                     Task { try? await Task.sleep(for: .milliseconds(350)); model.openEditor(for: id) }
                 })
-            case .sound: PhoneSoundSheet(model: model)
             case .versions: PhoneVersionsSheet(model: model)
             case .export: PhoneExportSheet(model: model)
             case .log: PhoneLogSheet(model: model)
@@ -351,6 +349,10 @@ struct PhoneProjectView: View {
         .presentationDragIndicator(.visible)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .saudadeStyle(model.project.style)
+    }
+
+    private var mixerIsOpen: Binding<Bool> {
+        Binding(get: { model.isMixerOpen }, set: { if !$0 { model.closeMixer() } })
     }
 
     private var rollIsOpen: Binding<Bool> {
@@ -652,22 +654,5 @@ struct PhoneRuler: View {
         }
         .accessibilityHidden(true)
     }
-}
-
-/// Binds a track's mix fields to the view model's setters (the same split the Mac stage uses).
-@MainActor func phoneTrackBinding(_ model: ProjectViewModel, _ id: TrackID) -> Binding<Track> {
-    Binding(
-        get: { model.displayedSnapshot?.track(id) ?? Track(id: id, instrument: id.defaultInstrument) },
-        set: { new in
-            let old = model.displayedSnapshot?.track(id)
-            if new.isMuted != old?.isMuted { model.setMuted(new.isMuted, for: id) }
-            if new.isSoloed != old?.isSoloed { model.setSoloed(new.isSoloed, for: id) }
-            if new.volume != old?.volume { model.setVolume(new.volume, for: id) }
-            if new.instrument != old?.instrument { model.setInstrument(new.instrument, for: id) }
-            if new.effects != old?.effects { model.setTrackEffects(new.effects, for: id) }
-            if new.busyness != old?.busyness { model.setTrackBusyness(new.busyness, for: id) }
-            if new.noteLength != old?.noteLength { model.setTrackNoteLength(new.noteLength, for: id) }
-            if new.isLocked != old?.isLocked { model.setLocked(new.isLocked, for: id) }
-        })
 }
 #endif

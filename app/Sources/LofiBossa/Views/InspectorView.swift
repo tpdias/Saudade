@@ -36,6 +36,19 @@ struct SoundTab: View {
     }
 
     var body: some View {
+        ScrollViewReader { reader in
+            tab.task(id: model.wantsSongMix) {
+                guard model.wantsSongMix else { return }
+                try? await Task.sleep(for: .milliseconds(50))   // once laid out, if it has just appeared
+                withAnimation { reader.scrollTo(Self.mix, anchor: .top) }
+                model.wantsSongMix = false
+            }
+        }
+    }
+
+    private static let mix = "mix"
+
+    private var tab: some View {
         StillAwareScroll {
             VStack(alignment: .leading, spacing: SaudadeSpace.s20) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -105,6 +118,7 @@ struct SoundTab: View {
                                symbol: "recordingtape", amount: binding(\.tape), defaultValue: defaults.tape)
                 }
                 .disabled(model.mixBlocker != nil)
+                .id(Self.mix)
                 BackgroundSoundSection(model: model)
                     .disabled(model.mixBlocker != nil)
             }

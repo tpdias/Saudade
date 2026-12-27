@@ -24,6 +24,8 @@ final class AudioEngine {
     private var beat = AudioEngine.beat(of: nil)
     private static func beat(of song: SongSnapshot?) -> Double { 60 / (song?.tempo ?? 90) }
     private let trackMix = AVAudioMixerNode()
+    /// Always neutral, so it changes nothing: it is there for its level, the whole song's.
+    private let songMeter = SoundStrip()
     /// The master tone: band 0 the tape's high-pass, 1 the Warmth low-pass, 2 the tape's low-mid
     /// bump. The tape bands are bypassed at `tape` 0, leaving exactly the old Warmth filter.
     private let masterEQ = AVAudioUnitEQ(numberOfBands: 3)
@@ -120,7 +122,7 @@ final class AudioEngine {
 
     private func buildGraph() {
         let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
-        for node in [trackMix, masterEQ, saturation, reverb, vinyl.node, background.node, masterMix, limiter] as [AVAudioNode] { engine.attach(node) }
+        for node in [trackMix, masterEQ, saturation, reverb, vinyl.node, background.node, masterMix, limiter, songMeter.node] as [AVAudioNode] { engine.attach(node) }
         for id in TrackID.allCases {
             let sampler = AVAudioUnitSampler()
             let strip = SoundStrip(), chain = TrackChain()
@@ -139,7 +141,8 @@ final class AudioEngine {
         engine.connect(saturation, to: reverb, format: format)
         for node in [reverb, vinyl.node, background.node] as [AVAudioNode] { engine.connect(node, to: masterMix, format: format) }
         engine.connect(masterMix, to: limiter, format: format)
-        engine.connect(limiter, to: engine.mainMixerNode, format: format)
+        engine.connect(limiter, to: songMeter.node, format: format)
+        engine.connect(songMeter.node, to: engine.mainMixerNode, format: format)
 
         let highPass = masterEQ.bands[0], lowPass = masterEQ.bands[1], bump = masterEQ.bands[2]
         highPass.filterType = .highPass
@@ -271,8 +274,23 @@ final class AudioEngine {
             synthLevel: SoundLevels.synth(id, program: program, in: soundBank), beat: beat)
     }
 
-    /// The strip of a track, for the level meter and the wave on screen.
     func strip(for id: TrackID) -> SoundStrip? { strips[id] }
+
+    /// Whether the Mixer's meters are on screen; off, they cost nothing.
+    var isMetering = false {
+        didSet { for strip in strips.values { strip.isWatched = isMetering }; songMeter.isWatched = isMetering }
+    }
+    /// The latest `count` samples of a track, oldest first; nil when nothing plays.
+    func wave(of id: TrackID, count: Int) -> [Float]? {
+        guard let engine = engineStorage, engine.isRunning else { return nil }
+        return strips[id]?.wave(count)
+    }
+    /// How loud a track is right now, after its fader (0...1, full scale); nil: the whole song.
+    func peak(of id: TrackID?) -> Double {
+        guard let engine = engineStorage, engine.isRunning else { return 0 }
+        guard let id else { return Double(songMeter.peak) }
+        return Double((strips[id]?.peak ?? 0) * (samplers[id]?.volume ?? 0))
+    }
 
     /// Decibels to turn a program down by. GeneralUser GS (iPhone and iPad) has a few that are far
     /// louder than the rest: a grand piano chord came out over full scale by itself. These bring
