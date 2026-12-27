@@ -97,6 +97,20 @@ struct PhoneTrackCard: View {
     }
 
     @ViewBuilder private var controls: some View {
+            Button { model.openInstrument(id) } label: {
+                SoundPicture(track: id, sound: track.sound)
+                    .frame(width: 30, height: 16)
+                    .frame(width: 40, height: 32)
+                    .background(Color.stageInk.opacity(0.1), in: RoundedRectangle(cornerRadius: SaudadeRadius.control, style: .continuous))
+                    .frame(width: SaudadeSize.Phone.hit, height: SaudadeSize.Phone.hit)
+                    .contentShape(Rectangle())
+            }
+                .buttonStyle(PhonePressStyle())
+                .environment(\.colorScheme, .dark)
+                .accessibilityLabel(L("Shape the sound of \(id.title)"))
+                .accessibilityValue(model.soundName(id))
+                .accessibilityIdentifier("shape-\(id.rawValue)")
+                .disabled(!hasSong || !model.canOpenMixer)
             Toggle(isOn: binding.isMuted) { Text("M").accessibilityHidden(true) }
                 .toggleStyle(PhoneStageKeyStyle(onFill: .stageInk, onInk: style.stage))
                 .accessibilityLabel("Mute \(id.title)")
@@ -125,10 +139,7 @@ struct PhoneTrackCard: View {
             Glyph(id.glyph, line: .stageInk, accent: id.stageColor)
                 .font(.system(size: 20))
                 .frame(width: 24)
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8))
-            layout {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: SaudadeSpace.s4) {
                     TrackShapeCue(track: id, onStage: true)
                     Text(id.title).saudadeFont(.headline).foregroundStyle(Color.stageInk)

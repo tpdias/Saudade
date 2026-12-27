@@ -67,14 +67,17 @@ final class SoundStripUnit: AUAudioUnit {
             let engine = core.engine, count = Int(frames), start = AUEventSampleTime(time.pointee.mSampleTime)
             engine.pointee.readMail()
             var at = 0, next = events, changed = false
-            while let event = next {
-                if event.pointee.head.eventType == .MIDI {
-                    let midi = event.pointee.MIDI
+            // Only as much of an event is read as it has: `event.pointee` would be the size of the
+            // largest kind, and a note at the very end of the engine's memory is followed by nothing.
+            while let event = next.map({ UnsafeRawPointer($0) }) {
+                let head = event.assumingMemoryBound(to: AURenderEventHeader.self)
+                if head.pointee.eventType == .MIDI {
+                    let midi = event.assumingMemoryBound(to: AUMIDIEvent.self).pointee
                     let when = min(max(Int(midi.eventSampleTime - start), at), count)
                     if when > at { changed = engine.pointee.render(l + at, r + at, when - at) || changed; at = when }
                     engine.pointee.midi(midi.data.0, midi.data.1, midi.data.2)
                 }
-                next = UnsafePointer(event.pointee.head.next)
+                next = UnsafePointer(head.pointee.next)
             }
             if count > at { changed = engine.pointee.render(l + at, r + at, count - at) || changed }
             // The sampler may say it is silent while the synth isn't.

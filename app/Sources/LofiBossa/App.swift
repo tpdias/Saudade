@@ -304,7 +304,8 @@ enum DevTools {
 
     /// `--demo [style] [length]` creates a project and generates, exactly as the UI would, so
     /// the core flow can be checked (and screenshotted) without clicking. `--sections` and
-    /// `--editor` go on to drive section edits or open the piano roll, `--mixer` opens the Mixer.
+    /// `--editor` go on to drive section edits or open the piano roll, `--mixer` opens the Mixer
+    /// (`--instrument bass` that instrument's page in it).
     @MainActor static func runDemoIfAsked(_ session: AppSession) {
         let args = CommandLine.arguments
         guard let flag = args.firstIndex(of: "--demo") else { return }
@@ -359,6 +360,9 @@ enum DevTools {
                     try? await Task.sleep(for: .milliseconds(200))
                 }
                 session.activeModel?.openMixer()
+                if let i = args.firstIndex(of: "--instrument"), args.count > i + 1, let id = TrackID(rawValue: args[i + 1]) {
+                    session.activeModel?.openInstrument(id)
+                }
             }
         }
         // `--chat "make the drums softer" [--chat "a bit slower" …]` (`--chat-offline` for the

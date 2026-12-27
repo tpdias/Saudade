@@ -117,7 +117,9 @@ struct ProjectScreen: View {
             }
             banner
             Group {
-                if let snapshot, model.isMixerOpen {
+                if let snapshot, let id = model.mixerTrack {
+                    InstrumentStage(model: model, snapshot: snapshot, id: id, metrics: metrics)
+                } else if let snapshot, model.isMixerOpen {
                     MixerStage(model: model, snapshot: snapshot, metrics: metrics)
                 } else if let snapshot {
                     StageView(model: model, snapshot: snapshot, metrics: metrics)
@@ -470,6 +472,7 @@ private struct StageView: View {
             onSeek: { model.clearSectionSelection(); model.seek(to: $0) },   // a click anywhere else deselects
             onSelect: { model.openEditor(for: id) },
             onFocusTrack: { model.selectTrack(id) },
+            onShapeSound: { model.openInstrument(id) },
             onRewrite: { model.rewrite(id) },
             onCancelRewrite: { if model.rewritingTrack == id { model.cancelRewrite() } else { model.dequeueRewrite(id) } },
             onResetEffects: { model.resetTrackEffects(for: id) },
