@@ -40,9 +40,13 @@ enum MixChange: Equatable {
     case instrument(TrackID)
     case mute(TrackID, Bool), solo(TrackID, Bool), lock(TrackID, Bool)
     case songMix
+    /// The sound of several instruments at once.
+    case bandSound
 
     /// nil: nothing changed.
     init?(from before: MixState, to after: MixState) {
+        let shaped = after.tracks.filter { new in before.tracks.contains { $0.id == new.id && $0.sound != new.sound } }
+        if shaped.count > 1 { self = .bandSound; return }
         for new in after.tracks {
             guard let old = before.tracks.first(where: { $0.id == new.id }), old != new else { continue }
             let id = new.id
@@ -67,7 +71,7 @@ enum MixChange: Equatable {
     var isGradual: Bool {
         switch self {
         case .volume, .pan, .effects, .sound, .nextRewrite, .songMix: true
-        case .instrument, .mute, .solo, .lock: false
+        case .instrument, .mute, .solo, .lock, .bandSound: false
         }
     }
 
@@ -83,6 +87,7 @@ enum MixChange: Equatable {
         case .solo(let id, let on): on ? L("Solo \(id.title)") : L("Unsolo \(id.title)")
         case .lock(let id, let on): on ? L("Lock \(id.title)") : L("Unlock \(id.title)")
         case .songMix: L("Song Mix")
+        case .bandSound: L("Band Sound")
         }
     }
 }
