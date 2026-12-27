@@ -275,7 +275,7 @@ enum ChatApplier {
                 let old = model.bandSound
                 guard band != old else { return skip(L("Band Sound"), L("Already \(band.title)")) }
                 model.change(to: band)
-                out.applied.append(AppliedChange(action: .sound, kind: .mix, label: L("Band Sound"),
+                out.applied.append(AppliedChange(action: .sound, kind: .mix, label: L("Sound"),
                                                  before: old?.title, after: band.title))
                 return
             }
