@@ -271,15 +271,25 @@ final class LofiBossaUITests: XCTestCase {
         try audit("radio")
     }
 
-    func testSelectingASectionAndDeletingItMakesAVersion() {
+    /// A new song with a stretch of the bass selected.
+    private func selectASection() {
         makeProjectWithSong()
         let row = trackRow("Bass")
         let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
         let to = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
         from.click(forDuration: 0.1, thenDragTo: to)
-        let delete = app.buttons["Delete"].firstMatch
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "no section bar after dragging on the lane")
-        delete.click()
+        XCTAssertTrue(app.buttons["Delete"].firstMatch.waitForExistence(timeout: 5), "no section bar after dragging on the lane")
+    }
+
+    func testSelectingASectionAndDeletingItMakesAVersion() {
+        selectASection()
+        app.buttons["Delete"].firstMatch.click()
+        XCTAssertTrue(hasVersion(2, timeout: 5))
+    }
+
+    func testTheDeleteKeyDeletesASelectedSection() {
+        selectASection()
+        app.typeKey(.delete, modifierFlags: [])
         XCTAssertTrue(hasVersion(2, timeout: 5))
     }
 }

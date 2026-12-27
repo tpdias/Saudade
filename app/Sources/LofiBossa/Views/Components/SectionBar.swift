@@ -52,6 +52,7 @@ struct SectionBar: View {
         .buttonStyle(SectionBarButtonStyle(height: height - 8))
         .disabled(!enabled)
         .help(help)
+        .accessibilityLabel(Text(title))   // also when only the icon shows
     }
 }
 
