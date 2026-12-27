@@ -13,7 +13,7 @@ enum OfflineChat {
         let last = TrackID.allCases.contains { has(Words.track[$0] ?? [], in: OfflineIdeas.fold(text)) } ? nil : last
         for found in changes(in: clauses(of: OfflineIdeas.fold(text))) {
             for var change in found {
-                if change.track == nil, change.action.needsTrack { change.track = last }
+                if change.lacksTrack { change.track = last }
                 if !all.contains(change) { all.append(change) }
             }
         }

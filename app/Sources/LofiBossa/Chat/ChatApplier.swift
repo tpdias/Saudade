@@ -269,7 +269,7 @@ enum ChatApplier {
                 skip(effectTitle(c.action), L("Say which track"))
             }
         case .sound, .synth, .start, .fade, .punch, .shimmer, .tremble, .width, .low, .high:
-            if c.action == .sound, c.track == nil, let band = BandSound.all.first(where: { $0.name == c.value }) {
+            if let band = c.bandSound {
                 guard p.currentSnapshot != nil else { return skip(L("Band Sound"), L("Write a take first")) }
                 model.endCompare()
                 let old = model.bandSound
