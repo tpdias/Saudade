@@ -1,0 +1,72 @@
+{
+  "configurations": [
+    {
+      "id": "6B0E3C1A-5D0F-4E57-9B0B-0C5C1D6D7A01",
+      "name": "Default",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "targetForVariableExpansion": {
+      "containerPath": "container:LofiBossa.xcodeproj",
+      "identifier": "A10000000000000000000006",
+      "name": "LofiBossa"
+    }
+  },
+  "testTargets": [
+    {
+      "parallelizable": false,
+      "skippedTests": [
+        "AudioEngineTests",
+        "BundledSoundBankTests",
+        "ChatTests\/testTheOnDeviceModelChangesTheSong()",
+        "ExportFeaturesTests\/testExportedFadesStartAndEndNearSilence()",
+        "ExportFeaturesTests\/testExportsAVideoWithTheMusicMixedIn()",
+        "ExportFeaturesTests\/testSeamlessLoopExportHasTheSongsLengthWithoutATail()",
+        "ExportFeaturesTests\/testStemExportWritesOneFilePerNonEmptyTrack()",
+        "InspireTests\/testTheRealModelReadsWordsAndAPicture()",
+        "LibraryRenderTests",
+        "LiveSongTests\/testPauseAllAlsoStopsASongWaitingForItsNextPart()",
+        "LoudnessTests",
+        "MixerTests\/testAPhraseIsHeardWhileTheSongIsStoppedAndEndsWhenItPlays()",
+        "MixerTests\/testTheSongsMeterFollowsWhatIsHeard()",
+        "NewProjectTests\/testEverySoundIsAudibleAndBounded()",
+        "OnboardingTests\/testACardStandsInWhenTheTargetIsGone()",
+        "OnboardingTests\/testTheTutorialsSongStartsOverAtItsEnd()",
+        "OnboardingTests\/testTheWritingStepMovesOnByItself()",
+        "PlaybackRecoveryTests",
+        "PointerTests",
+        "ProjectScreenRenderTests",
+        "ProjectViewModelTests\/testAddingATrackWhilePlayingKeepsThePianoSound()",
+        "ProjectViewModelTests\/testEditingANoteWhilePlayingIsAudible()",
+        "ProjectViewModelTests\/testPickingAnInstrumentWhileStoppedPlaysOneNoteOfIt()",
+        "ProjectViewModelTests\/testPickingInstrumentsWhilePlayingIsAudible()",
+        "ProjectViewModelTests\/testPickingSeveralInstrumentsInARowLeavesThePartHeard()",
+        "ProjectViewModelTests\/testPlayingAfterListeningToAPastVersionIsAudible()",
+        "ProjectViewModelTests\/testPlayingTheCurrentVersionIsAudible()",
+        "ProjectViewModelTests\/testTheAuditionOfAQuickDragIsHeardAfterTheLoad()",
+        "ProjectViewModelTests\/testUndoWhilePlayingIsAudible()",
+        "RadioFeaturesTests\/testThePlayerChangesOver()",
+        "RadioFixesTests\/testPausingAndADeviceChangeKeepsTheMusicForPlay()",
+        "RadioFixesTests\/testThePlayerCarriesOnAfterADeviceChange()",
+        "RadioTests\/testALongNoteAcrossAStretchBoundaryKeepsRinging()",
+        "RadioTests\/testFallingBehindRepeatsInsteadOfGoingSilent()",
+        "RadioTests\/testThePlayerPlaysQueuedAudioAndFreesIt()",
+        "RetryAndExportTests\/testAnExportFailingDuringATakeShowsOnceTheTakeIsDone()",
+        "RetryAndExportTests\/testCancellingAnExportStopsItAndLeavesNoFile()",
+        "RetryAndExportTests\/testTheExportHasTheSongsMix()",
+        "RetryAndExportTests\/testTheFileHasTheWholeSong()",
+        "RetryAndExportTests\/testTheSongPlaysOnWhileItIsExported()",
+        "ShapedSongTests",
+        "SoundLevelTests",
+        "TapeChainTests"
+      ],
+      "target": {
+        "containerPath": "container:LofiBossa.xcodeproj",
+        "identifier": "A77F873330AF3ACF002CF23A",
+        "name": "LofiBossaTests"
+      }
+    }
+  ],
+  "version": 1
+}

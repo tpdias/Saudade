@@ -255,18 +255,30 @@ piano-roll keys work when those have focus.
 
 ## Tests
 
+For every pull request, the quick tests (also what ⌘U runs in Xcode). They check the logic only:
+
 ```bash
-xcodebuild test -project app/LofiBossa.xcodeproj -scheme LofiBossa -destination 'platform=macOS' -only-testing:LofiBossaTests -parallel-testing-enabled NO
+xcodebuild test -project app/LofiBossa.xcodeproj -scheme LofiBossa -destination 'platform=macOS' -testPlan Quick
 ```
+
+After a big feature or a few pull requests, everything. This adds the tests that listen to real sound, export files,
+draw screens or ask the real on-device model, and the UI tests:
+
+```bash
+xcodebuild test -project app/LofiBossa.xcodeproj -scheme LofiBossa -destination 'platform=macOS' -testPlan Full
+```
+
+With `-only-testing:LofiBossaTests` at the end, the full run leaves out the UI tests. A new unit test is a quick one unless
+it is added to the left-out list in `app/Quick.xctestplan`.
 
 ```bash
 .venv/bin/python -m unittest discover training/tests
 ```
 
-The unit tests take about a minute (run them one at a time: the audio-export tests compete for
-the audio engine in parallel). The Python tests cover the reference clean-up and training helpers.
+The quick tests (about 610) take about a minute, and all the unit tests about five. The tests run one at a time: the
+audio ones compete for the audio engine in parallel. The Python tests cover the reference clean-up and training helpers.
 
-- **Unit tests** (`app/LofiBossaTests`, about 370): the Swift engine checked against fixtures
+- **Unit tests** (`app/LofiBossaTests`, about 690): the Swift engine checked against fixtures
   from the Python reference, clean-up, the tutorial, note editing, project coding, the audio
   engine, and the view model (generate, versions, undo, listening to a past version, section edits and
   rewrites, piano-roll sessions) against `FakeGeneratorClient` and a temporary project folder.
