@@ -265,6 +265,9 @@ struct MixerRows: View {
     var body: some View {
         VStack(spacing: SaudadeSpace.s8) {
             if let snapshot = model.displayedSnapshot {
+                BandSoundRow(model: model, height: SaudadeSize.Phone.hit)
+                    .padding(SaudadeSpace.s12)
+                    .modifier(MixerCard())
                 ForEach(snapshot.trackIDs) { id in
                     MixerRow(model: model, id: id, levels: levels, onOpen: { model.openInstrument(id) })
                 }
@@ -325,7 +328,7 @@ private struct MixerRow: View {
                                 TrackShapeCue(track: id, size: 12, tint: id.sgNoteColor)
                                 Text(id.title).saudadeFont(.displayS).foregroundStyle(Color.sgInk)
                             }
-                            Text(verbatim: value.sound == nil ? localizedName(value.instrument) : model.soundName(id))
+                            Text(verbatim: model.shownSound(id) == nil ? localizedName(value.instrument) : model.soundName(id))
                                 .saudadeFont(.caption).foregroundStyle(Color.sgInk2)
                         }
                         .lineLimit(1).minimumScaleFactor(0.75)
@@ -349,7 +352,7 @@ private struct MixerRow: View {
                 .disabled(model.mixBlocker != nil)
             }
             bottom {
-                WaxVolumeSlider(title: L("\(id.title) Volume"), track: id, volume: track.volume, isAudible: isAudible,
+                WaxVolumeSlider(title: L("\(id.title) Volume"), track: id, volume: shownVolume(model, track), isAudible: isAudible,
                                 onGesture: model.mixGesture)
                     .frame(height: SaudadeSize.Phone.hit)
                 PanTrack(title: L("\(id.title) Pan"), track: id, pan: track.effects.pan, onGesture: model.mixGesture)

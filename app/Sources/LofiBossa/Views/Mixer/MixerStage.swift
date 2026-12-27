@@ -25,24 +25,34 @@ struct MixerStage: View {
             let count = CGFloat(snapshot.tracks.count)
             let room = geo.size.width - 2 * SaudadeSpace.s16 - Self.songWidth - gap * count
             let width = min(max(room / max(count, 1), Self.widths.lowerBound), Self.widths.upperBound)
-            ScrollView(.horizontal) {
-                HStack(spacing: gap) {
-                    ForEach(snapshot.trackIDs) { id in
-                        MixerChannel(model: model, id: id, metrics: metrics, levels: levels).frame(width: width)
+            VStack(spacing: 0) {
+                BandSoundRow(model: model, height: metrics.isTouch ? 44 : 30)
+                    .padding(.horizontal, SaudadeSpace.s16)
+                    .padding(.top, SaudadeSpace.s12)
+                ScrollView(.horizontal) {
+                    HStack(spacing: gap) {
+                        ForEach(snapshot.trackIDs) { id in
+                            MixerChannel(model: model, id: id, metrics: metrics, levels: levels).frame(width: width)
+                        }
+                        SongChannel(model: model, levels: levels).frame(width: Self.songWidth)
                     }
-                    SongChannel(model: model, levels: levels).frame(width: Self.songWidth)
+                    .padding(.horizontal, SaudadeSpace.s16)
+                    .padding(.vertical, SaudadeSpace.s12)
+                    .frame(minWidth: geo.size.width, maxHeight: .infinity)
                 }
-                .padding(SaudadeSpace.s16)
-                .frame(minWidth: geo.size.width)
-                .frame(height: geo.size.height)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
         .background(style.ground)
         .modifier(MixerMetering(model: model))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mixer")
     }
+}
+
+/// A track's volume for its fader: what is heard, so with Compare on the one from before.
+@MainActor func shownVolume(_ model: ProjectViewModel, _ track: Binding<Track>) -> Binding<Double> {
+    Binding(get: { model.shownVolume(track.wrappedValue.id) }, set: { track.wrappedValue.volume = $0 })
 }
 
 /// Keeps the levels coming while the Mixer is on screen.
@@ -99,7 +109,7 @@ private struct MixerChannel: View {
             .accessibilityHidden(true)   // the button with the sound's name does the same
             Group {
                 HStack(spacing: SaudadeSpace.s8) {
-                    LavaLampFader(title: L("\(id.title) Volume"), track: id, volume: track.volume, isAudible: isAudible,
+                    LavaLampFader(title: L("\(id.title) Volume"), track: id, volume: shownVolume(model, track), isAudible: isAudible,
                                   isPlaying: model.isPlaying, levels: levels, onGesture: model.mixGesture)
                         .frame(width: 72)
                         .help("Volume: drag up or down; Shift for fine steps; double-click resets")

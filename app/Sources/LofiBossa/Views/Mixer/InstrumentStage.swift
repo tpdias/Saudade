@@ -233,13 +233,14 @@ struct SurpriseButton: View {
 struct CompareButton: View {
     let model: ProjectViewModel
     let height: CGFloat
+    var help: LocalizedStringKey = "Hear the sound as it was when you opened this page"
     var body: some View {
         Button(action: model.toggleCompare) { MixerSymbolLabel(title: "Compare", symbol: "arrow.left.arrow.right") }
             .buttonStyle(MixerButtonStyle(height: height, isOn: model.isComparing))
             .disabled(!model.isComparing && !model.canCompare)
-            .help("Hear the sound as it was when you opened this page")
+            .help(help)
             .accessibilityAddTraits(model.isComparing ? .isSelected : [])
-            .accessibilityHint("Hear the sound as it was when you opened this page")
+            .accessibilityHint(help)
             .accessibilityIdentifier("compare")
     }
 }
