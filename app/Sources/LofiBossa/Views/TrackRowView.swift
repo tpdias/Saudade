@@ -308,7 +308,7 @@ struct TrackRowView: View {
             style.ground
             NoteLaneView(notes: track.notes, duration: duration, window: window,
                          color: track.id.sgNoteColor, onSeek: onSeek, grid: grid,
-                         glows: !track.isMuted && !isDimmedBySolo, isDrums: track.id == .drums,
+                         glows: !track.isMuted && !isDimmedBySolo, isDrums: track.id == .drums, track: track.id,
                          noteThickness: SaudadeSize.noteThickness(), dimsAhead: true)
                 .opacity(laneOpacity)
                 .accessibilityHidden(true)

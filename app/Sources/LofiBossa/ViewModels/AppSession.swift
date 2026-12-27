@@ -260,8 +260,7 @@ final class AppSession {
         backgroundModel?.pause()
         writingModels.values.forEach { $0.pause() }
         radioIfCreated?.pause()
-        onboarding.openingSound.cut()
-        onboarding.pad?.pause()
+        onboarding.pauseMusic()
     }
 
     /// Whether a song or the Radio can be heard.

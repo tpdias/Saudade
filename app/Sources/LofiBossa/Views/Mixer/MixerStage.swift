@@ -73,8 +73,9 @@ extension ProjectViewModel {
     func mixGesture(_ began: Bool) { if began { beginMixGesture() } else { endMixGesture() } }
 }
 
-/// One instrument: its sound as a body of wax, a lamp for the volume beside its level, pan, Mute, Solo, Lock and
-/// the way to its page.
+/// One instrument. Its sound comes first: the body of wax, with the ready-made sounds a press away
+/// on either side, and the way to its page. Below it a lamp for the volume beside its level, pan,
+/// Mute, Solo and Lock.
 private struct MixerChannel: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
@@ -100,13 +101,7 @@ private struct MixerChannel: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(model.selectedTrack == id ? [.isHeader, .isSelected] : .isHeader)
-            Button { model.openInstrument(id) } label: {
-                TrackBody(model: model, id: id, isAudible: isAudible, levels: levels, radius: 27)
-                    .frame(height: 92)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHidden(true)   // the button with the sound's name does the same
+            sound(isAudible: isAudible)
             Group {
                 HStack(spacing: SaudadeSpace.s8) {
                     LavaLampFader(title: L("\(id.title) Volume"), track: id, volume: shownVolume(model, track), isAudible: isAudible,
@@ -117,7 +112,7 @@ private struct MixerChannel: View {
                         .frame(width: 14)
                         .padding(.vertical, 6)
                 }
-                .frame(minHeight: 90, maxHeight: .infinity)
+                .frame(minHeight: 90, maxHeight: 150)
                 VStack(spacing: 0) {
                     HStack {
                         Text("Pan").foregroundStyle(Color.sgInk2)
@@ -134,17 +129,6 @@ private struct MixerChannel: View {
                     key("Solo \(id.title)", .solo, track.isSoloed)
                     key("Lock \(id.title)", .lock, track.isLocked)
                 }
-                Button { model.openInstrument(id) } label: {
-                    HStack(spacing: 4) {
-                        Text(verbatim: model.soundName(id)).saudadeFont(.label).lineLimit(1).minimumScaleFactor(0.8)
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.sgInk2)
-                    }
-                }
-                .buttonStyle(MixerButtonStyle(height: metrics.isTouch ? 44 : 30))
-                .help("Shape this instrument's sound")
-                .accessibilityLabel(L("Shape the sound of \(id.title)"))
-                .accessibilityValue(model.soundName(id))
-                .accessibilityIdentifier("shape-\(id.rawValue)")
             }
             .disabled(model.mixBlocker != nil)
         }
@@ -154,11 +138,57 @@ private struct MixerChannel: View {
         .accessibilityIdentifier("mixer-\(id.rawValue)")
     }
 
+    /// The body with its sound's name under it. The arrows go through the ready-made sounds; the
+    /// picture itself opens the page, like the button below.
+    private func sound(isAudible: Bool) -> some View {
+        VStack(spacing: SaudadeSpace.s8) {
+            Button { model.openInstrument(id) } label: {
+                TrackBody(model: model, id: id, isAudible: isAudible, levels: levels)
+                    .frame(minHeight: 80, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(WaxPressStyle())
+            .help("Shape this instrument's sound")
+            .accessibilityHidden(true)   // the Shape button does the same
+            .overlay {
+                HStack(spacing: 0) {
+                    step(-1, "chevron.left", "Previous sound for \(id.title)")
+                    Spacer(minLength: 0)
+                    step(1, "chevron.right", "Next sound for \(id.title)")
+                }
+            }
+            name(Text(verbatim: model.soundName(id)).foregroundStyle(Color.sgInk).minimumScaleFactor(0.75), .label, alignment: .center)
+                .lineLimit(1)
+                .accessibilityHidden(true)
+            Button { model.openInstrument(id) } label: { MixerButtonLabel(title: "Shape It") }
+                .buttonStyle(MixerButtonStyle(height: metrics.isTouch ? 44 : 30))
+                .help("Shape this instrument's sound")
+                .accessibilityLabel(L("Shape the sound of \(id.title)"))
+                .accessibilityValue(model.soundName(id))
+                .accessibilityIdentifier("shape-\(id.rawValue)")
+        }
+        .disabled(model.mixBlocker != nil)
+    }
+
+    private func step(_ way: Int, _ symbol: String, _ title: LocalizedStringKey) -> some View {
+        Button { model.stepSound(way, for: id) } label: {
+            Image(systemName: symbol).font(.system(size: metrics.isTouch ? 15 : 12, weight: .bold))
+                .frame(width: metrics.isTouch ? 44 : 30)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(StepStyle())
+        .help(Text(title))
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(model.soundName(id))
+        .accessibilityIdentifier("\(way < 0 ? "previous" : "next")-sound-\(id.rawValue)")
+    }
+
     /// A name shrunk to fit keeps its line's height, so the lamps of all channels stay level.
-    private func name(_ text: some View, _ font: SaudadeTextStyle) -> some View {
+    private func name(_ text: some View, _ font: SaudadeTextStyle, alignment: Alignment = .leading) -> some View {
         Text(verbatim: " ").saudadeFont(font).hidden().accessibilityHidden(true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .leading) { text.saudadeFont(font) }
+            .frame(maxWidth: .infinity, alignment: alignment)
+            .overlay(alignment: alignment) { text.saudadeFont(font) }
     }
 
     private func key(_ title: LocalizedStringKey, _ kind: StageKeyToggleStyle.Kind, _ isOn: Binding<Bool>) -> some View {
@@ -166,6 +196,50 @@ private struct MixerChannel: View {
             .toggleStyle(StageKeyToggleStyle(kind: kind, size: metrics.isTouch ? metrics.key : CGSize(width: 30, height: 24)))
             .help(Text(title))
             .frame(maxWidth: metrics.isTouch ? .infinity : nil)
+    }
+}
+
+/// The arrows over the wax: quiet until pointed at.
+private struct StepStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration) }
+
+    private struct StyledBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
+        @State private var hovered = false
+        var body: some View {
+            configuration.label
+                .foregroundStyle(hovered || configuration.isPressed ? Color.sgInk : Color.sgInk2)
+                .scaleEffect(configuration.isPressed ? 0.85 : 1)
+                .opacity(isEnabled ? 1 : 0.4)
+                .saudadeFocusRing(isFocused, in: RoundedRectangle(cornerRadius: 12, style: .continuous), onStage: true)
+                .focusEffectDisabled()
+                .onHover { hovered = $0 }
+        }
+    }
+}
+
+/// The wax as a button: an edge under the pointer, and it gives a little when pressed.
+struct WaxPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration) }
+
+    private struct StyledBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var hovered = false
+        var body: some View {
+            configuration.label
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.sgInk.opacity(isEnabled && (hovered || configuration.isPressed) ? 0.35 : 0), lineWidth: 1.5)
+                }
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.4), value: configuration.isPressed)
+                .focusable(false)
+                .onHover { hovered = $0 }
+        }
     }
 }
 

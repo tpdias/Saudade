@@ -47,8 +47,8 @@ extension EnvironmentValues {
     }
 }
 
-/// How much of a song's notes the stage draws, left to right: 0...1 while the tutorial "writes"
-/// its ready-made song, nil (all of them) otherwise. Injected at each project screen's root.
+/// How much of a song's notes the stage draws: 0...1 while the tutorial's song arrives, one lane
+/// after another, nil (all of them) otherwise. Injected at each project screen's root.
 private struct NoteRevealKey: EnvironmentKey { static let defaultValue: Double? = nil }
 extension EnvironmentValues {
     var noteReveal: Double? {
@@ -60,6 +60,15 @@ extension EnvironmentValues {
 /// Shows only the revealed part of a lane (`noteReveal`); with Reduce Motion, nothing until the
 /// whole song is there.
 struct NoteRevealMask: ViewModifier {
+    let track: TrackID
+
+    /// The part of `track`'s lane that shows: the four of the band draw in one by one, the others
+    /// with the last of them.
+    static func share(of track: TrackID, at reveal: Double) -> Double {
+        let count = TrackID.core.count, lane = TrackID.core.firstIndex(of: track) ?? count - 1
+        return min(max(reveal * Double(count) - Double(lane), 0), 1)
+    }
+
     @Environment(\.noteReveal) private var reveal
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -67,7 +76,7 @@ struct NoteRevealMask: ViewModifier {
         if let reveal {
             content.mask(alignment: .leading) {
                 GeometryReader { geo in
-                    Rectangle().frame(width: reduceMotion ? 0 : geo.size.width * reveal)
+                    Rectangle().frame(width: reduceMotion ? 0 : geo.size.width * Self.share(of: track, at: reveal))
                 }
             }
         } else {

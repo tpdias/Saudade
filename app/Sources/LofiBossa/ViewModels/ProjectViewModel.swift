@@ -1299,6 +1299,15 @@ final class ProjectViewModel {
         playPhrase(of: id)
     }
 
+    /// The next ready-made sound, or the one before; from anywhere else on the pad, from the nearest.
+    func stepSound(_ way: Int, for id: TrackID) {
+        let sounds = ReadyMadeSound.all(for: id), now = shownSound(id) ?? TrackSound()
+        guard !sounds.isEmpty else { return }
+        let weights = ReadyMadeSound.weights(at: now.pad)
+        let nearest = weights.indices.max { weights[$0] < weights[$1] } ?? 0
+        pickSound(sounds[(nearest + way + sounds.count) % sounds.count], for: id)
+    }
+
     /// The band sound every instrument has, if they all have the same one.
     var bandSound: BandSound? {
         guard let tracks = displayedSnapshot?.tracks, !tracks.isEmpty else { return nil }
@@ -1961,6 +1970,22 @@ final class ProjectViewModel {
         position = min(savedPosition, snapshot.lengthSeconds)
         audio.position = position
         if wasPlaying { play() }
+    }
+
+    /// The tutorial's phrase changes with what is chosen: from its start, playing on if it was.
+    func replacePhrase(_ snapshot: SongSnapshot) {
+        guard let vi = currentIndex else { return }
+        stopPhrase()
+        project.style = snapshot.style
+        project.versions[vi].snapshot = snapshot
+        position = 0
+        persist()
+        loadIntoAudio(snapshot, resumeIfPlaying: true)
+    }
+    /// Starts the sound engine, silent, so that `play` is heard at once.
+    func warmUp() {
+        guard (try? takeAudioSession()) != nil else { return }
+        try? audio.start()
     }
 
     func togglePlay() { isPlaying ? pause() : play() }

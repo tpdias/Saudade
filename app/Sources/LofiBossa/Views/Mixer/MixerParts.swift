@@ -552,12 +552,14 @@ struct TrackBody: View {
     let id: TrackID
     let isAudible: Bool
     let levels: MixerLevels
-    let radius: CGFloat
+    /// nil: as large as the picture has room for.
+    var radius: CGFloat?
 
     var body: some View {
         MixerPaletteReader { palette, style in
             let wax = palette.wax(id, style: style)
             GeometryReader { geo in
+                let radius = radius ?? min(geo.size.width * 0.27, geo.size.height * 0.3)
                 WaxView(track: id, at: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2), radius: radius,
                         sound: model.shownSound(id)?.values(for: id) ?? SoundValues(),
                         ground: palette.picture, wax: wax, deep: palette.shade(wax), isPlaying: model.isPlaying, isAudible: isAudible,
