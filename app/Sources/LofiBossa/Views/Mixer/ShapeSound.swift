@@ -14,7 +14,7 @@ enum SoundSection: String, CaseIterable, Identifiable {
         case .tone: "Tone"
         case .shape: "Shape"
         case .movement: "Movement"
-        case .space: "Space"
+        case .space: "Space (sound)"   // "Space" is the key on the keyboard
         }
     }
     /// The controls it holds; Space has the instrument's effects too.
@@ -54,7 +54,7 @@ struct ShapeItYourself: View {
                     HStack(spacing: SaudadeSpace.s8) {
                         Button { model.resetSection(section, of: id) } label: { Text("Reset") }
                             .buttonStyle(MixerButtonStyle(height: SaudadePlatform.current.isTouch ? 44 : 32))
-                            .frame(maxWidth: 120)
+                            .frame(maxWidth: 140)
                             .disabled(!model.canResetSection(section, of: id))
                             .help("Gives these controls back to the Character pad")
                             .accessibilityHint("Gives these controls back to the Character pad")
@@ -116,7 +116,7 @@ struct ShapeItYourself: View {
             row(.middle, "Middle") { Self.decibels($0) }
             row(.high, "High") { Self.decibels($0) }
         case .shape:
-            row(.start, "Start", help: "How gently each note begins")
+            row(.start, "Start (note)", help: "How gently each note begins")
             row(.fade, "Fade", help: "How long each note rings on") { Self.signed($0 * 100) }
             row(.punch, "Punch", help: "How much the first instant of each note stands out")
         case .movement:

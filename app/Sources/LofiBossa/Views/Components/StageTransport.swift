@@ -60,11 +60,16 @@ struct StageTransport: View {
 
             if let range = model.loopRange {
                 HStack(spacing: SaudadeSpace.s4) {
-                    Text(verbatim: "\(formatTimecode(range.lowerBound))–\(formatTimecode(range.upperBound))")
-                        .saudadeFont(.readout)
-                        .foregroundStyle(model.isLoopEnabled ? style.stageGlow : Color.sgInk2)
-                        .accessibilityLabel("Loop range")
-                        .accessibilityValue("\(formatTimecode(range.lowerBound)) to \(formatTimecode(range.upperBound))")
+                    // Where there is no room for the times, the ruler shows them.
+                    if width >= 900 {
+                        Text(verbatim: "\(formatTimecode(range.lowerBound))–\(formatTimecode(range.upperBound))")
+                            .saudadeFont(.readout)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .foregroundStyle(model.isLoopEnabled ? style.stageGlow : Color.sgInk2)
+                            .accessibilityLabel("Loop range")
+                            .accessibilityValue("\(formatTimecode(range.lowerBound)) to \(formatTimecode(range.upperBound))")
+                    }
                     Button { model.clearLoop() } label: { Image(systemName: "xmark") }
                         .buttonStyle(StageIconButtonStyle(size: metrics.isTouch ? SaudadeSize.Touch.hit : 22))
                         .help("Clear the loop range")
@@ -76,8 +81,10 @@ struct StageTransport: View {
             StageModePicker(model: model, isNarrow: width < 640)
         }
         .padding(.horizontal, SaudadeSpace.contentInset)
+        .frame(minWidth: 0, maxWidth: .infinity)   // the room there is, not what the row would like
         .frame(height: SaudadeSize.transportHeight())
         .background(style.transportGround)
+        .mixerInvitation(model, fromEnd: SaudadeSpace.contentInset + (width < 640 ? 22 : 42), open: model.openMixer)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     }
 
@@ -142,7 +149,7 @@ struct GeneratorStateText: View {
             }
             .modifier(StateTextStyle())
         case (.offline, _):
-            Label { Text("Offline") } icon: {
+            Label { Text("Offline").fixedSize() } icon: {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.statusCaution)
             }
             .modifier(StateTextStyle())

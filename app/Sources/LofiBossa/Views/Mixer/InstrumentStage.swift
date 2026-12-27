@@ -205,7 +205,7 @@ struct SoundButtons: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SaudadeSpace.s8), count: columns), spacing: SaudadeSpace.s8) {
             ForEach(ReadyMadeSound.all(for: id), id: \.name) { sound in
                 Button { model.pickSound(sound, for: id) } label: {
-                    Text(verbatim: localizedName(sound.name)).saudadeFont(.label).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(verbatim: sound.title).saudadeFont(.label).lineLimit(2).minimumScaleFactor(0.8)
                         .multilineTextAlignment(.center)
                 }
                 .buttonStyle(MixerButtonStyle(height: height, isOn: sound == picked))

@@ -52,7 +52,7 @@
     {
       "name": "Knob",
       "group": "Controls",
-      "summary": "Compact rotary control for the five per-track effects (Warmth, Grit, Echo, Reverb, Pan) inside the track's effects popover."
+      "summary": "Compact rotary control for the five per-track effects (Warmth, Grit, Echo, Reverb, Pan) in a dense strip. Not used in the app at the moment."
     },
     {
       "name": "MoodCard",

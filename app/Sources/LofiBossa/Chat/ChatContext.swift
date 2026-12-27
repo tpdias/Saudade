@@ -20,9 +20,14 @@ enum ChatContext {
                 if t.isMuted { s += " muted" }
                 if t.isLocked { s += " locked" }
                 if let b = t.busyness { s += " busyness \(pct(b))" }
+                if let sound = t.sound { s += " sound \(sound.readyMade(for: t.id)?.name ?? "custom")" }
                 return s
             }
             lines.append("Tracks: " + tracks.joined(separator: "; ") + ".")
+            lines.append("Sounds: " + snapshot.tracks.map { t in
+                let saved = model.store.savedSounds(for: t.id).suffix(3).map { String($0.name.prefix(30)) }
+                return "\(t.id.rawValue) " + (ReadyMadeSound.all(for: t.id).map(\.name) + saved).joined(separator: ", ")
+            }.joined(separator: "; ") + ".")
             let missing = TrackID.optional.filter { !snapshot.hasTrack($0) }.map(\.rawValue)
             if !missing.isEmpty { lines.append("Could add: " + missing.joined(separator: ", ") + ".") }
         } else {

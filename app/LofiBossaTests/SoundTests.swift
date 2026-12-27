@@ -484,7 +484,9 @@ final class SoundLevelTests: XCTestCase {
     func testReadyMadeSoundsAreAsLoudAsNaturalOnThePhone() throws { try check(BundledSoundBankTests.bank) }
 
     /// The instruments the two styles start with; the others come from the same measurement.
-    /// Each instrument is rendered on an engine of its own, several at once.
+    /// Each instrument is rendered on an engine of its own, several at once. With that many at once
+    /// Apple's sampler now and then starts a note late, even with no sound set, so a level that is
+    /// off is measured again with nothing else rendering, and that one counts.
     private func check(_ bank: URL?) throws {
         let parts = TrackID.allCases.flatMap { id in
             Set(MusicStyle.allCases.compactMap { $0.defaultInstruments[id] }).map { (id: id, instrument: $0) }
@@ -500,8 +502,15 @@ final class SoundLevelTests: XCTestCase {
         }
         for (part, measured) in zip(parts, levels) {
             let measured = try measured.get()
-            for (sound, level) in zip(ReadyMadeSound.all(for: part.id), measured) {
-                XCTAssertEqual(level, measured[0], accuracy: 1.5, "\(part.instrument): \(sound.name)")
+            let sounds = ReadyMadeSound.all(for: part.id)
+            for (sound, level) in zip(sounds, measured) {
+                var level = level, natural = measured[0]
+                if abs(level - natural) > 1.5 {
+                    let audio = AudioEngine(soundBank: bank)
+                    natural = try loudness(part.id, part.instrument, TrackSound(sounds[0]), audio)
+                    level = try loudness(part.id, part.instrument, TrackSound(sound), audio)
+                }
+                XCTAssertEqual(level, natural, accuracy: 1.5, "\(part.instrument): \(sound.name)")
             }
         }
     }

@@ -9,6 +9,17 @@ Saudade is a record sleeve you can play. Each song gets a sleeve, a liner-note l
 5. **Fewer containers.** Group with alignment, type and hairlines. Use a card only for an object you can pick up: a project, a mood, a track on iPhone. Never put a card inside a card.
 6. **Numbers are confident.** Key, tempo, time, values and seed are set in mono (`readout`, `timecode`, `meta`), right-aligned and tabular, like a hi-fi readout.
 
+## The Mixer
+
+- **Notes and Mixer are two sides of one song.** Same place, same transport. The stage's ground stays dark; a channel keeps its instrument's colour, shape and glyph.
+- **Simple first.** An instrument's page opens on ready-made sounds and the Character pad. "Shape It Yourself" comes after, in five sections: Wave, Tone, Shape, Movement, Space.
+- **The picture is a control.** What can be dragged also has a slider that does the same, for keyboards and VoiceOver.
+- **The wax is the sound.** Lamps and the pad's blob move with the instrument's own level and wave, and are still when it is silent or with Reduce Motion.
+- **Set by hand is marked.** A dot beside a control says the pad no longer moves it; pressing the dot gives it back.
+- **Ready-made sounds are rounded rectangles,** never capsules: they are buttons, not tags.
+- **Nothing already mixed changes.** Ready-made sounds leave Warmth, Grit, Echo and Reverb alone.
+- **One invitation.** After the tutorial its song points at the Mixer once; opening the Mixer or closing the bubble ends it.
+
 ## Content and copy
 
 - **Short labels, no explanations under headings.** "Sound", not "Sound — a bed of sound under the music while it plays." Explanations go in `.help()` tooltips, `accessibilityHint`, and EmptyState body text.
