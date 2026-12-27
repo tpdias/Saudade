@@ -8,7 +8,6 @@ struct InstrumentStage: View {
     let id: TrackID
     let metrics: StageMetrics
     @State private var levels: MixerLevels
-    @State private var showEffects = false
     @Environment(\.saudadeStyle) private var style
 
     init(model: ProjectViewModel, snapshot: SongSnapshot, id: TrackID, metrics: StageMetrics) {
@@ -106,18 +105,30 @@ struct InstrumentStage: View {
     private func page(isTall: Bool, size: CGSize) -> some View {
         let isNarrow = size.width < 560
         let layout = isNarrow ? AnyLayout(VStackLayout(spacing: SaudadeSpace.s12)) : AnyLayout(HStackLayout(alignment: .top, spacing: SaudadeSpace.s16))
-        return VStack(spacing: SaudadeSpace.s12) {
-            header(isNarrow: isNarrow)
-            layout {
-                CharacterPad(model: model, id: id, levels: levels)
-                    .frame(minHeight: 180, maxHeight: isTall ? 720 : .infinity)
-                choices(columns: isNarrow ? 3 : 2)
-                    .frame(maxWidth: isNarrow ? .infinity : min(size.width * 0.34, 300))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
+                header(isNarrow: isNarrow)
+                layout {
+                    CharacterPad(model: model, id: id, levels: levels)
+                        .frame(height: isTall ? 360 : min(max(size.height * 0.48, 280), 420))
+                    choices(columns: isNarrow ? 3 : 2)
+                        .frame(maxWidth: isNarrow ? .infinity : min(size.width * 0.34, 300))
+                }
+                .disabled(model.mixBlocker != nil)
+                Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
+                HStack {
+                    Text("Shape It Yourself").saudadeFont(.headline).foregroundStyle(Color.sgInk).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: SaudadeSpace.s12)
+                    SaveSoundButton(model: model, id: id, height: metrics.isTouch ? 44 : 32)
+                }
+                ShapeItYourself(model: model, id: id, levels: levels, pictureHeight: isTall ? 280 : 220, isWide: !isNarrow,
+                                columns: size.width > 860 ? 2 : 1)
+                Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
+                NextRewrite(model: model, id: id).frame(maxWidth: 420, alignment: .leading)
             }
-            .disabled(model.mixBlocker != nil)
-            if isTall { Spacer(minLength: 0) }
+            .padding(SaudadeSpace.s16)
         }
-        .padding(SaudadeSpace.s16)
+        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
@@ -143,17 +154,10 @@ struct InstrumentStage: View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
             Text("Sounds").saudadeFont(.label).foregroundStyle(Color.sgInk2).accessibilityAddTraits(.isHeader)
             SoundButtons(model: model, id: id, columns: columns, height: metrics.isTouch ? 52 : 44)
-            SurpriseButton(model: model, id: id, height: 44).padding(.top, SaudadeSpace.s8)
-            let track = trackBinding(model, id)
-            Button { showEffects = true } label: { MixerButtonLabel(title: "Effects") }
-                .buttonStyle(MixerButtonStyle(height: 44))
-                .popover(isPresented: $showEffects, arrowEdge: .leading) {
-                    TrackEffectsPopover(track: id, effects: track.effects, busyness: track.busyness, noteLength: track.noteLength,
-                                        songBusyness: model.project.songBusyness, songNoteLength: model.project.songNoteLength,
-                                        onReset: { model.resetTrackEffects(for: id) })
-                        .chromeAppearance()
-                }
-                .accessibilityLabel(L("\(id.title) Effects"))
+            if !model.store.savedSounds(for: id).isEmpty {
+                MySounds(model: model, id: id, columns: columns, height: metrics.isTouch ? 52 : 44)
+            }
+            SurpriseButton(model: model, id: id, height: 44)
         }
     }
 }
@@ -196,7 +200,8 @@ struct SoundButtons: View {
     let height: CGFloat
 
     var body: some View {
-        let shown = model.shownSound(id) ?? TrackSound(), picked = shown.readyMade(for: id)
+        let shown = model.shownSound(id) ?? TrackSound()
+        let picked = model.savedSound(id) == nil ? shown.readyMade(for: id) : nil
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SaudadeSpace.s8), count: columns), spacing: SaudadeSpace.s8) {
             ForEach(ReadyMadeSound.all(for: id), id: \.name) { sound in
                 Button { model.pickSound(sound, for: id) } label: {

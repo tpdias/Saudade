@@ -27,6 +27,10 @@ final class ProjectStore {
     private var foldersFailed = false
     /// `folders.json` is there but couldn't be read: the next save keeps it under another name first.
     private var foldersUnreadable = false
+    /// My Sounds, in the order they were saved. Kept in `my-sounds.json`, like the folders.
+    private(set) var savedSounds: [SavedSound] = []
+    private var soundsFailed = false
+    private var soundsUnreadable = false
 
     /// How many songs `load()` found but couldn't read (damaged, or saved by a newer version).
     /// Their files are left exactly as they are. 0 again once the notice is closed.
@@ -86,7 +90,38 @@ final class ProjectStore {
         let saved = (try? Data(contentsOf: foldersFile)).flatMap { try? decoder.decode([Folder].self, from: $0) }
         folders = saved ?? []
         foldersUnreadable = saved == nil && FileManager.default.fileExists(atPath: foldersFile.path)
+        let sounds = (try? Data(contentsOf: soundsFile)).flatMap { try? decoder.decode([SavedSound].self, from: $0) }
+        savedSounds = sounds ?? []
+        soundsUnreadable = sounds == nil && FileManager.default.fileExists(atPath: soundsFile.path)
         purgeExpiredTrash()
+    }
+
+    // MARK: My Sounds
+
+    private var soundsFile: URL { root.appendingPathComponent("my-sounds.json") }
+
+    func savedSounds(for id: TrackID) -> [SavedSound] { savedSounds.filter { $0.track == id } }
+    func add(_ sound: SavedSound) { savedSounds.append(sound); saveSounds() }
+    func rename(_ sound: SavedSound, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let i = savedSounds.firstIndex(where: { $0.id == sound.id }) else { return }
+        savedSounds[i].name = name
+        saveSounds()
+    }
+    /// Songs that use it keep how they sound.
+    func delete(_ sound: SavedSound) { savedSounds.removeAll { $0.id == sound.id }; saveSounds() }
+
+    private func saveSounds() {
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            if soundsUnreadable { try keepUnreadable(soundsFile); soundsUnreadable = false }
+            try JSONEncoder().encode(savedSounds).write(to: soundsFile, options: .atomic)
+            soundsFailed = false
+            updateSaveState()
+        } catch {
+            soundsFailed = true
+            saveState = .failed(error.localizedDescription)
+        }
     }
 
     // MARK: Folders
@@ -166,22 +201,21 @@ final class ProjectStore {
 
     /// Puts an unreadable `folders.json` aside as `folders-unreadable.json` (then `-2`, `-3`…), so
     /// writing the new one can't lose it. If that fails, the save fails too and can be tried again.
-    private func keepUnreadableFolders() throws {
-        guard foldersUnreadable else { return }
-        var copy = root.appendingPathComponent("folders-unreadable.json")
+    private func keepUnreadable(_ file: URL) throws {
+        let name = file.deletingPathExtension().lastPathComponent
+        var copy = root.appendingPathComponent("\(name)-unreadable.json")
         var n = 2
         while FileManager.default.fileExists(atPath: copy.path) {
-            copy = root.appendingPathComponent("folders-unreadable-\(n).json")
+            copy = root.appendingPathComponent("\(name)-unreadable-\(n).json")
             n += 1
         }
-        try FileManager.default.copyItem(at: foldersFile, to: copy)
-        foldersUnreadable = false
+        try FileManager.default.copyItem(at: file, to: copy)
     }
 
     private func saveFolders() {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            try keepUnreadableFolders()
+            if foldersUnreadable { try keepUnreadable(foldersFile); foldersUnreadable = false }
             let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
             try encoder.encode(folders).write(to: foldersFile, options: .atomic)
             foldersFailed = false
@@ -394,13 +428,14 @@ final class ProjectStore {
 
     /// Stays `.failed` while anything that failed is still not written.
     private func updateSaveState() {
-        guard failedSaves.isEmpty, !foldersFailed else { return }
+        guard failedSaves.isEmpty, !foldersFailed, !soundsFailed else { return }
         saveState = unsaved.isEmpty ? .saved : .saving
     }
 
     /// Try Again: writes everything that isn't on disk yet.
     func retryFailedSaves() {
         if foldersFailed { saveFolders() }
+        if soundsFailed { saveSounds() }
         flushPendingSaves()
     }
 

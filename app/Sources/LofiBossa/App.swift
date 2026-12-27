@@ -18,14 +18,6 @@ enum Main {
             // the same shape saved under processed/check/ earlier in this project.
             exit(DevTools.render(wireSongPath: args[flag + 1], style: args[flag + 2], output: args[flag + 3]))
         }
-        #if os(macOS)
-        if let flag = args.firstIndex(of: "--render-fx-popover"), args.count > flag + 1 {
-            // Draws the per-track effects popover to a PNG (popovers are separate windows, so
-            // --screenshot can't capture them).
-            MainActor.assumeIsolated { DevTools.renderEffectsPopover(to: args[flag + 1]) }
-            exit(0)
-        }
-        #endif
         #if canImport(CoreAI)
         if let flag = args.firstIndex(of: "--engine-bench"), args.count > flag + 1 {
             // On-device model check and timing:  LofiBossa --engine-bench model.aimodel [fixture.json]
@@ -362,6 +354,7 @@ enum DevTools {
                 session.activeModel?.openMixer()
                 if let i = args.firstIndex(of: "--instrument"), args.count > i + 1, let id = TrackID(rawValue: args[i + 1]) {
                     session.activeModel?.openInstrument(id)
+                    session.activeModel?.isShapingSound = args.contains("--shape")
                 }
             }
         }
@@ -540,29 +533,6 @@ enum DevTools {
         m.selectSection(track: .guitar, from: 6, to: 12)    // leave a selection for the screenshot
         say("final selection \(String(describing: m.sectionSelection?.range)), canEdit \(m.canEditSections)")
     }
-
-    #if os(macOS)
-    @MainActor static func renderEffectsPopover(to path: String) {
-        struct Preview: View {
-            @State var effects = TrackEffects(warmth: 0.35, grit: 0.6, echo: 0, reverb: 0.2, pan: -0.4)
-            @State var busyness: Double? = nil
-            @State var noteLength: Double? = nil
-            var body: some View {
-                TrackEffectsPopover(track: .guitar, effects: $effects, busyness: $busyness,
-                                    noteLength: $noteLength, onReset: {})
-                    .background(Color.lfbRaised)
-                    .environment(\.colorScheme, .dark)
-            }
-        }
-        let renderer = ImageRenderer(content: Preview())
-        renderer.scale = 2
-        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
-              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
-            print("could not render the popover"); return
-        }
-        try? png.write(to: URL(fileURLWithPath: path))
-    }
-    #endif
 
     #if canImport(CoreAI)
     /// Writes a style's Radio demo (see `DemoSongs`) with the real model, in the style's demo

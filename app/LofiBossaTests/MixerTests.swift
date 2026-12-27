@@ -342,4 +342,141 @@ final class MixerTests: XCTestCase {
             for turn in stride(from: 0, to: 3, by: 0.07) { XCTAssertLessThanOrEqual(abs(MixerLevels.synth(shape, at: turn)), 1.0001) }
         }
     }
+
+    // MARK: Shape It Yourself
+
+    func testAControlSetByHandCanBeGivenBack() async throws {
+        let model = try await song()
+        model.openInstrument(.piano)
+        model.pickSound(ReadyMadeSound.all(for: .piano)[4], for: .piano)
+        let before = model.value(of: .blend, for: .piano)
+        model.setControls([.blend: 0.33], for: .piano)
+        XCTAssertTrue(model.isSetByHand(.blend, for: .piano))
+        XCTAssertEqual(model.value(of: .blend, for: .piano), 0.33)
+        XCTAssertEqual(model.padValue(of: .blend, for: .piano), before)
+        model.setControls([.blend: nil], for: .piano)
+        XCTAssertFalse(model.isSetByHand(.blend, for: .piano))
+        XCTAssertEqual(model.soundName(.piano), "Soft Synth")
+        model.setControls([.blend: before], for: .piano)
+        XCTAssertFalse(model.isSetByHand(.blend, for: .piano), "where the pad has it anyway")
+        model.pickSound(ReadyMadeSound.all(for: .piano)[0], for: .piano)
+        model.setControls([.low: 3], for: .piano)
+        model.setControls([.low: 0], for: .piano)
+        XCTAssertNil(model.displayedSnapshot!.track(.piano).sound, "back to the instrument as recorded")
+        model.setControls([.low: 99], for: .piano)
+        XCTAssertEqual(model.value(of: .low, for: .piano), 12)
+    }
+
+    func testADragOfAPictureIsOneStepWhateverItMoves() async throws {
+        let model = try await song()
+        model.openInstrument(.guitar)
+        let before = model.displayedSnapshot!.track(.guitar).effects
+        model.beginMixGesture()
+        model.changeEffects(of: .guitar) { $0.pan = 0.3 }          // sideways first: that alone is a pan
+        model.changeEffects(of: .guitar) { $0.reverb = 0.77 }
+        model.setControls([.width: 0.5], for: .guitar)
+        model.endMixGesture()
+        XCTAssertEqual(model.mixUndoStack.count, 1)
+        model.undo()
+        XCTAssertEqual(model.displayedSnapshot!.track(.guitar).effects, before)
+        XCTAssertNil(model.displayedSnapshot!.track(.guitar).sound)
+        model.redo()
+        XCTAssertEqual(model.shownEffects(.guitar).pan, 0.3)
+        XCTAssertEqual(model.value(of: .width, for: .guitar), 0.5)
+    }
+
+    func testResettingASectionLeavesTheOthers() async throws {
+        let model = try await song()
+        model.openInstrument(.piano)
+        model.setControls([.low: 5, .punch: 0.8, .width: 0.4], for: .piano)
+        model.changeEffects(of: .piano) { $0.echo = 0.9 }
+        XCTAssertFalse(model.canResetSection(.wave, of: .piano))
+        let steps = model.mixUndoStack.count
+        model.resetSection(.space, of: .piano)
+        XCTAssertEqual(model.mixUndoStack.count, steps + 1)
+        XCTAssertEqual(model.shownEffects(.piano), model.defaultEffects(of: .piano))
+        XCTAssertFalse(model.isSetByHand(.width, for: .piano))
+        XCTAssertTrue(model.isSetByHand(.low, for: .piano))
+        model.resetSection(.tone, of: .piano)
+        XCTAssertEqual(model.value(of: .punch, for: .piano), 0.8)
+    }
+
+    func testCompareTakesTheEffectsToo() async throws {
+        let model = try await song()
+        model.openInstrument(.bass)
+        let before = model.shownEffects(.bass)
+        model.changeEffects(of: .bass) { $0.grit = 0.66 }
+        XCTAssertTrue(model.canCompare)
+        model.toggleCompare()
+        XCTAssertEqual(model.shownEffects(.bass), before)
+        XCTAssertEqual(model.heard(model.displayedSnapshot!).track(.bass).effects, before)
+        model.changeEffects(of: .bass) { $0.warmth = 0.2 }
+        XCTAssertFalse(model.isComparing)
+        XCTAssertEqual(model.shownEffects(.bass).grit, 0.66)
+    }
+
+    func testASavedSoundIsUsedInAnotherSong() async throws {
+        let model = try await song()
+        model.openInstrument(.piano)
+        XCTAssertFalse(model.canSaveSound(.piano))
+        model.pickSound(ReadyMadeSound.all(for: .piano)[1], for: .piano)
+        XCTAssertFalse(model.canSaveSound(.piano), "a ready-made one is there already")
+        model.setControls([.tremble: 0.6], for: .piano)
+        model.changeEffects(of: .piano) { $0.grit = 0.4; $0.pan = -0.5 }
+        model.saveSound(.piano, as: "  Rainy keys ")
+        XCTAssertEqual(model.soundName(.piano), "Rainy keys")
+        XCTAssertFalse(model.canSaveSound(.piano), "saved already")
+
+        let other = try await song()
+        other.openInstrument(.piano)
+        other.changeEffects(of: .piano) { $0.pan = 0.25 }
+        let steps = other.mixUndoStack.count
+        other.pick(try XCTUnwrap(store.savedSounds(for: .piano).first))
+        XCTAssertEqual(other.mixUndoStack.count, steps + 1)
+        XCTAssertEqual(other.value(of: .tremble, for: .piano), 0.6)
+        XCTAssertEqual(other.shownEffects(.piano).grit, 0.4)
+        XCTAssertEqual(other.shownEffects(.piano).pan, 0.25, "where it sits belongs to the song")
+        XCTAssertEqual(other.soundName(.piano), "Rainy keys")
+        XCTAssertTrue(store.savedSounds(for: .guitar).isEmpty)
+
+        store.delete(store.savedSounds[0])
+        XCTAssertEqual(other.soundName(.piano), "My Sound")
+        XCTAssertEqual(other.value(of: .tremble, for: .piano), 0.6, "the song keeps how it sounds")
+    }
+
+    func testMySoundsAreKeptOnDiskAndADamagedFileIsSetAside() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = ProjectStore(root: root)
+        first.load()
+        var track = Track(id: .bass, instrument: TrackID.bass.defaultInstrument)
+        track.sound = TrackSound(pad: .init(x: 0.3, y: 0.3))
+        first.add(SavedSound(name: "One", of: track))
+        first.rename(first.savedSounds[0], to: "Two")
+        first.rename(first.savedSounds[0], to: "   ")
+        let second = ProjectStore(root: root)
+        second.load()
+        XCTAssertEqual(second.savedSounds, first.savedSounds)
+        XCTAssertEqual(second.savedSounds.map(\.name), ["Two"])
+
+        let file = root.appendingPathComponent("my-sounds.json"), damaged = Data("not json".utf8)
+        try damaged.write(to: file)
+        let third = ProjectStore(root: root)
+        third.load()
+        XCTAssertTrue(third.savedSounds.isEmpty)
+        third.add(SavedSound(name: "New", of: track))
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("my-sounds-unreadable.json")), damaged)
+    }
+
+    func testTheSpectrumStandsWhereThePitchIs() {
+        let tone = (0..<2048).map { Float(0.5 * sin(2 * .pi * 1000 * Double($0) / 44100)) }
+        let bars = MixerLevels.spectrum(of: tone, bars: 24)
+        let loudest = bars.indices.max { bars[$0] < bars[$1] }!
+        XCTAssertEqual(ShapePicture.hertz(x: Double(loudest) + 0.5, width: 24), 1000, accuracy: 160)
+        XCTAssertTrue(bars.allSatisfy { (0...1).contains($0) })
+        XCTAssertEqual(MixerLevels.spectrum(of: [Float](repeating: 0, count: 2048), bars: 24).max(), 0)
+        for place in [SoundControl.lowPlace, .middlePlace, .highPlace] {
+            XCTAssertEqual(place.value(atHertz: place.hertz(at: 0.3)), 0.3, accuracy: 1e-9)
+        }
+    }
 }

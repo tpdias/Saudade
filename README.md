@@ -106,8 +106,7 @@ quick end-to-end check; add `--editor` to also open the piano roll once that fin
 through the real app and prints what happened; add `--stress` for forty edits in a row.
 `--hit-sweep [delaySeconds]` hit-tests every point of the window and prints where it stops if
 SwiftUI's hit testing ever crashes. `--fx piano.warmth=1,drums.grit=0.8` (with `--render`) sets
-exactly those per-track effects, `--fx none` renders every track unprocessed, and
-`--render-fx-popover out.png` draws the effects popover to an image. `--fake-generator` swaps
+exactly those per-track effects, `--fx none` renders every track unprocessed. `--fake-generator` swaps
 the model for an instant, deterministic one (no Python), with `--fake-delay SECONDS` to make it
 take time. `--mute` keeps the app silent (the UI tests use it). `--radio` opens the Radio and starts it (for screenshots and demo recordings), with
 `--radio-mood "Beach sunset"`, `--radio-budget eco|balanced|fast` and `--radio-paused` to
@@ -151,7 +150,7 @@ rest carved into parts that never stop. `busyness` sets how hard: 0 sparse, 0.5 
 model's notes untouched (`/generate` takes one value or `{track: value}`, `/regenerate_track` a
 `busyness` query). Only the model's new notes are cleaned; notes the user wrote in the app are
 never limited. In the app it is the Busyness slider next to Length, with a per-track override in
-each track's effects popover; it applies to the next take or rewrite.
+its page in the Mixer; it applies to the next take or rewrite.
 `.venv/bin/python training/tidy.py --report song.json --busyness 0.5` shows what it would do to a
 song (notes per second, chord share, longest phrase, most notes sounding).
 
@@ -163,7 +162,7 @@ it from the song) keeps new, non-drum notes in that key, discouraged by default 
 outright with `strict_key`. `/generate` and `/regenerate_track` take `note_length`, `key` and
 `strict_key`, and report the key actually used as `"key"` in the response. In the app: the key
 button next to Busyness (shows the detected key when Auto), with Note Length and a per-track
-override in each track's effects popover, same shape as Busyness.
+override on its page in the Mixer, same shape as Busyness.
 `.venv/bin/python training/tidy.py --report song.json --note-length 0.8 --key auto` shows both
 on a song.
 

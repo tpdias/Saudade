@@ -66,7 +66,9 @@ struct PhoneInstrumentView: View {
         ScrollView {
             VStack(spacing: SaudadeSpace.s12) {
                 OlderVersionNote(model: model)
-                PhoneInstrumentPage(model: model, id: id, showsInstruments: true, padHeight: padHeight)
+                PhoneInstrumentPage(model: model, id: id, showsInstruments: true,
+                                    // My Sounds takes a row of its own.
+                                    padHeight: model.store.savedSounds(for: id).isEmpty ? padHeight : max(padHeight - 60, 200))
             }
             .padding(SaudadeSpace.s16)
         }
@@ -82,8 +84,65 @@ struct PhoneInstrumentView: View {
         .navigationSubtitle(localizedName(model.displayedSnapshot?.track(id).instrument ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { MixerUndoItems(model: model) }
+        .navigationDestination(isPresented: $model.isShapingSound) { PhoneShapeView(model: model, id: id) }
         .onChange(of: model.mixerTrack, initial: true) { _, new in if let new { last = new } }
         .saudadeStyle(model.project.style)
+    }
+}
+
+/// "Shape It Yourself" on the iPhone, after the instrument's page.
+struct PhoneShapeView: View {
+    @Bindable var model: ProjectViewModel
+    let id: TrackID
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: SaudadeSpace.s12) {
+                OlderVersionNote(model: model)
+                PhoneShapePage(model: model, id: id)
+            }
+            .padding(SaudadeSpace.s16)
+        }
+        .background(Color.canvas)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PhoneTransport(model: model)
+                .padding(.horizontal, SaudadeSpace.s16)
+                .padding(.bottom, SaudadeSpace.s4)
+        }
+        .navigationTitle("Shape It Yourself")
+        .navigationSubtitle(id.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { MixerUndoItems(model: model) }
+        .saudadeStyle(model.project.style)
+    }
+}
+
+/// The five sections and the next rewrite, on the iPhone and on one page of the open Duo.
+struct PhoneShapePage: View {
+    let model: ProjectViewModel
+    let id: TrackID
+    var isWide = false
+    @State private var levels: MixerLevels
+
+    init(model: ProjectViewModel, id: TrackID, isWide: Bool = false) {
+        self.model = model
+        self.id = id
+        self.isWide = isWide
+        _levels = State(initialValue: MixerLevels(model))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
+            ShapeItYourself(model: model, id: id, levels: levels, pictureHeight: 210, isWide: isWide, showsSave: true)
+            Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
+            NextRewrite(model: model, id: id)
+        }
+        .padding(SaudadeSpace.s12)
+        .modifier(MixerCard())
+        .environment(\.colorScheme, .dark)
+        .modifier(MixerMetering(model: model))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("shape-page")
     }
 }
 
@@ -96,7 +155,6 @@ struct PhoneInstrumentPage: View {
     /// nil: the pad beside the sounds takes the height there is (the Duo as a laptop).
     let padHeight: CGFloat?
     @State private var levels: MixerLevels
-    @State private var showEffects = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     init(model: ProjectViewModel, id: TrackID, showsInstruments: Bool, padHeight: CGFloat?) {
@@ -126,11 +184,6 @@ struct PhoneInstrumentPage: View {
         .modifier(MixerCard())
         .environment(\.colorScheme, .dark)
         .modifier(MixerMetering(model: model))
-        .sheet(isPresented: $showEffects) {
-            PhoneSheetScaffold(title: L("\(id.title) Effects")) { PhoneTrackEffectsPage(model: model, id: id) }
-                .modifier(MixerSheet())
-                .saudadeStyle(model.project.style)
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("instrument-page")
     }
@@ -157,20 +210,23 @@ struct PhoneInstrumentPage: View {
         let row = isLarge ? AnyLayout(VStackLayout(spacing: SaudadeSpace.s8)) : AnyLayout(HStackLayout(spacing: SaudadeSpace.s8))
         return VStack(spacing: SaudadeSpace.s12) {
             SoundButtons(model: model, id: id, columns: isLarge ? 1 : 3, height: 48).disabled(model.mixBlocker != nil)
+            if !model.store.savedSounds(for: id).isEmpty {
+                MySounds(model: model, id: id, columns: isLarge ? 1 : 3, height: 48)
+            }
             row {
                 SurpriseButton(model: model, id: id, height: SaudadeSize.Phone.hit).disabled(model.mixBlocker != nil)
                 CompareButton(model: model, height: SaudadeSize.Phone.hit)
                 HearAloneButton(model: model, height: SaudadeSize.Phone.hit)
             }
             .environment(\.mixerButtonsAreCompact, !isLarge)
-            Button { showEffects = true } label: { MixerButtonLabel(title: "Effects") }
+            Button { model.isShapingSound = true } label: { MixerButtonLabel(title: "Shape It Yourself") }
                 .buttonStyle(MixerButtonStyle(height: SaudadeSize.Phone.hit))
-                .accessibilityLabel(L("\(id.title) Effects"))
+                .accessibilityIdentifier("shape-it-yourself")
         }
     }
 }
 
-private struct InstrumentTabStyle: ButtonStyle {
+struct InstrumentTabStyle: ButtonStyle {
     let isOn: Bool
     @Environment(\.saudadeStyle) private var style
     func makeBody(configuration: Configuration) -> some View {

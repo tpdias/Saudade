@@ -37,8 +37,6 @@ struct TrackRowView: View {
     /// Why the mix, or this track's notes, can't be changed right now (nil = they can).
     var mixBlocker: String? = nil
     var editBlocker: String? = nil
-    var songBusyness: Double = Project.defaultBusyness
-    var songNoteLength: Double = Project.defaultNoteLength
     var onSeek: (Double) -> Void = { _ in }
     /// Opens the piano roll on this track.
     var onSelect: () -> Void = {}
@@ -62,7 +60,6 @@ struct TrackRowView: View {
     var onMoveSection: (Double) -> Void = { _ in }
     var onSectionAction: (SectionAction) -> Void = { _ in }
 
-    @State private var showEffects = false
     @State private var hovered = false
     @FocusState private var tagFocused: Bool
     @Environment(\.saudadeStyle) private var style
@@ -73,7 +70,7 @@ struct TrackRowView: View {
         if isWritingLane { return 0.2 }
         return track.isMuted || isDimmedBySolo ? 0.28 : 1
     }
-    private var showsTools: Bool { metrics.isTouch || hovered || tagFocused || showEffects }
+    private var showsTools: Bool { metrics.isTouch || hovered || tagFocused }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -198,13 +195,6 @@ struct TrackRowView: View {
                 .disabled(mixBlocker != nil || writingBlocker != nil)
                 .help(mixBlocker ?? writingBlocker ?? L("Shape this instrument's sound"))
                 .accessibilityLabel(L("Shape the sound of \(track.id.title)"))
-                .popover(isPresented: $showEffects, arrowEdge: metrics.isTouch ? .trailing : .bottom) {
-                    TrackEffectsPopover(track: track.id, effects: $track.effects, busyness: $track.busyness,
-                                        noteLength: $track.noteLength, songBusyness: songBusyness,
-                                        songNoteLength: songNoteLength, onReset: onResetEffects)
-                        .disabled(mixBlocker != nil)
-                        .chromeAppearance()
-                }
             if isRewriting || rewriteSlot != nil {
                 Button(action: onCancelRewrite) { Image(systemName: isRewriting ? "stop.fill" : "hourglass") }
                     .buttonStyle(StageIconButtonStyle(size: metrics.iconButton))
@@ -273,7 +263,6 @@ struct TrackRowView: View {
                 ForEach(track.id.instruments, id: \.name) { Text(localizedName($0.name)).tag($0.name) }
             }
             Button(action: onShapeSound) { Label("Shape Sound…", systemImage: "waveform.path") }.disabled(writingBlocker != nil)
-            Button { showEffects = true } label: { Label("Effects…", systemImage: "slider.horizontal.3") }
             Button("Reset Effects", action: onResetEffects).disabled(track.effects.isNeutral)
         }
         .disabled(mixBlocker != nil)
