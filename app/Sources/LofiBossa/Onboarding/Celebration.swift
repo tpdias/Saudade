@@ -115,7 +115,7 @@ enum CelebrationChime {
         }
     }
     /// The piano, or what the song has instead.
-    @MainActor private static func lead(of song: ProjectViewModel) -> TrackID {
+    @MainActor static func lead(of song: ProjectViewModel) -> TrackID {
         let has = song.displayedSnapshot?.trackIDs ?? []
         return [TrackID.piano, .guitar, .keys].first(where: has.contains) ?? .piano
     }

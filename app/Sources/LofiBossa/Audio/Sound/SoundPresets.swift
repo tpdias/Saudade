@@ -9,6 +9,11 @@ struct ReadyMadeSound: Hashable {
     let spot: TrackSound.Place
     let values: SoundValues
 
+    /// Across the pad the synth comes in, on every instrument. Up the pad only these get brighter,
+    /// as measured in `ShapedSongTests`: on the others a tape or a radio low on the pad has more
+    /// highs than what is above it, and the lead's Whistle, high up, is the softest wave there is.
+    static func getsBrighterUpward(_ id: TrackID) -> Bool { [.piano, .bass, .drums].contains(id) }
+
     static let naturalSpot = TrackSound.Place(x: 0.06, y: 0.76)
     private static let spots: [TrackSound.Place] = [
         naturalSpot, .init(x: 0.12, y: 0.16), .init(x: 0.5, y: 0.8), .init(x: 0.4, y: 0.36),

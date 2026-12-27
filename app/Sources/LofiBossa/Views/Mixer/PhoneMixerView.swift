@@ -189,7 +189,10 @@ struct PhoneInstrumentPage: View {
     }
 
     private var pad: some View {
-        CharacterPad(model: model, id: id, levels: levels).disabled(model.mixBlocker != nil)
+        VStack(spacing: SaudadeSpace.s8) {
+            CharacterPad(model: model, id: id, levels: levels).disabled(model.mixBlocker != nil)
+            PadDescription(model: model, id: id)
+        }
     }
 
     private var instruments: some View {
