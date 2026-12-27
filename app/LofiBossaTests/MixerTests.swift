@@ -273,6 +273,23 @@ final class MixerTests: XCTestCase {
         XCTAssertFalse(model.isHearingAlone)
     }
 
+    func testTheArrowsGoThroughTheReadyMadeSounds() async throws {
+        let model = try await song(), names = ReadyMadeSound.all(for: .piano).map(\.title)
+        model.openMixer()
+        var seen = [model.soundName(.piano)]
+        for _ in 1..<names.count { model.stepSound(1, for: .piano); seen.append(model.soundName(.piano)) }
+        XCTAssertEqual(seen, names)
+        model.stepSound(1, for: .piano)
+        XCTAssertEqual(model.soundName(.piano), names[0], "round again")
+        model.stepSound(-1, for: .piano)
+        XCTAssertEqual(model.soundName(.piano), names.last)
+        let glass = ReadyMadeSound.all(for: .piano)[2].spot
+        model.movePad(to: .init(x: glass.x + 0.06, y: glass.y), for: .piano)
+        model.stepSound(1, for: .piano)
+        XCTAssertEqual(model.soundName(.piano), names[3], "from the nearest")
+        XCTAssertEqual(model.displayedSnapshot?.track(.guitar).sound, nil)
+    }
+
     func testABandSoundChangesOnlyTheSoundsAndUndoesAsOne() async throws {
         let model = try await song()
         model.setControls([.tremble: 0.6], for: .piano)
