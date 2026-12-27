@@ -1,0 +1,35 @@
+{
+  "configurations": [
+    {
+      "id": "6B0E3C1A-5D0F-4E57-9B0B-0C5C1D6D7A02",
+      "name": "Default",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "targetForVariableExpansion": {
+      "containerPath": "container:LofiBossa.xcodeproj",
+      "identifier": "A10000000000000000000006",
+      "name": "LofiBossa"
+    }
+  },
+  "testTargets": [
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:LofiBossa.xcodeproj",
+        "identifier": "A77F873330AF3ACF002CF23A",
+        "name": "LofiBossaTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:LofiBossa.xcodeproj",
+        "identifier": "A20000000000000000000003",
+        "name": "LofiBossaUITests"
+      }
+    }
+  ],
+  "version": 1
+}
