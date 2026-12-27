@@ -19,6 +19,8 @@ struct NoteLaneView: View {
     /// Notes light up while they sound (see `NoteGlowLayer`). Off for thumbnails.
     var glows = false
     var isDrums = false
+    /// Whose lane it is, for the order they arrive in.
+    var track = TrackID.piano
     /// `size-note`: 6 on the Mac stage, 8 on touch. Thumbnails keep the thinner default.
     var noteThickness: CGFloat = 4
     /// Notes ahead of the playhead draw at 62% while a song plays or is paused partway.
@@ -47,7 +49,7 @@ struct NoteLaneView: View {
         .overlay {
             if glows { NoteGlowLayer(notes: notes, color: color, isDrums: isDrums, rect: glowRect) }
         }
-        .modifier(NoteRevealMask())
+        .modifier(NoteRevealMask(track: track))
         .accessibilityLabel("Notes overview")
         .accessibilityHint("Click to move the playhead")
     }

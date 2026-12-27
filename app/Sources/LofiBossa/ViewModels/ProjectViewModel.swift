@@ -1948,6 +1948,22 @@ final class ProjectViewModel {
         if wasPlaying { play() }
     }
 
+    /// The tutorial's phrase changes with what is chosen: from its start, playing on if it was.
+    func replacePhrase(_ snapshot: SongSnapshot) {
+        guard let vi = currentIndex else { return }
+        stopPhrase()
+        project.style = snapshot.style
+        project.versions[vi].snapshot = snapshot
+        position = 0
+        persist()
+        loadIntoAudio(snapshot, resumeIfPlaying: true)
+    }
+    /// Starts the sound engine, silent, so that `play` is heard at once.
+    func warmUp() {
+        guard (try? takeAudioSession()) != nil else { return }
+        try? audio.start()
+    }
+
     func togglePlay() { isPlaying ? pause() : play() }
 
     func play() {
