@@ -91,7 +91,7 @@ struct ModelChatChange {
     var direction: String
     @Guide(description: "How much: a little, some, or a lot", .anyOf(ChatAmount.allCases.map(\.rawValue)))
     var amount: String
-    @Guide(description: "Only when needed, otherwise empty: a key like A minor, major or minor, a BPM, lofi or bossa, a background (rain, forest, wind, ocean, white, grey, brown, none), a sound name, or a new name")
+    @Guide(description: "Only when needed, otherwise empty: a key like A minor, major or minor, a BPM, lofi or bossa, a background (rain, forest, wind, ocean, fire, road, kitchen, white, grey, brown, none), a sound name, or a new name")
     var value: String
 
     var change: ChatChange? {

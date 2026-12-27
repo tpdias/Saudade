@@ -442,6 +442,8 @@ enum ChatApplier {
         if let a = Ambience(rawValue: v) { return a }
         if v.contains("sea") || v.contains("wave") || v.contains("beach") { return .ocean }
         if v.contains("bird") || v.contains("wood") { return .forest }
+        if v.contains("car") || v.contains("driv") || v.contains("highway") { return .road }
+        if v.contains("coffee") || v.contains("cafe") || v.contains("cooking") { return .kitchen }
         if v.contains("gray") { return .grey }
         if v.contains("off") || v.contains("silence") || v.contains("nothing") { return Ambience.none }
         return Ambience.allCases.first { v.contains($0.rawValue) && $0 != .none }

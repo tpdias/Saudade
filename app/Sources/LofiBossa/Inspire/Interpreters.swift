@@ -43,7 +43,7 @@ struct ModelSongIdea {
     var noteFeel: String
     @Guide(description: "A clean modern sound, a little dusty, or a worn old cassette", .anyOf(["clean", "dusty", "wornTape"]))
     var texture: String
-    @Guide(description: "The sound of the place under the music", .anyOf(["none", "rain", "forest", "wind", "ocean", "fireplace"]))
+    @Guide(description: "The sound of the place under the music", .anyOf(["none", "rain", "forest", "wind", "ocean", "fireplace", "road", "kitchen"]))
     var place: String
     @Guide(description: "A title: two to four ordinary words, a small concrete image, in Title Case")
     var title: String

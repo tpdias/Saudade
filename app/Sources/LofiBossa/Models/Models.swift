@@ -348,7 +348,7 @@ extension MixEffects {
 /// The sounds that can play under a song. All are synthesized while playing (Audio/
 /// BackgroundNoise.swift), so the app ships no recordings and none need a license.
 enum Ambience: String, CaseIterable, Codable, Identifiable {
-    case none, rain, forest, wind, ocean, white, grey, brown
+    case none, rain, forest, wind, ocean, fire, road, kitchen, white, grey, brown
     var id: String { rawValue }
 
     var title: String {
@@ -358,6 +358,9 @@ enum Ambience: String, CaseIterable, Codable, Identifiable {
         case .forest: String(localized: "Forest")
         case .wind: String(localized: "Wind")
         case .ocean: String(localized: "Ocean")
+        case .fire: String(localized: "Fire")
+        case .road: String(localized: "Road")
+        case .kitchen: String(localized: "Kitchen")
         case .white: String(localized: "White noise")
         case .grey: String(localized: "Grey noise")
         case .brown: String(localized: "Brown noise")
@@ -372,14 +375,17 @@ enum Ambience: String, CaseIterable, Codable, Identifiable {
         case .forest: String(localized: "Rustling leaves and distant birds")
         case .wind: String(localized: "Slow gusts rising and falling")
         case .ocean: String(localized: "Waves rolling in and out")
+        case .fire: String(localized: "Low flames and crackling logs")
+        case .road: String(localized: "A quiet drive, and cars going by")
+        case .kitchen: String(localized: "A pot simmering and the clink of cups")
         case .white: String(localized: "Bright, even hiss")
         case .grey: String(localized: "Balanced to sound even to the ear")
         case .brown: String(localized: "Deep, soft rumble")
         }
     }
 
-    /// Nature sounds first, then the plain noise colors.
-    static let nature: [Ambience] = [.rain, .forest, .wind, .ocean]
+    /// Places first, then the plain noise colors.
+    static let nature: [Ambience] = [.rain, .forest, .wind, .ocean, .fire, .road, .kitchen]
     static let noises: [Ambience] = [.white, .grey, .brown]
 }
 

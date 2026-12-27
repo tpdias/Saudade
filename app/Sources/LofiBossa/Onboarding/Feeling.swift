@@ -43,7 +43,8 @@ struct Feeling: Codable, Equatable {
             case .sea: .ocean
             case .fire: .fireplace
             case .forest: .forest
-            case .road, .kitchen: .none
+            case .road: .road
+            case .kitchen: .kitchen
             }
         }
 
@@ -53,6 +54,8 @@ struct Feeling: Codable, Equatable {
             case .rain: self = .rain
             case .ocean: self = .sea
             case .fireplace: self = .fire
+            case .road: self = .road
+            case .kitchen: self = .kitchen
             case .forest: self = .forest
             case .wind, .none:
                 guard let mood = idea.nearestMood,

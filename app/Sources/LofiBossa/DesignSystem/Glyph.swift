@@ -109,6 +109,9 @@ extension Ambience {
         case .forest: .soundForest
         case .wind: .soundWind
         case .ocean: .soundOcean
+        case .fire: .moodCozyFireplace
+        case .road: .moodLateNightDrive
+        case .kitchen: .moodMorningCoffee
         case .white: .soundWhiteNoise
         case .grey: .soundGreyNoise
         case .brown: .soundBrownNoise

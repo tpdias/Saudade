@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Picks the sound under the song (none, rain, forest, wind, ocean, or a noise colour) and how
-/// loud it is: a grid of eight `SoundTile`s with one level slider under it (components/SoundTile).
+/// Picks the sound under the song (none, a place, or a noise colour) and how
+/// loud it is: a grid of `SoundTile`s with one level slider under it (components/SoundTile).
 /// Shared by the New Project flow, the inspector's Sound section on every layout, and Radio.
 struct BackgroundSoundPicker: View {
     @Binding var background: BackgroundSound
@@ -33,7 +33,7 @@ struct BackgroundSoundPicker: View {
 }
 
 /// One background sound: a 56 × 48 tile (72 × 60 on touch) with its glyph, the label under it.
-/// Selected fills with the style accent. Use it in a grid of eight via `BackgroundSoundPicker`,
+/// Selected fills with the style accent. Use it in a grid via `BackgroundSoundPicker`,
 /// or alone wherever a sound is picked.
 ///
 ///     SoundTile(ambience: .rain, isSelected: chosen == .rain) { chosen = .rain }
