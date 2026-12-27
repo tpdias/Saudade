@@ -14,6 +14,8 @@ enum ChatBlock: Equatable, Identifiable {
     case chords([SongEars.Chord])
     /// A word explained, and how the song sounds with and without it.
     case lesson(GlossaryTerm)
+    /// Moves to tick and do together.
+    case plan
     /// What the turn changed, or asks to change, with its Undo.
     case changes
     case nextTakeNote
@@ -28,6 +30,7 @@ enum ChatBlock: Equatable, Identifiable {
         case .says(let who, let text, _): "says \(who) \(text)"
         case .chords: "chords"
         case .lesson(let term): "lesson \(term.rawValue)"
+        case .plan: "plan"
         case .changes: "changes"
         case .nextTakeNote: "nextTakeNote"
         case .question: "question"
@@ -43,6 +46,7 @@ extension SongChat.Turn {
     var blocks: [ChatBlock] {
         guard state == .answered else { return [] }
         var out = said
+        if plan?.state == .offered { out.append(.plan) }
         let hasCard = !outcome.applied.isEmpty || outcome.confirmation != nil
         let waitsForTake = outcome.heardInNextTake && !isUndone
         // With a card the card is the answer (the reply line repeats it, for VoiceOver).
