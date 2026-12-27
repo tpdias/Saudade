@@ -496,6 +496,7 @@ private struct StageView: View {
                 }
             }
         )
+        .overlay { LaneFlash(isOn: model.flashing.contains(id)) }
     }
 
     private var ruler: some View {

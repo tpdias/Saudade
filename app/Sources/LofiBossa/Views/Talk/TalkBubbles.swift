@@ -258,12 +258,27 @@ struct LessonCard: View {
     }
 }
 
-/// Two ways to hear the song; picking one plays it. Stacked when the words don't fit side by side.
+/// Two ways to hear the song; picking one plays it, and holding one plays it for as long as it is
+/// held. Stacked when the words don't fit side by side.
 struct TalkSwitch: View {
     let options: [(title: String, mix: MixState)]
     let selected: MixState
     let pick: (MixState) -> Void
     @Environment(\.saudadeStyle) private var style
+    /// When a press began, and what was playing until then.
+    @State private var pressed: (at: Date, mix: MixState)?
+    @State private var acted = false
+    /// Just let go after a hold: the button's own action, if it comes now, doesn't count.
+    @State private var wasLong = false
+    private var isLong: Bool { pressed.map { Date.now.timeIntervalSince($0.at) > 0.4 } ?? false }
+
+    /// Says when it is pressed and let go.
+    private struct HoldStyle: ButtonStyle {
+        let changed: (Bool) -> Void
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.onChange(of: configuration.isPressed) { changed($1) }
+        }
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -275,7 +290,11 @@ struct TalkSwitch: View {
     private var buttons: some View {
         ForEach(options.indices, id: \.self) { i in
             let isOn = options[i].mix == selected
-            Button { pick(options[i].mix) } label: {
+            Button {
+                guard !isLong, !wasLong else { return }
+                acted = true
+                pick(options[i].mix)
+            } label: {
                 Text(options[i].title).saudadeFont(.label)
                     .foregroundStyle(isOn ? AnyShapeStyle(style.onAccent) : AnyShapeStyle(.ink))
                     .lineLimit(1)
@@ -284,7 +303,20 @@ struct TalkSwitch: View {
                     .background(isOn ? AnyShapeStyle(style.accent) : AnyShapeStyle(.surfaceSunk), in: .rect(cornerRadius: SaudadeRadius.tile))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HoldStyle { isPressed in
+                if isPressed {
+                    acted = false
+                    pressed = (.now, selected)
+                    pick(options[i].mix)
+                } else if let before = pressed {
+                    if isLong || !acted { pick(before.mix) }
+                    if isLong {
+                        wasLong = true
+                        Task { try? await Task.sleep(for: .milliseconds(150)); wasLong = false }
+                    }
+                    pressed = nil
+                }
+            })
             .accessibilityAddTraits(isOn ? .isSelected : [])
         }
     }

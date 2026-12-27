@@ -752,7 +752,8 @@ struct PhonePianoRollView: View {
         if let n = tutorialNote {
             let r = noteRect(n).insetBy(dx: -TutorialHighlight.noteMargin.width, dy: -TutorialHighlight.noteMargin.height)
             if r.maxX > 0, r.maxY > 0, r.minX < gridSize.width, r.minY < gridSize.height {
-                Color.clear
+                TutorialNoteMark(model: model, note: n)
+                    .padding(.horizontal, TutorialHighlight.noteMargin.width).padding(.vertical, TutorialHighlight.noteMargin.height)
                     .frame(width: r.width, height: r.height)
                     .onboardingTarget(.note)   // before the padding that places it
                     .padding(.leading, max(r.minX, 0))
