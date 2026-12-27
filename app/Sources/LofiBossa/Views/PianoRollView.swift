@@ -289,12 +289,14 @@ struct PianoRollView: View {
                 Text("\(selectedNotes.count) selected").saudadeFont(.caption).foregroundStyle(Color.ink2)
                     .lineLimit(1).fixedSize()
                 HStack(spacing: 6) {
-                    Image(systemName: "speaker.wave.1").font(.caption)
-                    Slider(value: loudnessBinding, in: 1...127) { editing in
+                    Image(systemName: "speaker.wave.1").font(.caption).accessibilityHidden(true)
+                    Slider(value: loudnessBinding, in: 1...127) {
+                        Text("Loudness of the selected notes")
+                    } onEditingChanged: { editing in
                         editing ? model.beginNoteGesture() : model.endNoteGesture()
                     }
+                    .labelsHidden()
                     .frame(minWidth: 36, maxWidth: 90)
-                    .accessibilityLabel("Loudness of the selected notes")
                 }
                 .help("Loudness of the selected notes")
                 Button(role: .destructive, action: deleteSelection) { Image(systemName: "trash") }

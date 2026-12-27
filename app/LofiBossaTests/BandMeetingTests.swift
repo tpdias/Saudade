@@ -65,6 +65,11 @@ final class BandMeetingTests: XCTestCase {
         XCTAssertEqual(model.position, 0, accuracy: 0.01)
     }
 
+    func testThinkingIsNotThin() {
+        XCTAssertEqual(ChatTheme.named(in: "What does the band think?"), [])
+        XCTAssertEqual(ChatTheme.named(in: "it sounds thin"), [.fuller])
+    }
+
     func testAnotherMessageEndsIt() async {
         chat.meetingPace = 1
         await chat.send("What does the band think?")
