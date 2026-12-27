@@ -120,6 +120,12 @@ final class SongChat {
         var about: TrackID?
         /// Changes that wait for an instrument.
         var pending: [ChatChange] = []
+        /// The part of the song its question is about.
+        var part: ClosedRange<Double>?
+        /// "Guitar 0:10–0:18": the section that was selected on the timeline when this was asked.
+        var selection: String?
+        /// Its question is whether to change everything, since a part can't be.
+        var isWholeSongQuestion = false
         /// Read with keywords, not the model.
         var usedKeywords = false
         /// The song before this turn changed it.
@@ -140,7 +146,7 @@ final class SongChat {
 
         /// The mix before this turn changed it, to compare with.
         var mixBefore: MixState? {
-            guard canUndo, outcome.made.contains(where: { $0.kind == .mix }) else { return nil }
+            guard canUndo, outcome.made.contains(where: { $0.kind == .mix && $0.asked == nil }) else { return nil }
             return restorePoint?.currentSnapshot.map(MixState.init)
         }
         var canUndo: Bool { restorePoint != nil && !isUndone && !outcome.made.isEmpty }
@@ -306,6 +312,7 @@ final class SongChat {
         if answerTheQuestion(i, with: message) { return }
         let acted = acting(before: i)
         if let followUp = ChatFollowUp.byWords(message, after: context(acted)), follow(followUp, i, after: acted) { return }
+        if changePart(i, with: message, after: acted) { return }
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
         var route = ChatSort.byWords(message)
         // "Even softer" is about the instrument the chat was about.
@@ -327,6 +334,7 @@ final class SongChat {
             return
         }
         if route == nil || route?.kind == .change, ask(i, about: message) { return }
+        if let changes = OfflineChat.loudnessOnly(message) { return finish(i, reply: ChatReply(reply: "", changes: changes), keywords: responder == nil || !modelReady()) }
         let known = route != nil
         if route == nil, let responder, modelReady() { route = await responder.sort(message) }
         if route?.kind == .plan { return await plan(i, for: message) }
@@ -358,9 +366,11 @@ final class SongChat {
                                 reply.changes[i].direction = k.direction
                             }
                         }
-                        // "Take out the vinyl" is none of it, not less.
-                        for k in found where k.direction == .off {
-                            for i in reply.changes.indices where reply.changes[i].action == k.action && reply.changes[i].track == k.track { reply.changes[i].direction = .off }
+                        // "Take out the vinyl" is none of it, and "turn it down" is not more.
+                        for k in found where k.direction == .off || k.direction == .less {
+                            for i in reply.changes.indices where reply.changes[i].action == k.action && reply.changes[i].track == k.track && (k.direction == .off || reply.changes[i].direction == .more) {
+                                reply.changes[i].direction = k.direction
+                            }
                         }
                         // It can also give one instrument's change to the next one in the sentence.
                         reply.changes.removeAll { OfflineChat.isMeantForAnother($0, in: message) }
@@ -404,6 +414,86 @@ final class SongChat {
         turns[i].state = .answered
     }
 
+    // MARK: A part of the song
+
+    /// "Mute the guitar in the first half": done to that part only, from the words alone, since the
+    /// model mixes parts up. False when the message is about the whole song.
+    private func changePart(_ i: Int, with message: String, after acted: Int?) -> Bool {
+        guard let model, let song = model.project.currentSnapshot, !ChatSort.isQuestion(message), ChatLimit.asked(in: message) == nil else { return false }
+        let named = ChatPlace.named(in: message), selected = model.sectionSelection
+        let text = named?.rest ?? message
+        var changes = OfflineChat.changes(from: text) ?? []
+        if changes.contains(where: \.hasNoPlace) { return false }
+        let ears = SongEars(song, key: model.displayedKey, tempo: model.displayedTempo)
+        let part: ClosedRange<Double>
+        if let named {
+            if named.place == .here, selected == nil {
+                guard !changes.isEmpty else { return false }
+                says(i, .init(blocks: [.says(.producer, L("Which part? Select it on the timeline, or say when: “at 0:20”, “the ending”."))]))
+                return true
+            }
+            guard let range = named.place.range(bars: ears.bars, length: song.lengthSeconds, selection: selected?.range) else {
+                says(i, .init(blocks: [.says(.producer, L("The song lasts \(formatTimecode(song.lengthSeconds))."))]))
+                return true
+            }
+            part = range
+        } else {
+            // A selected section takes what can be done to it, unless another instrument is named.
+            guard let selected, !changes.isEmpty, changes.allSatisfy({ $0.worksInAPart && ($0.track == nil || $0.track == selected.track) }) else { return false }
+            part = selected.range
+        }
+        if let selected, named == nil || named?.place == .here {
+            turns[i].selection = selected.track.title + " " + model.label(selected.range)
+            for c in changes.indices where changes[c].track == nil && changes[c].worksInAPart { changes[c].track = selected.track }
+        }
+        let calmer = ChatFollowUp.Text(text).hasStem(["calm", "ruhig", "tranquil", "安静", "平静"])
+        changes = changes.compactMap { change in
+            var change = change
+            // An instrument leaves a part by falling silent there.
+            if change.action == .removeTrack { change.action = .mute }
+            // Calmer is softer there. Fewer notes can't be promised for a few bars, so that is asked about.
+            if change.action == .busyness {
+                guard calmer, change.direction == .less else { return nil }
+                change.action = .volume
+            }
+            return change
+        }
+        guard !changes.isEmpty else {
+            let isBusy = ChatFollowUp.Text(text).hasStem(["bus", "crowd", "voll", "uberladen", "cargad", "llen", "charge", "rempli", "pien", "affollat", "chei", "carregad", "繁", "满", "忙"])
+            let track = OfflineChat.track(in: text) ?? (named?.place == .here ? selected?.track : nil)
+            let busiest = song.tracks.filter { !$0.isMuted }.max { NoteEditing.notes($0.notes, in: part).count < NoteEditing.notes($1.notes, in: part).count }
+            turns[i].about = track ?? (isBusy ? busiest?.id : nil)
+            turns[i].question = track == nil && isBusy && busiest != nil ? L("Most notes there: \(busiest!.id.title). What should change?") : L("What should change at \(model.label(part))?")
+            turns[i].choices = [L("Softer"), L("Silent"), L("New notes")]
+            turns[i].part = part
+            turns[i].state = .answered
+            return true
+        }
+        make(changes, in: part, i)
+        return true
+    }
+
+    /// Does what can be done to a part, and asks before the rest changes the whole song.
+    private func make(_ changes: [ChatChange], in part: ClosedRange<Double>, _ i: Int) {
+        guard let model, let song = model.project.currentSnapshot else { return }
+        let inPart = changes.filter(\.worksInAPart).map { var change = $0; change.part = part; return change }
+        let unnamed = inPart.filter { $0.track == nil && $0.action != .volume }
+        let ready = inPart.filter { !unnamed.contains($0) }, whole = changes.filter { !$0.worksInAPart }
+        if !ready.isEmpty { finish(i, reply: ChatReply(reply: "", changes: ready), keywords: false) }
+        if !unnamed.isEmpty {
+            turns[i].question = L("Which instrument?")
+            turns[i].choices = song.tracks.filter { !$0.isMuted && !NoteEditing.notes($0.notes, in: part).isEmpty }.map(\.id.title)
+            turns[i].pending = unnamed
+            turns[i].part = part
+        } else if !whole.isEmpty {
+            turns[i].question = L("That only works on the whole song. Change all of it?")
+            turns[i].choices = [L("Whole Song"), L("Not Now")]
+            turns[i].pending = whole
+            turns[i].isWholeSongQuestion = true
+        }
+        turns[i].state = .answered
+    }
+
     // MARK: One question
 
     /// Asks when the message is half a request: an instrument and nothing to do with it ("bass"),
@@ -429,6 +519,26 @@ final class SongChat {
         guard i > 0, turns[i - 1].question != nil else { return false }
         let asked = turns[i - 1]
         var changes: [ChatChange] = []
+        if asked.isWholeSongQuestion {
+            let text = OfflineIdeas.fold(message), answer = ChatFollowUp.byWords(message, after: .init(isAsked: true))
+            if text == OfflineIdeas.fold(asked.choices[0]) || answer == .yes { finish(i, reply: ChatReply(reply: "", changes: asked.pending), keywords: false) }
+            else if text == OfflineIdeas.fold(asked.choices[1]) || answer == .no { turns[i].reply = L("Nothing changed."); turns[i].state = .answered }
+            else { return false }
+            return true
+        }
+        if let part = asked.part {
+            if !asked.pending.isEmpty, let track = OfflineChat.onlyTrack(in: message) {
+                changes = asked.pending.map { var change = $0; change.track = track; return change }
+            } else if OfflineIdeas.fold(message) == OfflineIdeas.fold(L("Silent")) {
+                changes = [ChatChange(action: .mute, track: asked.about, direction: .off)]
+            } else if ChatPlace.named(in: message) == nil, let found = OfflineChat.changes(from: message, about: asked.about), found.allSatisfy(\.worksInAPart),
+                      found.allSatisfy({ $0.track == nil || $0.track == asked.about || asked.about == nil }) {
+                changes = found
+            }
+            guard !changes.isEmpty else { return false }
+            make(changes, in: part, i)
+            return true
+        }
         if !asked.pending.isEmpty, let track = OfflineChat.onlyTrack(in: message) {
             changes = asked.pending.map { var change = $0; change.track = track; return change }
         } else if let track = asked.about, let found = OfflineChat.changes(from: message, about: track), found != OfflineChat.changes(from: message) {
@@ -490,6 +600,29 @@ final class SongChat {
         case .more, .tooMuch, .same:
             guard let acted else { return false }
             let last = turns[acted].outcome.realChanges
+            // A change to a part goes on in that part.
+            let parts = last.compactMap(\.asked)
+            if !parts.isEmpty {
+                var changes: [ChatChange] = []
+                for part in parts {
+                    var change = part
+                    switch followUp {
+                    case .more(let little): if little { change.amount = .little }
+                    case .tooMuch:
+                        // Taken back, and made again smaller. Silence and new notes have no smaller.
+                        guard part.action == .volume, part.amount != .little else { continue }
+                        change.amount = part.amount == .lot ? .some : .little
+                    case .same(let tracks):
+                        changes += tracks.filter { $0 != part.track }.map { var change = part; change.track = $0; return change }
+                        continue
+                    default: break
+                    }
+                    changes.append(change)
+                }
+                if followUp == .tooMuch { changes.insert(ChatChange(action: .undo, direction: .set), at: 0) }
+                finish(i, reply: ChatReply(reply: "", changes: changes), keywords: false)
+                return true
+            }
             guard let changes = ChatFollowUp.moves(followUp, after: last, in: model) else {
                 // On or off: too much of it is undone.
                 guard followUp == .tooMuch, turns[acted].canUndo else { return false }

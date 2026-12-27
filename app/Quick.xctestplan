@@ -25,6 +25,7 @@
       "skippedTests": [
         "AudioEngineTests",
         "BundledSoundBankTests",
+        "ChatConversationTests",
         "ChatModelTests",
         "ChatTests\/testTheOnDeviceModelChangesTheSong()",
         "ExportFeaturesTests\/testExportedFadesStartAndEndNearSilence()",
