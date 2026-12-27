@@ -30,7 +30,7 @@ struct AdaptiveRootView: View {
             .onChange(of: mode, initial: true) { _, now in session.onboarding.layout = now }
             #if os(macOS)
             // The tutorial's stage covers the window; the toolbar would float on top of it.
-            .toolbarVisibility(session.onboarding.step?.isOnStage == true ? .hidden : .automatic, for: .windowToolbar)
+            .toolbarVisibility(session.onboarding.isOnStage ? .hidden : .automatic, for: .windowToolbar)
             #endif
             // The first-launch tutorial: the stage, cards and coach marks. In here, where the fold is known, so its cards keep clear of it.
             .onboardingHost(session.onboarding, cards: true)

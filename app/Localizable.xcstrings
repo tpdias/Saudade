@@ -10721,42 +10721,42 @@
         }
       }
     },
-    "Carry On" : {
+    "Carry On With Another" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Weiter"
+            "value" : "Mit einem anderen weitermachen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continuar"
+            "value" : "Seguir con otra"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continuer"
+            "value" : "Continuer avec une autre"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continua"
+            "value" : "Continua con un’altra"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continuar"
+            "value" : "Continuar com outra"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "继续"
+            "value" : "先用另一首继续"
           }
         }
       }
@@ -15793,42 +15793,42 @@
         }
       }
     },
-    "Drag the blob while the band writes. **Your song gets this sound.**" : {
+    "Drag the blob while the band writes. **Your song gets this sound.** Go on whenever you like it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zieh den Tropfen, während die Band schreibt. **Dein Song bekommt diesen Klang.**"
+            "value" : "Zieh die Form, während die Band schreibt. **Dein Song bekommt diesen Klang.** Geh weiter, sobald er dir gefällt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrastra la gota mientras la banda escribe. **Tu canción tendrá este sonido.**"
+            "value" : "Arrastra la forma mientras la banda escribe. **Tu canción tendrá este sonido.** Sigue cuando te guste."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faites glisser la goutte pendant que le groupe écrit. **Votre chanson aura ce son.**"
+            "value" : "Fais glisser la forme pendant que le groupe écrit. **Ta chanson aura ce son.** Continue dès qu’il te plaît."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trascina la goccia mentre la band scrive. **La tua canzone avrà questo suono.**"
+            "value" : "Trascina la forma mentre la band scrive. **La tua canzone avrà questo suono.** Vai avanti quando ti piace."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arraste a gota enquanto a banda escreve. **Sua música terá este som.**"
+            "value" : "Arraste a forma enquanto a banda escreve. **Sua música fica com este som.** Siga em frente quando gostar."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "乐队写歌时，拖动液滴。**你的歌会用上这个声音。**"
+            "value" : "乐队写歌时拖动这团蜡。**你的歌会用上这个声音。**喜欢了就可以继续。"
           }
         }
       }
@@ -15869,6 +15869,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拖动液滴，或点按它要去的位置；方向键也能移动它"
+          }
+        }
+      }
+    },
+    "Drag the bright note **up or down**. Try it on this phrase while the band writes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zieh die helle Note **nach oben oder unten**. Probier es an dieser Phrase, während die Band schreibt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra la nota clara **hacia arriba o abajo**. Pruébalo en esta frase mientras la banda escribe."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fais glisser la note claire **vers le haut ou le bas**. Essaie sur cette phrase pendant que le groupe écrit."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina la nota chiara **in alto o in basso**. Provalo su questa frase mentre la band scrive."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste a nota clara **para cima ou para baixo**. Experimente nesta frase enquanto a banda escreve."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把明亮的音符**向上或向下**拖。乐队写歌时，先在这段乐句上试试。"
           }
         }
       }
@@ -17635,6 +17675,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "歌曲结束时"
+          }
+        }
+      }
+    },
+    "End Tutorial" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutorial beenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar el tutorial"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter le tutoriel"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termina il tutorial"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encerrar o tutorial"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束教程"
           }
         }
       }
@@ -22381,6 +22461,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "试听"
+          }
+        }
+      }
+    },
+    "Hear it as the phrase goes round. Move it again if you like." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hör sie, wenn die Phrase wieder von vorn beginnt. Verschieb sie ruhig noch einmal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escúchala cuando la frase vuelva a empezar. Muévela otra vez si quieres."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écoute-la quand la phrase recommence. Déplace-la encore si tu veux."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascoltala quando la frase ricomincia. Spostala ancora, se vuoi."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouça quando a frase recomeçar. Mova de novo se quiser."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "乐句循环时听听它。想再移动也可以。"
           }
         }
       }
@@ -33561,6 +33681,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音符长度与曲子相同"
+          }
+        }
+      }
+    },
+    "Note to change" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu ändernde Note"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota para cambiar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note à changer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota da cambiare"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota para mudar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要更改的音符"
           }
         }
       }
@@ -55013,6 +55173,46 @@
         }
       }
     },
+    "Try a sound first" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probier zuerst einen Klang aus"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prueba primero un sonido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essaie d’abord un son"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prova prima un suono"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimente um som primeiro"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先试一个声音"
+          }
+        }
+      }
+    },
     "Try again" : {
       "localizations" : {
         "de" : {
@@ -61210,6 +61410,46 @@
         }
       }
     },
+    "Your song needs a little longer. Carry on meanwhile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Song braucht noch etwas. Mach solange weiter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu canción necesita un poco más. Sigue mientras tanto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta chanson a besoin d’un peu plus de temps. Continue en attendant."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua canzone ha bisogno di un altro po’. Intanto vai avanti."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua música precisa de mais um pouco. Siga em frente enquanto isso."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的歌还需要一点时间，先继续吧。"
+          }
+        }
+      }
+    },
     "Your songs still play and edit." : {
       "localizations" : {
         "de" : {
@@ -61407,46 +61647,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这次对你的文字进行了简单匹配。"
-          }
-        }
-      }
-    },
-    "Yours needs a little longer. Carry on with one written earlier?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deiner braucht noch etwas. Mit einem früher geschriebenen weitermachen?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La tuya necesita un poco más. ¿Continuar con una escrita antes?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La vôtre demande encore un peu de temps. Continuer avec une chanson écrite plus tôt ?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La tua richiede ancora un po’. Continuare con una scritta prima?"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sua precisa de mais um tempinho. Continuar com uma escrita antes?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的歌还需要一点时间。先用一首之前写的继续吗？"
           }
         }
       }

@@ -147,9 +147,6 @@ extension Onboarding.Step {
     /// to use is outside the callout.
     var calloutIsModal: Bool { self != .note && self != .talk }
 
-    /// Drawn on the stage, over the whole window.
-    var isOnStage: Bool { self == .feeling || self == .shape || self == .yours }
-
     /// Esc is Skip, except on the note and Talk steps, where it means something in the app
     /// (Deselect in the piano roll).
     var escSkips: Bool { self != .note && self != .talk }
@@ -165,7 +162,7 @@ private struct OnboardingLayer: View {
     var body: some View {
         ZStack {
             // In the safe area, so the keyboard makes it smaller.
-            if cards, onboarding.step?.isOnStage == true {
+            if cards, onboarding.isOnStage {
                 OnboardingStage(onboarding: onboarding).transition(.opacity)
             }
             overApp
@@ -175,7 +172,7 @@ private struct OnboardingLayer: View {
 
     private var overApp: some View {
         GeometryReader { geo in
-            if let step = onboarding.step, !step.isOnStage {
+            if let step = onboarding.step, !onboarding.isOnStage {
                 let copy = StepCopy.of(onboarding)
                 let onScreen = switch step {
                 case .note: anchors[.note] != nil
@@ -209,11 +206,12 @@ private struct OnboardingLayer: View {
             // Or by a sheet's host when it starts in there (the iPhone's Talk sheet), which the
             // root's layer is under.
             let anchor = onboarding.celebration?.origin.flatMap { anchors[$0] }
-            if let celebration = onboarding.celebration, cards || anchor != nil {
+            // On the stage the phrase's roll draws its own.
+            if let celebration = onboarding.celebration, cards || anchor != nil, !onboarding.isWritingUnderNote {
                 let origin = anchor.map { geo[$0] }
                 ConfettiBurst(origin: origin.map { CGPoint(x: $0.midX, y: $0.midY) }
                                 ?? CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.45),
-                              colors: confettiColors, isLarge: celebration.isLarge)
+                              colors: ConfettiBurst.colors(onboarding.celebratedStyle), isLarge: celebration.isLarge)
                     .id(celebration.id)
             }
         }
@@ -222,11 +220,6 @@ private struct OnboardingLayer: View {
 
     private func stepID(_ step: Onboarding.Step) -> Int { step.rawValue }
 
-    /// The song's style, and its four core instruments' colours.
-    private var confettiColors: [Color] {
-        let style = SaudadeStyle(onboarding.celebratedStyle)
-        return [style.glow, style.accent] + TrackID.core.map(\.stageColor) + [.white]
-    }
 }
 
 // MARK: - Scrim
@@ -272,12 +265,12 @@ private struct ScrimShape: Shape {
 // MARK: - Card
 
 /// Stops and starts the note step's loop, without leaving the step.
-private struct LoopPlaybackButton: View {
+struct LoopPlaybackButton: View {
     let onboarding: Onboarding
     @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 14
 
     var body: some View {
-        let isPlaying = onboarding.song?.isPlaying == true
+        let isPlaying = onboarding.noteModel?.isPlaying == true
         Button { onboarding.toggleLoopPlayback() } label: {
             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                 .font(.system(size: size, weight: .bold))
