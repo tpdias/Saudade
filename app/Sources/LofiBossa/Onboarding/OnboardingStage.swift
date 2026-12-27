@@ -96,17 +96,23 @@ private struct PlacePicture: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let place = onboarding.feeling.place
+        let rolling = reduceMotion ? nil : onboarding.rollingPlace, place = rolling ?? onboarding.feeling.place
         ZStack {
             if let own = onboarding.inspire.picture {
                 CoverImage(image: own).transition(.opacity)
             } else if let image = place.cover.flatMap({ CoverArt.mood($0) }) {
-                CoverImage(image: image).id(place).transition(.opacity)
+                CoverImage(image: image)
+                    .overlay { SceneMotion(place: place, image: image, sound: onboarding.openingSound, isPaused: !onboarding.isMusicOn) }
+                    .id(place).transition(.opacity)
             } else {
                 ForestScene().transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: reduceMotion ? 0.2 : 0.5), value: place)
+        .animation(.easeInOut(duration: rolling != nil ? 0.12 : reduceMotion ? 0.2 : 0.5), value: place)
+        // Light: the lamp is turned down, or up.
+        .brightness(onboarding.feeling.light == .bright ? 0.07 : 0)
+        .overlay { Color.black.opacity(onboarding.feeling.light == .dark ? 0.22 : 0) }
+        .animation(.easeInOut(duration: 0.6), value: onboarding.feeling.light)
         .clipped()
         .ignoresSafeArea()
         .accessibilityHidden(true)

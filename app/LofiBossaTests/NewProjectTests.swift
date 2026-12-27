@@ -149,6 +149,24 @@ final class NewProjectTests: XCTestCase {
         }
     }
 
+    /// The tutorial's scenes move with their sound: always between still and full, and only as it does.
+    func testAPlacesMotionFollowsItsSound() {
+        for sound in Ambience.nature {
+            var l = BackgroundNoise.Voice(seed: 1), r = BackgroundNoise.Voice(seed: 2), c = BackgroundNoise.Voice(seed: 3)
+            var scene = BackgroundNoise.Scene(), low: Float = 1, high: Float = 0, event: Float = 0
+            for _ in 0..<Int(BackgroundNoise.sampleRate) * 12 {
+                _ = BackgroundNoise.render(sound, &l, &r, &scene, &c)
+                low = min(low, scene.motion); high = max(high, scene.motion); event = max(event, scene.event)
+            }
+            XCTAssertGreaterThanOrEqual(low, 0, "\(sound)")
+            XCTAssertLessThanOrEqual(max(high, event), 1, "\(sound)")
+            XCTAssertGreaterThan(high, 0.3, "\(sound) never moves")
+            if [.ocean, .road].contains(sound) { XCTAssertGreaterThan(high - low, 0.5, "\(sound) comes and goes") }
+            XCTAssertEqual(event > 0.2, sound == .fire, "\(sound)")
+        }
+        XCTAssertEqual(OpeningSound().motion.strength, 0, "still in silence")
+    }
+
     func testTheBackgroundIsInTheExportedMix() throws {
         let audio = AudioEngine()
         var effects = MixEffects(warmth: 0, reverb: 0, vinyl: 0)
