@@ -713,6 +713,13 @@ final class ProjectViewModel {
         case .newTake, .takeAroundLocked, .extend: project.lengthSeconds = snapshot.lengthSeconds
         default: break
         }
+        if number > 1 {
+            switch kind {
+            case .newTake, .takeAroundLocked: Explore.shared.tick(.take)
+            case .rewrite: Explore.shared.tick(.rewrite)
+            default: break
+            }
+        }
         if listeningVersionID != nil { listeningVersionID = nil }
         // A roll still open carries on in the new version: closing it compares with these notes.
         if isPianoRollOpen { editingSnapshotBeforeSession = snapshot }
@@ -1111,6 +1118,7 @@ final class ProjectViewModel {
         resetMixUndo()
         isMixerOpen = true
         MixerInvitation.shared.answer()
+        Explore.shared.tick(.mixer)
     }
 
     func closeMixer() {
@@ -2202,6 +2210,7 @@ final class ProjectViewModel {
             let seconds = (bounds.map { $0.upperBound - $0.lowerBound }) ?? snapshot.lengthSeconds
             exportProgress = 1
             exportResult = (url, seconds, size ?? 0)
+            Explore.shared.tick(.share)
         } catch {
             guard exportID == id else { return }
             if !(error is CancellationError) { fail(.export, L("Export failed."), error) }

@@ -210,6 +210,8 @@ final class OnboardingSongTests: XCTestCase {
         XCTAssertEqual(store.active.count, 2)
         XCTAssertEqual(Set(store.active.map(\.name)).count, 2, "told apart")
         await waitUntil({ store.projects.first { $0.id == own.project.id }?.versions.isEmpty == false })
+        await waitUntil({ !own.isGeneratorBusy })
+        try? await Task.sleep(for: .milliseconds(50))   // the announcement follows the last note
         XCTAssertNil(session.toast, "its Open would pull the tutorial's song away")
         onboarding.skip()
         XCTAssertEqual(session.toast?.message, L("“\(own.project.name)” is ready"))

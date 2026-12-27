@@ -26,7 +26,7 @@ No server, no account, no internet.
 | 🎬 **Soundtrack a video** | Pick a video, match the song to its length, and export the video with the music mixed in. |
 | 🎚️ **A mixer you can play** | Drag one blob to turn a piano into felt, glass or a soft synth while the song plays, then shape the wave, tone and movement yourself. Everything is made on the device. |
 | 💬 **Talk to your song** | Ask for a change in your own words ("softer drums", "make the piano sound like a synth", "rewrite the bass"). Apple Intelligence reads it on the device and the change is made at once, on a card with one Undo. Ask a question, or say that something is missing, and a producer and the band answer from the song’s own notes. |
-| 🧑‍🎤 **A two-minute first launch** | A short tutorial opens a finished song (written ahead of time by the app's own model), has you drag one note in the piano roll, change the song by talking to it, then write one of your own from a few words, a picture or a ready-made idea. |
+| 🧑‍🎤 **A first launch that makes something of yours** | It asks “What do you miss?” and turns your words, a picture or a place into a song the model writes on the spot. Meanwhile you shape its sound on a pad, then move one of its notes and change it by talking to it. |
 
 ## What it does
 
@@ -81,13 +81,13 @@ For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run 
 
 ### A three-minute tour
 
-1. **The tutorial (about 2 minutes).** It starts on first launch: press **+**, pick **Rainy study**, press **Generate**. A finished song opens and plays. Drag the highlighted note up or down in the piano roll, then tap **Softer drums** in Talk and hear the change. Last, say what your own song should feel like: the first one plays on until yours can be heard.
+1. **The tutorial (about two and a half minutes).** It starts on first launch: say what you miss, or pick a place and a feeling, and press **Write It**. Drag the blob to shape the sound while the model writes your song (about half a minute on a Mac), then press **Hear Your Song**. Drag the highlighted note up or down, tap **Softer drums** in Talk, and it's yours. You can close the app half-way and pick it up again from the Library.
 2. **Generate New Take** (`⌘↩`). The model writes a fresh take on the Mac in about twenty seconds. Lock a track first and the new take is written around it.
 3. **Talk to your song** (`⌘T`). Type something like "rain instead" or "rewrite the bass". Each change can be undone from its card.
-4. **Mixer** (`⌥⌘X`). In the tutorial's song, open the keys: they have the "Glow" sound. Drag the blob, or press **Surprise Me**, and hear them change in the song.
+4. **Mixer** (`⌥⌘X`). Open an instrument, drag the blob, or press **Surprise Me**, and hear them change in the song.
 5. **Radio** in the sidebar: endless lo-fi or bossa written live, one song ahead.
 
-Replay the tutorial any time from **Credits & Settings** at the bottom of the sidebar.
+The **Explore** card in the Library lists six more things to try. Replay the tutorial any time from **Credits & Settings** at the bottom of the sidebar.
 
 **The models.** The apps bundle `bossa.aimodel` and `lofi.aimodel` (int8, about 125 MB each) from `app/Models/`. They are git-ignored, so on a fresh checkout put the CC BY fine-tuned checkpoints in `checkpoints/ccby/bossa` and `checkpoints/ccby/lofi` and run `training/export_app_models.sh`. Without them the app still builds and says the model isn't in this build; on the Mac it falls back to the Python server below.
 

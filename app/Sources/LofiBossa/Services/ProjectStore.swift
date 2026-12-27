@@ -37,7 +37,7 @@ final class ProjectStore {
     private(set) var unreadableCount = 0
     func dismissUnreadableNotice() { unreadableCount = 0 }
 
-    private let root: URL
+    let root: URL
 
     /// `root` is where the project folders live. The default is the real library (or
     /// `--data-dir PATH`, which keeps a test run out of it: the dev flags create projects, and
