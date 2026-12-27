@@ -52,6 +52,7 @@ final class AppSession {
         stopBackground()
         let station = radio
         if station.state == .paused { station.resume() } else { station.start() }
+        Explore.shared.tick(.radio)
     }
 
     func toggleRadio() {

@@ -52,7 +52,7 @@ final class Onboarding {
     // MARK: State of the first step
 
     /// What the person misses. Set by hand through `choose`, or by their words and picture.
-    private(set) var feeling = Feeling()
+    private(set) var feeling = Feeling() { didSet { if step == .feeling, feeling != oldValue { saveProgress() } } }
     /// The picture, and how words and pictures are read.
     private(set) var inspire = InspireModel()
     /// The words or the picture are being read by the model (they were matched simply already).
@@ -89,6 +89,8 @@ final class Onboarding {
 
     /// The sound pad to play with meanwhile: a phrase of its own, in a library of its own.
     private(set) var pad: ProjectViewModel?
+    /// A sound was found on it.
+    private(set) var madeSound = false
     @ObservationIgnored private var padFolder: URL?
     var padTrack: TrackID { TutorialPhrase.track(for: asked.style) }
 
@@ -126,6 +128,8 @@ final class Onboarding {
     @ObservationIgnored let openingSound = OpeningSound()
 
     @ObservationIgnored private weak var session: AppSession?
+    /// Where the progress is kept, also before the tutorial has started.
+    @ObservationIgnored private var storeRoot: URL?
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var opening: Task<Void, Never>?
     /// The Talk turn last celebrated, so each is celebrated once.
@@ -143,17 +147,89 @@ final class Onboarding {
     /// Starts the tutorial on a first launch. Called once, right after the library loads.
     func startIfFirstLaunch(_ session: AppSession) {
         guard step == nil else { return }
+        storeRoot = session.store.root
         let args = CommandLine.arguments
         let forced = args.contains("--onboarding") || args.contains("--onboarding-step")
         // Not over something already open (`--demo`, `--radio`), only on the empty library.
         let onLibrary = session.activeModel == nil && session.selection == .allProjects
+        if !forced, session.store.unreadableCount == 0, let saved = OnboardingProgress.load(from: session.store.root) {
+            if onLibrary, !Self.isDone, saved.step == Step.shape.rawValue { takeUpWriting(saved, session); return }
+            if saved.step == Step.yours.rawValue { putOff(); return }   // closed on the last page: done
+            if saved.song != nil, saved.step >= Step.shape.rawValue { waiting = saved; return }
+        }
         guard forced || (!Self.isDone && session.store.active.isEmpty && onLibrary) else { return }
         self.session = session
+        if !forced, let saved = OnboardingProgress.load(from: session.store.root) { fill(from: saved) }
         step = .feeling
         if let i = args.firstIndex(of: "--onboarding-step"), args.count > i + 1,
            let n = Int(args[i + 1]), let target = Step(rawValue: n) {
             jump(to: target)
         }
+    }
+
+    // MARK: Picking it up again
+
+    /// Left half-way, with a song: the Library's card asks whether to go on.
+    private(set) var waiting: OnboardingProgress?
+
+    /// How many steps the card offers, if there is one to show.
+    func stepsWaiting(in store: ProjectStore) -> Int? {
+        guard step == nil, let waiting, let id = waiting.song,
+              store.active.contains(where: { $0.id == id && $0.hasGenerated }) else { return nil }
+        return waiting.left
+    }
+
+    /// Continue: the song opens on the step that was left.
+    func pickUp(_ session: AppSession) {
+        guard step == nil, let saved = waiting, let project = session.store.active.first(where: { $0.id == saved.song }) else { return }
+        self.session = session
+        feeling = saved.feeling
+        guard let model = make(project, in: session) else { return }
+        song = model
+        waiting = nil
+        step = .arrive
+        if saved.step >= Step.talk.rawValue { toTalk() } else { toNote() }
+    }
+
+    /// Not Now: the card goes, and the tutorial stays in Credits & Settings.
+    func putOff() {
+        waiting = nil
+        Self.isDone = true
+        if let root = session?.store.root ?? storeRoot { OnboardingProgress.clear(in: root) }
+        Explore.shared.offer()
+    }
+
+    /// The app was closed while the song was being written: the writing starts again.
+    private func takeUpWriting(_ saved: OnboardingProgress, _ session: AppSession) {
+        self.session = session
+        fill(from: saved)
+        step = .feeling
+        guard let project = session.store.active.first(where: { $0.id == saved.song }) else { return }
+        guard project.versions.isEmpty else {   // it was written after all
+            var saved = saved
+            saved.step = Step.note.rawValue
+            step = nil
+            waiting = saved
+            return
+        }
+        asked = feeling.draft()
+        asked.name = project.name
+        asked.picture = inspire.pictureData
+        write(session, into: project)
+    }
+
+    private func fill(from saved: OnboardingProgress) {
+        feeling = saved.feeling
+        guard let root = session?.store.root, let picture = try? Data(contentsOf: OnboardingProgress.pictureFile(in: root)) else { return }
+        inspire.setPicture(picture)
+    }
+
+    /// Saved at every step, so that closing the app is only a pause.
+    private func saveProgress() {
+        guard let step, let store = session?.store else { return }
+        let about = step == .shape ? own ?? song : song
+        if about != nil { store.flushPendingSaves() }   // never a step without its song
+        OnboardingProgress(step: step.rawValue, feeling: feeling, song: about?.project.id).save(in: store.root)
     }
 
     /// Credits & Settings (and Help) ▸ Replay the Tutorial: a fresh start, with a new song; the
@@ -221,6 +297,10 @@ final class Onboarding {
     func pictureChanged() {
         guard step == .feeling else { return }
         pictureIdea = nil
+        if let root = session?.store.root {
+            let file = OnboardingProgress.pictureFile(in: root)
+            if let data = inspire.pictureData { try? data.write(to: file, options: .atomic) } else { try? FileManager.default.removeItem(at: file) }
+        }
         read(after: .zero)
     }
 
@@ -281,11 +361,20 @@ final class Onboarding {
         asked = feeling.draft(from: readIdea, avoidingTitles: session.store.active.map(\.name))
         asked.picture = inspire.pictureData
         playPlace()
+        write(session, into: nil)
+    }
+
+    private func write(_ session: AppSession, into project: Project?) {
         band = .gettingReady
         go(.shape)
         openPad(in: session)
-        guard modelReadiness != .unavailable else { goOnWithEarlier(.noModel); return }
-        own = make(session.store.create(from: asked), in: session)
+        guard modelReadiness != .unavailable else {
+            if let project { own = make(project, in: session) }
+            goOnWithEarlier(.noModel)
+            return
+        }
+        own = make(project ?? session.store.create(from: asked), in: session)
+        saveProgress()
         watch(from: .now)
     }
 
@@ -307,6 +396,7 @@ final class Onboarding {
         self.pad = nil
         if let sound = pad.displayedSnapshot?.track(padTrack).sound {
             own?.firstSounds = [padTrack: sound]
+            madeSound = true
             for model in [own, song] {
                 if let model, model.project.currentSnapshot?.hasTrack(padTrack) == true { model.setSound(sound, for: padTrack) }
             }
@@ -362,6 +452,7 @@ final class Onboarding {
         // Nothing came of it: the ready-made song has its name and picture.
         if let empty, let project = session.store.projects.first(where: { $0.id == empty }) { session.store.permanentlyDelete(project) }
         band = .earlier(why)
+        saveProgress()
     }
 
     /// Opens a project behind the tutorial, not playing yet.
@@ -484,6 +575,7 @@ final class Onboarding {
                 if self.talkResult != result { self.talkResult = result }
                 if case .changed(let heard)? = result, self.celebratedTurn != turn.id, !turn.outcome.realChanges.isEmpty {
                     self.celebratedTurn = turn.id
+                    self.madeWish = true
                     self.celebrate(heard == .now ? .talk : .talkLater)
                 }
             }
@@ -602,6 +694,27 @@ final class Onboarding {
 
     // MARK: The end
 
+    /// What the person did, for the last page.
+    enum Made: CaseIterable { case memory, sound, note, wish }
+    var made: [Made] { Made.allCases.filter { [.memory: true, .sound: madeSound, .note: noteMoved, .wish: madeWish][$0] == true } }
+    /// A Talk change was made.
+    private(set) var madeWish = false
+
+    /// The last page's Make It Longer: the first song grows instead of ending.
+    var canMakeLonger: Bool { song?.canExtend == true && modelReadiness == .ready && song?.isGeneratorBusy == false }
+    func finishLonger() {
+        guard step == .yours, let song else { return }
+        finish()
+        song.extend()
+    }
+
+    /// The last page's Explore: the Library, where its card is.
+    func finishExploring() {
+        guard step == .yours, let session else { return }
+        finish()
+        session.selection = .allProjects
+    }
+
     /// The last page's Radio: the tutorial ends and it plays.
     func finishWithRadio() {
         guard step == .yours, let session else { return }
@@ -628,8 +741,12 @@ final class Onboarding {
     func finish() {
         guard step != nil else { return }
         if let song, song.displayedSnapshot?.hasTrack(.keys) == true { MixerInvitation.shared.offer(on: song, after: 6) }
+        let root = session?.store.root
         close()
+        if let root { OnboardingProgress.clear(in: root) }
+        waiting = nil
         Self.isDone = true
+        Explore.shared.offer()
         session?.releaseNotices()   // a late song of theirs, written meanwhile
         session?.showWhenFree(Toast(Self.replayHint, duration: 5))
     }
@@ -676,6 +793,8 @@ final class Onboarding {
         song = nil
         own = nil
         band = .gettingReady
+        madeSound = false
+        madeWish = false
         targetNote = nil
         originalNote = nil
         talkSent = false
@@ -686,7 +805,10 @@ final class Onboarding {
         celebratedTurn = nil
     }
 
-    private func go(_ next: Step) { step = next }
+    private func go(_ next: Step) {
+        step = next
+        saveProgress()
+    }
 
     /// `--onboarding-step N`: lands on that step, with the ready-made song from the third on.
     private func jump(to target: Step) {
