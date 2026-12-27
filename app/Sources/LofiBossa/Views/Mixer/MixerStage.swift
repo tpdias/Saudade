@@ -63,7 +63,7 @@ extension ProjectViewModel {
     func mixGesture(_ began: Bool) { if began { beginMixGesture() } else { endMixGesture() } }
 }
 
-/// One instrument: its wave, a lava lamp for the volume beside its level, pan, Mute, Solo, Lock and
+/// One instrument: its sound as a body of wax, a lamp for the volume beside its level, pan, Mute, Solo, Lock and
 /// the way to its page.
 private struct MixerChannel: View {
     @Bindable var model: ProjectViewModel
@@ -91,8 +91,9 @@ private struct MixerChannel: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(model.selectedTrack == id ? [.isHeader, .isSelected] : .isHeader)
             Button { model.openInstrument(id) } label: {
-                SoundWaveView(track: id, isAudible: isAudible, isPlaying: model.isPlaying, levels: levels, sound: value.sound?.values(for: id))
-                    .frame(height: 46)
+                TrackBody(model: model, id: id, isAudible: isAudible, levels: levels, radius: 27)
+                    .frame(height: 92)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHidden(true)   // the button with the sound's name does the same
@@ -102,7 +103,7 @@ private struct MixerChannel: View {
                                   isPlaying: model.isPlaying, levels: levels, onGesture: model.mixGesture)
                         .frame(width: 72)
                         .help("Volume: drag up or down; Shift for fine steps; double-click resets")
-                    BeadMeter(track: id, axis: .vertical, isPlaying: model.isPlaying, levels: levels)
+                    LevelLadder(track: id, axis: .vertical, isPlaying: model.isPlaying, levels: levels)
                         .frame(width: 14)
                         .padding(.vertical, 6)
                 }
@@ -170,7 +171,7 @@ private struct SongChannel: View {
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: SaudadeSpace.s8) {
                 ForEach(0..<2, id: \.self) { _ in
-                    BeadMeter(track: nil, axis: .vertical, isPlaying: model.isPlaying, levels: levels).frame(width: 18)
+                    LevelLadder(track: nil, axis: .vertical, isPlaying: model.isPlaying, levels: levels).frame(width: 18)
                 }
             }
             .frame(minHeight: 90, maxHeight: .infinity)

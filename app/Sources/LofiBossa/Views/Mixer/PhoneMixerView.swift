@@ -294,7 +294,7 @@ struct MixerRows: View {
                     .accessibilityHint("The sound of the whole song, and what plays behind it")
                     .accessibilityIdentifier("song-mix")
             }
-            BeadMeter(track: nil, axis: .horizontal, isPlaying: model.isPlaying, levels: levels).frame(height: 8)
+            LevelLadder(track: nil, axis: .horizontal, isPlaying: model.isPlaying, levels: levels).frame(height: 8)
         }
         .padding(SaudadeSpace.s12)
         .modifier(MixerCard())
@@ -330,9 +330,8 @@ private struct MixerRow: View {
                         }
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        SoundWaveView(track: id, isAudible: isAudible, isPlaying: model.isPlaying, levels: levels,
-                                      sound: value.sound?.values(for: id), thickness: 4)
-                            .frame(width: 58, height: 32)
+                        TrackBody(model: model, id: id, isAudible: isAudible, levels: levels, radius: 15)
+                            .frame(width: 64, height: 44)
                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.sgInk2)
                     }
                     .frame(minHeight: SaudadeSize.Phone.hit)
@@ -357,7 +356,7 @@ private struct MixerRow: View {
                     .frame(width: isLarge ? nil : 104, height: SaudadeSize.Phone.hit)
             }
             .disabled(model.mixBlocker != nil)
-            BeadMeter(track: id, axis: .horizontal, isPlaying: model.isPlaying, levels: levels).frame(height: 6)
+            LevelLadder(track: id, axis: .horizontal, isPlaying: model.isPlaying, levels: levels).frame(height: 6)
         }
         .padding(SaudadeSpace.s12)
         .modifier(MixerCard(isSelected: model.mixerTrack == id))
