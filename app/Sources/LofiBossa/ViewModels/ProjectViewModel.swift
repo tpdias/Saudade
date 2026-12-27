@@ -992,27 +992,33 @@ final class ProjectViewModel {
 
     // MARK: Mix (not versioned)
 
-    private func mutateCurrentTrack(_ id: TrackID, _ body: (inout Track) -> Void) {
+    private func mutateCurrentTrack(_ id: TrackID, _ body: (inout Track) -> Void) { mutateCurrentTracks([id], body) }
+    private func mutateCurrentTracks(_ ids: Set<TrackID>, _ body: (inout Track) -> Void) {
         guard mixBlocker == nil else { return }
         hearInTalk(nil)
         let before = mixState
         defer { recordMix(from: before) }
         // A take being written shows (and plays) its own copy of the mix: change it too, so the
         // keys answer now; each part that lands carries the current take's mix over again.
-        if var take = writingTake, let ti = take.tracks.firstIndex(where: { $0.id == id }) {
-            body(&take.tracks[ti]); writingTake = take
+        if var take = writingTake, take.tracks.contains(where: { ids.contains($0.id) }) {
+            for i in take.tracks.indices where ids.contains(take.tracks[i].id) { body(&take.tracks[i]) }
+            writingTake = take
             if currentIndex == nil { pushMixToAudio() }
         }
         guard let vi = currentIndex else { return }
-        guard let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == id }) else { return }
-        body(&project.versions[vi].snapshot.tracks[ti])
+        let changed = project.versions[vi].snapshot.tracks.indices.filter { ids.contains(project.versions[vi].snapshot.tracks[$0].id) }
+        guard !changed.isEmpty else { return }
+        for i in changed { body(&project.versions[vi].snapshot.tracks[i]) }
         persist()
         pushMixToAudio()
     }
 
     func setMuted(_ muted: Bool, for id: TrackID) { mutateCurrentTrack(id) { $0.isMuted = muted } }
     func setSoloed(_ soloed: Bool, for id: TrackID) { mutateCurrentTrack(id) { $0.isSoloed = soloed } }
-    func setVolume(_ v: Double, for id: TrackID) { mutateCurrentTrack(id) { $0.volume = v } }
+    func setVolume(_ v: Double, for id: TrackID) {
+        endCompare()
+        mutateCurrentTrack(id) { $0.volume = v }
+    }
     /// While the song is stopped, one note is played on the new instrument (playing, it is heard anyway).
     func setInstrument(_ name: String, for id: TrackID) {
         let before = displayedSnapshot?.track(id).instrument
@@ -1131,6 +1137,7 @@ final class ProjectViewModel {
         if isPianoRollOpen { closeEditor() }
         sectionSelection = nil
         resetMixUndo()
+        mixOnOpening = mixState
         isMixerOpen = true
         MixerInvitation.shared.answer()
         Explore.shared.tick(.mixer)
@@ -1139,6 +1146,7 @@ final class ProjectViewModel {
     func closeMixer() {
         guard isMixerOpen else { return }
         closeInstrument()
+        endCompare()
         isMixerOpen = false
         resetMixUndo()
     }
@@ -1162,7 +1170,10 @@ final class ProjectViewModel {
     var isShapingSound = false
     /// The instruments as they sounded when the page opened, for Compare.
     private var tracksOnOpening: [TrackID: Track] = [:]
-    /// Compare: the instrument is heard as it was when the page opened. Never saved or exported.
+    /// The whole band as it was when the Mixer opened, for Compare on the channels.
+    private var mixOnOpening: MixState?
+    /// Compare: the instrument is heard as it was when its page opened or, on the channels, the
+    /// whole band as it was when the Mixer did. Never saved or exported.
     private(set) var isComparing = false
     /// Hear Alone: only the open instrument is heard, whatever Mute and Solo say. Never saved.
     private(set) var isHearingAlone = false
@@ -1177,7 +1188,7 @@ final class ProjectViewModel {
             for var track in displayedSnapshot?.tracks ?? [] { track.notes = []; tracksOnOpening[track.id] = track }
         }
         stopPhrase()
-        isComparing = false
+        endCompare()
         openInstrumentID = id
         selectTrack(id)
         if isHearingAlone { pushMixToAudio() }   // it follows to the next instrument
@@ -1200,14 +1211,25 @@ final class ProjectViewModel {
 
     /// Whether there is a change to compare with.
     var canCompare: Bool {
-        guard let id = mixerTrack, let before = tracksOnOpening[id], let now = displayedSnapshot?.track(id) else { return false }
-        return now.sound != before.sound || now.effects != before.effects
+        guard let snapshot = displayedSnapshot else { return false }
+        if let id = mixerTrack { return tracksOnOpening[id].map { !Self.soundsLike($0, snapshot.track(id)) } ?? false }
+        return isMixerOpen && mixBlocker == nil && snapshot.tracks.contains { now in
+            trackOnOpening(now.id).map { !Self.soundsLike($0, now) || $0.volume != now.volume } ?? false
+        }
+    }
+    private static func soundsLike(_ a: Track, _ b: Track) -> Bool { a.sound == b.sound && a.effects == b.effects }
+    private func trackOnOpening(_ id: TrackID) -> Track? { mixOnOpening?.tracks.first { $0.id == id } }
+    /// The track Compare plays in this one's place.
+    private func comparedTrack(_ id: TrackID) -> Track? {
+        guard isComparing else { return nil }
+        guard let open = mixerTrack else { return trackOnOpening(id) }
+        return id == open ? tracksOnOpening[id] : nil
     }
     func toggleCompare() {
         guard isComparing || canCompare else { return }
         isComparing.toggle()
         pushMixToAudio()
-        if let id = mixerTrack { playPhrase(of: id) }
+        if let id = mixerTrack { playPhrase(of: id) } else if !isPlaying { play() }
     }
     func toggleHearAlone() {
         guard mixerTrack != nil else { return }
@@ -1238,17 +1260,17 @@ final class ProjectViewModel {
     func heard(_ snapshot: SongSnapshot) -> SongSnapshot {
         var snapshot = snapshot
         talkMix?.apply(to: &snapshot)
-        guard isComparing || isHearingAlone, let open = mixerTrack else { return snapshot }
-        var heard = snapshot
-        for i in heard.tracks.indices {
-            let isOpen = heard.tracks[i].id == open
-            if isHearingAlone { heard.tracks[i].isSoloed = isOpen }
-            if isComparing, isOpen, let before = tracksOnOpening[open] {
-                heard.tracks[i].sound = before.sound
-                heard.tracks[i].effects = before.effects
-            }
+        guard isComparing || isHearingAlone else { return snapshot }
+        let open = mixerTrack
+        for i in snapshot.tracks.indices {
+            let id = snapshot.tracks[i].id
+            if isHearingAlone, let open { snapshot.tracks[i].isSoloed = id == open }
+            guard let before = comparedTrack(id) else { continue }
+            snapshot.tracks[i].sound = before.sound
+            snapshot.tracks[i].effects = before.effects
+            if open == nil { snapshot.tracks[i].volume = before.volume }
         }
-        return heard
+        return snapshot
     }
 
     /// The sound an instrument is heard with; nil: as recorded.
@@ -1256,9 +1278,9 @@ final class ProjectViewModel {
         shownTrack(id)?.sound
     }
     func shownEffects(_ id: TrackID) -> TrackEffects { shownTrack(id)?.effects ?? TrackEffects() }
+    func shownVolume(_ id: TrackID) -> Double { shownTrack(id)?.volume ?? 1 }
     private func shownTrack(_ id: TrackID) -> Track? {
-        if isComparing, mixerTrack == id, let before = tracksOnOpening[id] { return before }
-        return displayedSnapshot?.track(id)
+        comparedTrack(id) ?? displayedSnapshot?.track(id)
     }
     /// The saved sound an instrument has, if any.
     func savedSound(_ id: TrackID) -> SavedSound? {
@@ -1275,6 +1297,23 @@ final class ProjectViewModel {
     func pickSound(_ sound: ReadyMadeSound, for id: TrackID) {
         change(to: TrackSound(sound), for: id)
         playPhrase(of: id)
+    }
+
+    /// The band sound every instrument has, if they all have the same one.
+    var bandSound: BandSound? {
+        guard let tracks = displayedSnapshot?.tracks, !tracks.isEmpty else { return nil }
+        return BandSound.all.first { band in tracks.allSatisfy { shownSound($0.id) == band.sound(for: $0.id) } }
+    }
+    /// Gives every instrument its sound of this kind, in place of any set before; levels and
+    /// effects stay. One step of undo. A stopped song plays, so it is heard at once.
+    func pickBandSound(_ band: BandSound) {
+        guard mixBlocker == nil, let ids = displayedSnapshot?.trackIDs else { return }
+        endCompare()
+        endMixGesture()
+        mutateCurrentTracks(Set(ids)) { $0.sound = band.sound(for: $0.id) }
+        endMixGesture()
+        stopPhrase()
+        if !isPlaying { play() }
     }
 
     /// Moves the instrument on its Character pad; what was set by hand stays. Between

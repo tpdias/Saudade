@@ -273,6 +273,58 @@ final class MixerTests: XCTestCase {
         XCTAssertFalse(model.isHearingAlone)
     }
 
+    func testABandSoundChangesOnlyTheSoundsAndUndoesAsOne() async throws {
+        let model = try await song()
+        model.setControls([.tremble: 0.6], for: .piano)
+        model.setLocked(true, for: .bass)
+        let before = model.displayedSnapshot!
+        model.openMixer()
+        XCTAssertNil(model.bandSound)
+        XCTAssertFalse(model.isPlaying, "opening the Mixer plays nothing")
+        for band in BandSound.all {
+            model.pickBandSound(band)
+            XCTAssertEqual(model.bandSound, band)
+            XCTAssertTrue(model.isPlaying, "heard at once")
+            var others = model.displayedSnapshot!
+            for i in others.tracks.indices {
+                XCTAssertEqual(others.tracks[i].sound, band.sound(for: others.tracks[i].id))
+                others.tracks[i].sound = before.tracks[i].sound
+            }
+            XCTAssertEqual(others, before, "nothing else changed")
+        }
+        XCTAssertEqual(model.undoTitle, "Band Sound")
+        for _ in BandSound.all { model.undo() }
+        XCTAssertEqual(model.displayedSnapshot, before, "a step each, and what was set by hand is back")
+        XCTAssertFalse(model.canUndo)
+        model.redo()
+        XCTAssertEqual(model.bandSound, BandSound.all[0])
+    }
+
+    func testCompareOnTheChannelsIsTheWholeBand() async throws {
+        let model = try await song()
+        model.openMixer()
+        XCTAssertFalse(model.canCompare)
+        let before = model.displayedSnapshot!
+        model.pickBandSound(BandSound.all[1])
+        model.setVolume(0.2, for: .drums)
+        let after = model.displayedSnapshot!
+        model.toggleCompare()
+        XCTAssertEqual(model.heard(after), before)
+        XCTAssertEqual(model.shownVolume(.drums), before.track(.drums).volume)
+        XCTAssertEqual(model.displayedSnapshot, after, "the song itself stays as it was")
+        model.setVolume(0.3, for: .drums)
+        XCTAssertFalse(model.isComparing, "a change is heard at once")
+        model.toggleCompare()
+        model.openInstrument(.piano)
+        XCTAssertFalse(model.isComparing)
+        XCTAssertFalse(model.canCompare, "the page has its own")
+        model.closeInstrument()
+        model.toggleCompare()
+        model.closeMixer()
+        XCTAssertFalse(model.isComparing)
+        XCTAssertEqual(model.heard(model.displayedSnapshot!), model.displayedSnapshot)
+    }
+
     func testAVersionWithoutTheInstrumentShowsTheChannelsAsTheyAreHeard() async throws {
         let model = try await song(), full = try XCTUnwrap(model.project.versions.last)
         model.openInstrument(.piano)
