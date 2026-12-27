@@ -19,7 +19,7 @@ final class ChatBlockTests: XCTestCase {
     }
 
     func testWordsAloneThenWhatToTry() {
-        XCTAssertEqual(turn { $0.suggestions = ["Add rain"] }.blocks, [.text("Words"), .suggestions(["Add rain"])])
+        XCTAssertEqual(turn { $0.suggestions = ["Add rain"] }.blocks, [.says(.producer, "Words"), .suggestions(["Add rain"])])
         XCTAssertEqual(turn { $0.reply = "" }.blocks, [])
     }
 

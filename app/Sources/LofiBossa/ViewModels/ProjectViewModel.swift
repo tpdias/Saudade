@@ -912,6 +912,7 @@ final class ProjectViewModel {
     /// that was current. Takes written meanwhile stay in Versions (as after Undo), and so do
     /// pictures and the folder, which a chat doesn't change.
     func restore(chatPoint saved: Project) {
+        talkMix = nil
         if isPianoRollOpen, saved.currentVersionID != project.currentVersionID { closeEditor() }
         var restored = saved
         restored.versions = project.versions
@@ -954,6 +955,7 @@ final class ProjectViewModel {
 
     private func mutateCurrentTrack(_ id: TrackID, _ body: (inout Track) -> Void) {
         guard mixBlocker == nil else { return }
+        hearInTalk(nil)
         let before = mixState
         defer { recordMix(from: before) }
         // A take being written shows (and plays) its own copy of the mix: change it too, so the
@@ -1007,6 +1009,7 @@ final class ProjectViewModel {
 
     func setEffects(_ effects: MixEffects) {
         guard mixBlocker == nil else { return }
+        hearInTalk(nil)
         let before = mixState
         defer { recordMix(from: before) }
         writingTake?.effects = effects
@@ -1172,8 +1175,26 @@ final class ProjectViewModel {
         pushMixToAudio()
     }
 
-    /// The mix as it is heard now: the song's own, but for Compare and Hear Alone.
+    /// A mix Talk plays instead of the song's own: with or without an effect, before or after a
+    /// plan. Never saved or exported; any change to the mix ends it.
+    private(set) var talkMix: MixState?
+
+    /// Plays the song with another mix; nil goes back to the song's own.
+    func hearInTalk(_ mix: MixState?) {
+        guard talkMix != mix else { return }
+        guard let snapshot = displayedSnapshot else { talkMix = nil; return }
+        let old = heard(snapshot).effects
+        talkMix = mix
+        let new = heard(snapshot).effects
+        // Wobble and pump are written into the song as it is loaded.
+        if old.wobble != new.wobble || old.pump != new.pump { loadIntoAudio(snapshot, resumeIfPlaying: isPlaying) }
+        else { pushMixToAudio() }
+    }
+
+    /// The mix as it is heard now: the song's own, but for Compare, Hear Alone and Talk.
     func heard(_ snapshot: SongSnapshot) -> SongSnapshot {
+        var snapshot = snapshot
+        talkMix?.apply(to: &snapshot)
         guard isComparing || isHearingAlone, let open = mixerTrack else { return snapshot }
         var heard = snapshot
         for i in heard.tracks.indices {
@@ -1840,7 +1861,7 @@ final class ProjectViewModel {
         needsAudioLoad = false
         let wasPlaying = resumeIfPlaying && isPlaying
         let savedPosition = position
-        audio.load(snapshot)
+        audio.load(talkMix == nil ? snapshot : heard(snapshot))
         pushMixToAudio()
         position = min(savedPosition, snapshot.lengthSeconds)
         audio.position = position

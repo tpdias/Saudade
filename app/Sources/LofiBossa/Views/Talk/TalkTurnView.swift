@@ -24,11 +24,8 @@ struct TalkTurnView: View {
 
             switch turn.state {
             case .thinking:
-                HStack(spacing: SaudadeSpace.s8) {
-                    ProgressView().controlSize(.small)
-                    Text("Reading the request…").saudadeFont(.label).foregroundStyle(.ink2)
-                }
-                .accessibilityElement(children: .combine)
+                ProducerBubble(text: L("Listening through…"), isThinking: true, isMoving: true)
+                    .accessibilityElement(children: .combine)
             case .failed(let why):
                 Label { Text(why) } icon: { Image(systemName: "exclamationmark.octagon") }
                     .saudadeFont(.body).foregroundStyle(.statusFailure)
@@ -40,9 +37,16 @@ struct TalkTurnView: View {
 
     @ViewBuilder private func block(_ block: ChatBlock) -> some View {
         switch block {
-        case .text(let text):
-            Text(text).saudadeFont(.body).foregroundStyle(.ink)
-                .fixedSize(horizontal: false, vertical: true)
+        case .says(.producer, let text, let moment):
+            ProducerBubble(text: text, isMoving: isLast && model.isPlaying) {
+                if let moment { MomentButton(model: model, moment: moment) }
+            }
+        case .says(.band(let track), let text, let moment):
+            BandBubble(model: model, track: track, text: text, moment: moment)
+        case .chords(let chords):
+            ChordTiles(model: model, chords: chords).padding(.leading, TalkFace.inset)
+        case .lesson(let term):
+            LessonCard(model: model, term: term).padding(.leading, TalkFace.inset)
         case .changes:
             TalkChangeCard(model: model, turn: turn, isNewest: isLast)
         case .nextTakeNote:

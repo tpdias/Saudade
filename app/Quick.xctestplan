@@ -19,6 +19,7 @@
       "skippedTests": [
         "AudioEngineTests",
         "BundledSoundBankTests",
+        "ChatModelTests",
         "ChatTests\/testTheOnDeviceModelChangesTheSong()",
         "ExportFeaturesTests\/testExportedFadesStartAndEndNearSilence()",
         "ExportFeaturesTests\/testExportsAVideoWithTheMusicMixedIn()",
@@ -59,6 +60,7 @@
         "RetryAndExportTests\/testTheSongPlaysOnWhileItIsExported()",
         "ShapedSongTests",
         "SoundLevelTests",
+        "TalkRenderTests",
         "TapeChainTests"
       ],
       "target": {
