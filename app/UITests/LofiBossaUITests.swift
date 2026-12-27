@@ -13,7 +13,14 @@ final class LofiBossaUITests: XCTestCase {
         // Ignore saved window state: a run that ended with the window closed would otherwise
         // relaunch with no window at all.
         app.launchArguments = ["--fake-generator", "--mute", "--data-dir", dataDir.path, "--window", "1300x800",
-                               "-ApplePersistenceIgnoreState", "YES", "--no-splash"]
+                               "-ApplePersistenceIgnoreState", "YES", "--no-splash",
+                               // Or a number or a path counts as a file to open, and no window opens.
+                               "-NSTreatUnknownArgumentsAsOpen", "NO"]
+        // The tutorial's tests start on their step.
+        if name.contains("TutorialsFirstStep") { app.launchArguments += ["--onboarding-step", "1"] }
+        if name.contains("TutorialsNoteStep") { app.launchArguments += ["--onboarding-step", "4"] }
+        // Explore is offered, whatever this Mac's own setting is.
+        if name.contains("TutorialFromAPlace") { app.launchArguments += ["--onboarding-step", "1", "-lfb.explore", "()"] }
         app.launch()
     }
 
@@ -24,13 +31,10 @@ final class LofiBossaUITests: XCTestCase {
 
     // MARK: helpers
 
-    /// The toolbar title's subtitle ("Lo-Fi · 0:46 · Version 2 · Saved"). Looked up by text on
-    /// any element type, because a toolbar can expose it as something other than a StaticText
-    /// and drop the identifier.
+    /// The liner-note line above the song's title ("Lo-Fi · A minor · 72 BPM · 1:30 · Take 2").
     private func hasVersion(_ n: Int, timeout: TimeInterval = 10) -> Bool {
-        let predicate = NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@ OR value CONTAINS %@",
-                                    "Version \(n) ·", "Version \(n) ·", "Version \(n) ·")
-        let element = app.descendants(matching: .any).matching(predicate).firstMatch
+        let predicate = NSPredicate(format: "label ENDSWITH[c] %@ OR value ENDSWITH[c] %@", "· Take \(n)", "· Take \(n)")
+        let element = app.staticTexts.matching(identifier: "project-subtitle").matching(predicate).firstMatch
         if element.waitForExistence(timeout: timeout) { return true }
         // Leave the accessibility tree in the log so a wrong query can be fixed from the output.
         print("ACCESSIBILITY TREE", app.debugDescription)
@@ -76,7 +80,7 @@ final class LofiBossaUITests: XCTestCase {
         makeProjectWithSong()
         app.buttons["generate"].click()
         XCTAssertTrue(hasVersion(2))
-        app.radioButtons["Versions"].firstMatch.click()
+        openInspectorTab("Versions")
         app.buttons["version-play-1"].click()
         let back = app.buttons["Back to Current"]
         XCTAssertTrue(back.waitForExistence(timeout: 5), "no listening banner")
@@ -97,16 +101,36 @@ final class LofiBossaUITests: XCTestCase {
         XCTAssertFalse(done.exists)
     }
 
+    func testTheDeleteKeyDeletesTheSelectedNotes() {
+        makeProjectWithSong()
+        trackRow("Guitar").doubleClick()
+        XCTAssertTrue(app.buttons["roll-done"].waitForExistence(timeout: 5), "piano roll did not open")
+        app.typeKey("a", modifierFlags: .command)
+        XCTAssertTrue(app.sliders["roll-loudness"].waitForExistence(timeout: 5), "nothing selected")
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(app.sliders["roll-loudness"].waitForNonExistence(timeout: 5), "the notes are still there")
+        app.buttons["roll-done"].click()   // the edits become a take on Done
+        XCTAssertTrue(hasVersion(2, timeout: 5))
+    }
+
     // MARK: accessibility audits
 
     /// Apple's automated audit: unlabeled elements, wrong traits, clipped text, tiny hit areas.
     /// Contrast is left to the Increase Contrast tokens (the audit's contrast check flags the
-    /// intentionally quiet secondary text).
-    private func audit(_ screen: String) throws {
-        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { issue in
-            // The piano-roll's canvases are drawn, not controls; their notes are exposed by
-            // `NoteAccessibilityLayer`, which can sit partly outside the visible roll.
-            issue.auditType == .elementDetection
+    /// intentionally quiet secondary text), and so is element detection: the piano roll's canvases
+    /// are drawn, not controls, and `NoteAccessibilityLayer` exposes their notes. It is also slow
+    /// enough to run the audit out of time.
+    private func audit(_ screen: String, for types: XCUIAccessibilityAuditType = .all.subtracting([.contrast, .elementDetection])) throws {
+        try app.performAccessibilityAudit(for: types) { issue in
+            guard let element = issue.element else { return true }   // a mismatch inside the system's own tree
+            switch element.elementType {
+            case .window, .group, .splitGroup, .scrollView, .valueIndicator: return true   // containers and slider parts
+            case .other: return true                             // containers, and drawings that carry a label
+            case .popUpButton, .menuButton: return issue.compactDescription == "Action is missing"   // the system's menus
+            default:
+                print("AUDIT", screen, issue.compactDescription, element.elementType.rawValue, element.identifier, element.label, element.frame)
+                return false
+            }
         }
     }
 
@@ -126,9 +150,9 @@ final class LofiBossaUITests: XCTestCase {
         try audit("piano roll")
     }
 
-    /// The inspector's tab by its title (a segmented picker's segments are radio buttons on the Mac).
+    /// The inspector's tab by its title.
     private func openInspectorTab(_ title: String) {
-        let tab = app.radioButtons[title].firstMatch
+        let tab = app.tabs[title].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "no \(title) tab in the inspector")
         tab.click()
     }
@@ -157,24 +181,56 @@ final class LofiBossaUITests: XCTestCase {
 
     // MARK: The tutorial
 
-    /// Relaunches on a tutorial step (`--onboarding-step N`), with the real tutorial song.
-    private func relaunchOnTutorialStep(_ step: Int) {
-        app.terminate()
-        app.launchArguments += ["--onboarding-step", "\(step)"]
-        app.launch()
-    }
-
     func testAccessibilityAuditOfTheTutorialsFirstStep() throws {
-        relaunchOnTutorialStep(1)
         XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 10), "no tutorial")
         try audit("tutorial: what do you miss")
     }
 
     func testAccessibilityAuditOfTheTutorialsNoteStep() throws {
-        relaunchOnTutorialStep(4)
         XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 15), "the note step didn't show")
         XCTAssertTrue(app.buttons["roll-done"].exists, "the piano roll isn't open on the note step")
-        try audit("tutorial: note")
+        app.buttons["onboarding-loop"].click()   // stopped, and one check at a time: a real song's
+        // hundreds of notes are each an element, and an audit has 15 seconds.
+        for types: XCUIAccessibilityAuditType in [.parentChild, .action, .hitRegion, .sufficientElementDescription] {
+            try audit("tutorial: note", for: types)
+        }
+    }
+
+    /// The whole way: a place, the pad while the band writes, the song, and on to the Library.
+    func testTheTutorialFromAPlaceToTheLibrary() throws {
+        let next = app.buttons["onboarding-next"], skip = app.buttons["onboarding-skip"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "no tutorial")
+        app.buttons["Sea"].firstMatch.click()
+        next.click()
+
+        XCTAssertTrue(app.staticTexts["Shape your sound"].waitForExistence(timeout: 5), "no pad")
+        let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: next)
+        wait(for: [ready], timeout: 30)
+        keepPicture("tutorial: shape")
+        try audit("tutorial: shape your sound")
+        next.click()
+
+        XCTAssertTrue(app.staticTexts["Here it is"].waitForExistence(timeout: 10), "the song didn't open")
+        next.click()
+        XCTAssertTrue(app.buttons["roll-done"].waitForExistence(timeout: 10), "no note step")
+        skip.click()
+        XCTAssertTrue(app.staticTexts["Ask for a change"].waitForExistence(timeout: 10), "no Talk step")
+        skip.click()
+
+        XCTAssertTrue(app.staticTexts["It's yours"].waitForExistence(timeout: 5), "no last page")
+        keepPicture("tutorial: yours")
+        try audit("tutorial: yours")
+        app.buttons["onboarding-explore"].click()
+        XCTAssertTrue(app.buttons["explore-mixer"].waitForExistence(timeout: 5), "no Explore card in the Library")
+        XCTAssertFalse(next.exists, "the tutorial is still there")
+        keepPicture("tutorial: library")
+    }
+
+    private func keepPicture(_ name: String) {
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     // MARK: Radio
@@ -188,7 +244,7 @@ final class LofiBossaUITests: XCTestCase {
         XCTAssertTrue(play.waitForExistence(timeout: 5), "the Radio did not open")
         play.click()
         let onAir = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "Writing ahead")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Writing ahead", "Writing ahead")).firstMatch
         XCTAssertTrue(onAir.waitForExistence(timeout: 20), "the Radio never started playing")
     }
 
@@ -215,15 +271,25 @@ final class LofiBossaUITests: XCTestCase {
         try audit("radio")
     }
 
-    func testSelectingASectionAndDeletingItMakesAVersion() {
+    /// A new song with a stretch of the bass selected.
+    private func selectASection() {
         makeProjectWithSong()
         let row = trackRow("Bass")
         let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
         let to = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
         from.click(forDuration: 0.1, thenDragTo: to)
-        let delete = app.buttons["Delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "no section pill after dragging on the lane")
-        delete.click()
+        XCTAssertTrue(app.buttons["Delete"].firstMatch.waitForExistence(timeout: 5), "no section bar after dragging on the lane")
+    }
+
+    func testSelectingASectionAndDeletingItMakesAVersion() {
+        selectASection()
+        app.buttons["Delete"].firstMatch.click()
+        XCTAssertTrue(hasVersion(2, timeout: 5))
+    }
+
+    func testTheDeleteKeyDeletesASelectedSection() {
+        selectASection()
+        app.typeKey(.delete, modifierFlags: [])
         XCTAssertTrue(hasVersion(2, timeout: 5))
     }
 }

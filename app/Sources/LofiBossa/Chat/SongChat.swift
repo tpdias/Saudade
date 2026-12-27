@@ -210,8 +210,10 @@ final class SongChat {
 
     /// The note, while it is still about the song that is heard.
     var currentNote: TalkNote? {
-        guard let note, taste.leavesNotes, meeting == nil, note.version == model?.project.currentVersionID else { return nil }
-        return note
+        guard let note, taste.leavesNotes, meeting == nil, note.version == model?.project.currentVersionID,
+              case .says(_, let text, _) = ChatAnswers.line(note.fact, by: note.track) else { return nil }
+        // Said in the chat already.
+        return turns.contains { $0.said.contains { if case .says(_, text, _) = $0 { true } else { false } } } ? nil : note
     }
 
     func dismissNote() { note = nil }
@@ -286,7 +288,11 @@ final class SongChat {
         model.hearInTalk(nil)
         defer { save() }
 
-        if BandMeeting.isAsked(message), startMeeting(i) { Explore.shared.tick(.ask); return }
+        if BandMeeting.isAsked(message) {
+            Explore.shared.tick(.ask)
+            if !startMeeting(i) { offerPlan(i, for: []) }   // nobody has a remark to make
+            return
+        }
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
         var route = ChatSort.byWords(message)
         let known = route != nil
@@ -481,6 +487,11 @@ final class SongChat {
         guard let model else { return }
         var themes = ChatTheme.named(in: wish)
         if themes.isEmpty, let responder, modelReady(), let theme = await responder.theme(of: wish) { themes = [theme] }
+        offerPlan(i, for: themes)
+    }
+
+    private func offerPlan(_ i: Int, for themes: [ChatTheme]) {
+        guard let model else { return }
         let proposal = MoveBook.propose(themes, for: model, offered: offeredMoves, writes: suggestsRewrites, taste: taste)
         turns[i].said = proposal.said
         turns[i].reply = ChatAnswers.Answer(blocks: proposal.said).spoken
