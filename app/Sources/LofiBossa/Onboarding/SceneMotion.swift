@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Drawn over a place's clay scene: the parts of it that move, as much as its sound does just then.
 /// Rain falls behind the window, the sea rolls, the fire flickers and lights the room, a car's
-/// headlights pass, a cup steams. Nothing while it is silent, with Reduce Motion, or with Visual
-/// Effects off.
+/// headlights pass, a cup steams. Nothing while it is silent, with Reduce Motion, with Visual
+/// Effects off or in Low Power Mode. Paused, it holds still: while a song is written, the work goes
+/// to that.
 struct SceneMotion: View {
     let place: Feeling.Place
     let image: CGImage
@@ -13,12 +14,12 @@ struct SceneMotion: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if !reduceMotion, effects != NoteEffectsMode.off.rawValue {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: isPaused)) { timeline in
+        if !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled, effects != NoteEffectsMode.off.rawValue {
+            TimelineView(.animation(minimumInterval: 1 / 24, paused: isPaused)) { timeline in
                 Canvas { context, size in
                     let motion = sound.motion
                     guard motion.strength > 0.001 || motion.event > 0.001 else { return }
-                    Scene(context: context, size: size, image: Image(decorative: image, scale: 1),
+                    Scene(context: context, size: size, image: context.resolve(Image(decorative: image, scale: 1)),
                           time: timeline.date.timeIntervalSinceReferenceDate, strength: motion.strength, event: motion.event).draw(place)
                 }
             }
@@ -31,7 +32,7 @@ struct SceneMotion: View {
     private struct Scene {
         let context: GraphicsContext
         let size: CGSize
-        let image: Image
+        let image: GraphicsContext.ResolvedImage
         let time: Double, strength: Double, event: Double
 
         private var side: CGFloat { max(size.width, size.height) }
@@ -66,7 +67,7 @@ struct SceneMotion: View {
         /// A piece of the picture in strips, each pushed aside a little by a wave that runs up it.
         /// `fromBase`: a flame, still at its foot.
         private func sway(_ area: CGRect, by amount: Double, waves: Double, speed: Double, fromBase: Bool = false) {
-            let strips = 22, height = area.height / CGFloat(strips)
+            let strips = 16, height = area.height / CGFloat(strips)
             for i in 0..<strips {
                 let up = 1 - Double(i) / Double(strips - 1)
                 // Still at the edges, so no seam shows.
@@ -83,7 +84,7 @@ struct SceneMotion: View {
             var person = Path(ellipseIn: rect(0.262...0.53, 0.335...0.565))
             person.addRect(rect(0.24...0.57, 0.52...0.72))
             person.addRect(rect(0.185...0.32, 0.53...0.65))
-            let top = 0.362, bottom = 0.688, strips = 34
+            let top = 0.362, bottom = 0.688, strips = 26
             for i in 0..<strips {
                 let near = Double(i) / Double(strips - 1)
                 let from = top + (bottom - top) * Double(i) / Double(strips), to = top + (bottom - top) * Double(i + 1) / Double(strips)

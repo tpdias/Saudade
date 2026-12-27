@@ -102,7 +102,7 @@ private struct PlacePicture: View {
                 CoverImage(image: own).transition(.opacity)
             } else if let image = place.cover.flatMap({ CoverArt.mood($0) }) {
                 CoverImage(image: image)
-                    .overlay { SceneMotion(place: place, image: image, sound: onboarding.openingSound, isPaused: !onboarding.isMusicOn) }
+                    .overlay { SceneMotion(place: place, image: image, sound: onboarding.openingSound, isPaused: !onboarding.isMusicOn || onboarding.step != .feeling) }
                     .id(place).transition(.opacity)
             } else {
                 ForestScene().transition(.opacity)
