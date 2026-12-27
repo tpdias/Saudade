@@ -51,5 +51,13 @@ final class TalkRenderTests: XCTestCase {
         try await draw("answers-240", width: 240, height: 1150)
         try await draw("answers-390-dark", width: 390, dark: true)
     }
+
+    func testAPlanAndASlider() async throws {
+        await model.chat.send("something is missing")
+        try await draw("plan-240", width: 240)
+        try await draw("plan-390", width: 390)
+        await model.chat.send("softer drums")
+        try await draw("slider-240-dark", width: 240, dark: true)
+    }
 }
 #endif

@@ -3,6 +3,8 @@ import SwiftUI
 /// Short requests to tap: they are sent as written.
 struct TalkChips: View {
     let items: [String]
+    /// "Something Else": an answer in one's own words.
+    var more: (() -> Void)?
     let send: (String) -> Void
 
     var body: some View {
@@ -12,6 +14,11 @@ struct TalkChips: View {
                     .buttonStyle(TalkChipStyle())
                     .saudadeFont(.label)
                     .accessibilityHint("Sends this request")
+            }
+            if let more {
+                Button("Something Else", action: more)
+                    .buttonStyle(TalkChipStyle())
+                    .saudadeFont(.label)
             }
         }
     }

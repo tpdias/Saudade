@@ -10,11 +10,14 @@ protocol ChatResponding: AnyObject {
     func reply(to message: String, song: String, earlier: [String]) async throws -> ChatReply
     /// What kind of message this is; nil when that can't be told.
     func sort(_ message: String) async -> ChatRoute?
+    /// Where a wish for the whole song points; nil when that can't be told.
+    func theme(of wish: String) async -> ChatTheme?
     func prewarm()
 }
 
 extension ChatResponding {
     func sort(_ message: String) async -> ChatRoute? { nil }
+    func theme(of wish: String) async -> ChatTheme? { nil }
 }
 
 /// The on-device model. Each message gets a fresh session carrying the song and the last few
@@ -67,6 +70,11 @@ final class ModelChatResponder: ChatResponding {
         return await ChatSort.byModel(message)
     }
 
+    func theme(of wish: String) async -> ChatTheme? {
+        guard SongIdeaModel.isAvailable else { return nil }
+        return await ChatSort.label(ModelChatTheme.self, ModelChatTheme.instructions, wish).flatMap { ChatTheme(rawValue: $0.theme) }
+    }
+
     private func ask(_ message: String, song: String, earlier: [String]) async throws -> ChatReply {
         let session = warm ?? LanguageModelSession(model: SongIdeaModel.model, instructions: Self.instructions)
         warm = nil
@@ -101,6 +109,8 @@ final class SongChat {
         var reply = ""
         /// An answer to a question, or to how the person is doing: nothing in the song changed.
         var said: [ChatBlock] = []
+        /// Moves to tick, for a wish about the whole song.
+        var plan: ChatPlan?
         var outcome = ChatOutcome()
         var suggestions: [String] = []
         var question: String?
@@ -115,6 +125,11 @@ final class SongChat {
         /// Not Now was pressed on its question.
         var declined = false
 
+        /// The mix before this turn changed it, to compare with.
+        var mixBefore: MixState? {
+            guard canUndo, outcome.made.contains(where: { $0.kind == .mix }) else { return nil }
+            return restorePoint?.currentSnapshot.map(MixState.init)
+        }
         var canUndo: Bool { restorePoint != nil && !isUndone && !outcome.made.isEmpty }
     }
 
@@ -177,7 +192,9 @@ final class SongChat {
 
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
         var route = ChatSort.byWords(message)
+        let known = route != nil
         if route == nil, let responder, modelReady() { route = await responder.sort(message) }
+        if route?.kind == .plan { return await plan(i, for: message) }
         if let route, route.kind == .question || route.kind == .mood {
             let answer = ChatAnswers.answer(to: route, about: model)
             turns[i].said = answer.blocks
@@ -231,6 +248,8 @@ final class SongChat {
             reply = Self.offlineReply(to: message)
             keywords = true
         }
+        // Sorted as a change, but there is none in it: a wish after all.
+        if !known, route != nil, reply.changes.isEmpty, reply.question == nil { return await plan(i, for: message) }
         finish(i, reply: reply, keywords: keywords)
     }
 
@@ -290,6 +309,59 @@ final class SongChat {
             let changes = turn.outcome.made.map { "\($0.label) \($0.after ?? "")" }.joined(separator: ", ")
             return "They said \"\(turn.message)\"; " + (changes.isEmpty ? "nothing changed." : "changed \(changes)\(turn.isUndone ? ", then undone." : ".")")
         }
+    }
+
+    // MARK: Plans
+
+    private func plan(_ i: Int, for wish: String) async {
+        guard let model else { return }
+        var themes = ChatTheme.named(in: wish)
+        if themes.isEmpty, let responder, modelReady(), let theme = await responder.theme(of: wish) { themes = [theme] }
+        let offered = Set(turns.compactMap(\.plan).flatMap(\.moves).map(\.id))
+        let proposal = MoveBook.propose(themes, for: model, offered: offered, writes: suggestsRewrites)
+        turns[i].said = proposal.said
+        turns[i].reply = ChatAnswers.Answer(blocks: proposal.said).spoken
+        turns[i].plan = proposal.plan
+        turns[i].state = .answered
+    }
+
+    func toggle(_ move: ChatMove.ID, in id: Turn.ID) {
+        guard let i = turns.firstIndex(where: { $0.id == id }), var plan = turns[i].plan, plan.state == .offered else { return }
+        if plan.skipped.remove(move) == nil { plan.skipped.insert(move) }
+        turns[i].plan = plan
+        // Heard with the new choice, while it is being heard.
+        if let model, model.talkMix != nil, let song = model.displayedSnapshot { model.hearInTalk(MoveBook.mix(after: plan.chosen, of: song)) }
+    }
+
+    /// Does the ticked moves, as one change with one Undo.
+    func doPlan(_ id: Turn.ID) {
+        guard let model, let i = turns.firstIndex(where: { $0.id == id }), let plan = turns[i].plan, plan.state == .offered,
+              !plan.chosen.isEmpty else { return }
+        model.hearInTalk(nil)
+        let before = model.chatRestorePoint
+        // Ticking the steps and tapping is the go-ahead, so nothing asks again.
+        let outcome = ChatApplier.apply(plan.chosen.flatMap(\.changes), to: model, confirmed: true)
+        turns[i].plan?.state = .done
+        turns[i].outcome = outcome
+        turns[i].restorePoint = outcome.made.isEmpty ? nil : before
+    }
+
+    func declinePlan(_ id: Turn.ID) {
+        guard let i = turns.firstIndex(where: { $0.id == id }), turns[i].plan?.state == .offered else { return }
+        model?.hearInTalk(nil)
+        turns[i].plan?.state = .declined
+        turns[i].declined = true
+    }
+
+    // MARK: Fine-tuning
+
+    /// Moves the knob a turn changed, from its slider in the chat.
+    func tune(_ change: AppliedChange.ID, in id: Turn.ID, to value: Double) {
+        guard let model, let i = turns.firstIndex(where: { $0.id == id }), turns[i].canUndo,
+              let c = turns[i].outcome.applied.firstIndex(where: { $0.id == change }),
+              let knob = ChatKnob(turns[i].outcome.applied[c]) else { return }
+        knob.set(value, in: model)
+        turns[i].outcome.applied[c].after = ChatApplier.pct(value)
     }
 
     // MARK: Confirming

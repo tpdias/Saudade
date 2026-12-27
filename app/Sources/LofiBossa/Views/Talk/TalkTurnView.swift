@@ -47,13 +47,18 @@ struct TalkTurnView: View {
             ChordTiles(model: model, chords: chords).padding(.leading, TalkFace.inset)
         case .lesson(let term):
             LessonCard(model: model, term: term).padding(.leading, TalkFace.inset)
+        case .plan:
+            if let plan = turn.plan { PlanCard(model: model, turn: turn.id, plan: plan, isNewest: isLast) }
         case .changes:
             TalkChangeCard(model: model, turn: turn, isNewest: isLast)
         case .nextTakeNote:
             Text("Heard in the next take.").saudadeFont(.caption).foregroundStyle(.ink2)
         case .question(let question, let choices):
-            Text(question).saudadeFont(.body).foregroundStyle(.ink)
-            if isLast { TalkChips(items: choices, send: send) }
+            ProducerBubble(text: question)
+            if isLast {
+                TalkChips(items: choices, more: choices.isEmpty ? nil : { model.focusesTalkField = true }, send: send)
+                    .padding(.leading, TalkFace.inset)
+            }
         case .newTake:
             if isLast {
                 Button("Write New Take") { chat.writeNewTake() }
@@ -63,7 +68,7 @@ struct TalkTurnView: View {
                     .accessibilityIdentifier("talk-new-take")
             }
         case .suggestions(let items):
-            if isLast { TalkChips(items: items, send: send) }
+            if isLast { TalkChips(items: items, send: send).padding(.leading, TalkFace.inset) }
         }
     }
 }

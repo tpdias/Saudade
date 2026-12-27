@@ -16,7 +16,11 @@ struct TalkChangeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(turn.outcome.applied) { change in
-                TalkChangeRow(model: model, change: change)
+                if isNewest, turn.canUndo, let knob = ChatKnob(change), knob.isInSong(model) {
+                    TalkKnobRow(model: model, turn: turn.id, change: change, knob: knob)
+                } else {
+                    TalkChangeRow(model: model, change: change)
+                }
                 Divider().overlay(Color.hairline)
             }
             if let confirm = turn.outcome.confirmation {
@@ -31,6 +35,11 @@ struct TalkChangeCard: View {
                     }
                 }
                 .padding(.vertical, SaudadeSpace.s12)
+            }
+            if isNewest, let before = turn.mixBefore, let song = model.displayedSnapshot {
+                let own = MixState(song)
+                TalkSwitch(options: [(L("Before"), before), (L("After"), own)], selected: model.talkMix ?? own) { model.listen(toMix: $0, own: own) }
+                    .padding(.top, SaudadeSpace.s8)
             }
             if !made.isEmpty { footer }
         }
@@ -167,6 +176,24 @@ private struct TalkChangeRow: View {
         case .addTrack, .removeTrack: "plus.square.on.square"
         case .rename: "pencil"
         case .undo: "arrow.uturn.backward"
+        }
+    }
+}
+
+/// A change that is one knob: its slider, right in the chat, with a tick where it was.
+private struct TalkKnobRow: View {
+    let model: ProjectViewModel
+    let turn: SongChat.Turn.ID
+    let change: AppliedChange
+    let knob: ChatKnob
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
+            if let track = change.track { TrackShapeCue(track: track, size: 9) }
+            ValueSlider(title: LocalizedStringKey(stringLiteral: change.label),
+                        value: Binding { knob.value(in: model) } set: { model.chat.tune(change.id, in: turn, to: $0) },
+                        defaultValue: change.before.flatMap(Double.init).map { $0 / 100 }, showsRule: false,
+                        accessibilityIdentifier: "talk-knob")
         }
     }
 }

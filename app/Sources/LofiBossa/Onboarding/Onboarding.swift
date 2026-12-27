@@ -621,7 +621,7 @@ enum TalkResult: Equatable {
             if made.contains(where: { $0.kind == .mix }) || (made.isEmpty && turn.tookBack) { self = .changed(.now) }
             else if made.contains(where: { $0.kind == .setting }) { self = .changed(.nextTake) }
             else if !made.isEmpty { self = .changed(.whenWritten) }
-            else if turn.outcome.confirmation != nil || turn.question != nil { self = .waiting }
+            else if turn.outcome.confirmation != nil || turn.question != nil || turn.plan?.state == .offered { self = .waiting }
             else if turn.declined { self = .declined }
             else { self = .nothing }
         }

@@ -240,7 +240,7 @@ extension ChatSort {
         }
     }
 
-    private static func label<T: Generable>(_ type: T.Type, _ instructions: String, _ message: String) async -> T? {
+    static func label<T: Generable>(_ type: T.Type, _ instructions: String, _ message: String) async -> T? {
         let session = LanguageModelSession(model: SongIdeaModel.model, instructions: instructions)
         return try? await session.respond(to: message, generating: type, options: GenerationOptions(sampling: .greedy)).content
     }
