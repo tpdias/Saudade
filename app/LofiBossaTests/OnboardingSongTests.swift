@@ -118,6 +118,17 @@ final class OnboardingSongTests: XCTestCase {
         session.onboarding.skip()
     }
 
+    func testEveryPlaceHasItsOwnSound() {
+        let sounds = Feeling.Place.allCases.map(\.sound.background.ambience)
+        XCTAssertEqual(Set(sounds).count, sounds.count)
+        XCTAssertFalse(sounds.contains(.none), "none of them is silent")
+        for (words, sound) in [("my grandmother's kitchen", Ambience.kitchen), ("a long night drive", .road), ("the fireplace in winter", .fire),
+                               ("coffee while it rains", .rain)] {
+            XCTAssertEqual(OfflineIdeas.idea(from: words)?.place.background.ambience, sound, words)
+        }
+        XCTAssertEqual(OfflineIdeas.idea(from: "coffee, no sound")?.place, IdeaPlace.none)
+    }
+
     func testThePlacesSoundPlaysFromTheFirstChoiceUntilTheSong() async {
         let session = start(FakeGeneratorClient())
         let onboarding = session.onboarding

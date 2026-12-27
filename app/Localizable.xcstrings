@@ -6308,6 +6308,86 @@
         }
       }
     },
+    "A pot simmering and the clink of cups" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein köchelnder Topf und klirrende Tassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una olla a fuego lento y el tintineo de las tazas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une casserole qui mijote et des tasses qui tintent"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una pentola che sobbolle e il tintinnio delle tazze"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma panela em fogo baixo e o tilintar das xícaras"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "慢炖的锅和杯子的轻响"
+          }
+        }
+      }
+    },
+    "A quiet drive, and cars going by" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine ruhige Fahrt, und Autos ziehen vorbei"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un viaje tranquilo y coches que pasan"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un trajet calme, et des voitures qui passent"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un viaggio tranquillo e auto che passano"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma viagem tranquila e carros passando"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安静的车程，偶尔有车驶过"
+          }
+        }
+      }
+    },
     "A take is one complete version of the song, with its own notes. Older takes stay in Versions." : {
       "localizations" : {
         "de" : {
@@ -28576,6 +28656,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "低频"
+          }
+        }
+      }
+    },
+    "Low flames and crackling logs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niedrige Flammen und knisterndes Holz"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamas bajas y leña que crepita"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Petites flammes et bûches qui crépitent"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fiamme basse e legna che scoppietta"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chamas baixas e lenha estalando"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "微弱的火焰和噼啪作响的木柴"
           }
         }
       }

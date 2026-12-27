@@ -60,6 +60,9 @@ enum OfflineIdeas {
             if !stated.contains(.place) { idea.place = .ocean } }
         if has(Lexicon.study) { idea.nearestMood = "Rainy study"; hits += 1 }
         if has(Lexicon.fire) { idea.nearestMood = "Cozy fireplace" }
+        if !stated.contains(.place), idea.place == .none {
+            if has(Lexicon.night) { idea.place = .road } else if has(Lexicon.coffee) { idea.place = .kitchen }
+        }
         if idea.place == .rain, idea.nearestMood == nil { idea.nearestMood = "Rainy study" }
         if idea.place == .ocean, idea.nearestMood == nil { idea.nearestMood = "Beach sunset" }
 

@@ -1,5 +1,5 @@
 # SoundTile
-One background sound: none, rain, forest, wind, ocean, white, grey, brown noise. A grid of eight, with one level slider under it.
+One background sound: none, rain, forest, wind, ocean, fire, road, kitchen, white, grey, brown noise. A grid of them, with one level slider under it.
 
 - Tile 56 × 48 (touch 72 × 60), `radius-tile`, 1 pt `control-stroke`, glyph 24 pt from the Saudade icon set, label `caption` under the tile, not inside.
 - Noise colours are waveforms: white fast and jagged, grey medium, brown slow and deep.

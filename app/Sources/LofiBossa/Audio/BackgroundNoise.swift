@@ -1,7 +1,7 @@
 import AVFoundation
 
-/// The background sound under a song (`MixEffects.background`): rain, forest, wind, ocean, or
-/// white, grey or brown noise, all synthesized sample by sample, so nothing is recorded or
+/// The background sound under a song (`MixEffects.background`): rain, forest, wind, ocean, a fire,
+/// a road, a kitchen, or white, grey or brown noise, all synthesized sample by sample, so nothing is recorded or
 /// bundled. Each channel has its own noise, so the bed is wide rather than in the middle.
 ///
 /// The render block owns the state (as in `VinylNoise`); the main thread only writes `ambience`
@@ -59,13 +59,18 @@ final class BackgroundNoise {
         }
     }
 
-    /// Slow movement shared by both channels: gusts, waves, birdsong.
+    /// Slow movement shared by both channels: gusts, waves, birdsong, and single events like a crackle.
     struct Scene {
         var time: Float = 0                  // seconds since this sound started
         var gust: Float = 0.5, gustTarget: Float = 0.5
         var wavePhase: Float = 0, wavePeriod: Float = 9
         var chirpsLeft = 0, chirpTime: Float = 0, chirpGap: Float = 0, chirpBase: Float = 3000
         var chirpPhase: Float = 0, chirpPan: Float = 0.5, nextBird: Float = 2
+        // a crackle, a bubble: a short burst; and a rarer, rounder one: a log settling, a cup
+        var snap: Float = 0, snapDecay: Float = 0.99, snapTone: Float = 0, snapPhase: Float = 0, snapPan: Float = 0.5
+        var ring: Float = 0, ringTone: Float = 0, ringPhase: Float = 0, ringPan: Float = 0.5, nextRing: Float = 1.5, ringsLeft = 0
+        // a car going by, 0...1 of the way; above 1 there is none
+        var pass: Float = 2, passSide = false, nextPass: Float = 5
     }
 
     private final class State {
@@ -215,6 +220,97 @@ final class BackgroundNoise {
                 return (0.03 + 0.07 * scene.gust) * rustle + 0.06 * v.brownian(w)
             }
             return (leaves(&l) + bird * (1 - scene.chirpPan), leaves(&r) + bird * scene.chirpPan)
+        case .fire:
+            // Low flames that breathe, crackles that come in flurries, and now and then a log settling.
+            if control.uniform() < 0.00006 { scene.gustTarget = control.uniform() }
+            scene.gust += (scene.gustTarget - scene.gust) * 0.00006
+            if control.uniform() < 0.00008 + 0.0004 * scene.gust * scene.gust {
+                let size = control.uniform()
+                scene.snap = 0.12 + 0.55 * size * size * size
+                scene.snapDecay = 0.985 + 0.011 * control.uniform()
+                scene.snapTone = 1100 + 3200 * control.uniform()
+                scene.snapPan = 0.15 + 0.7 * control.uniform()
+            }
+            scene.snapPhase += scene.snapTone * dt
+            let crackle = scene.snap * (0.65 * control.white() + 0.35 * sin(2 * .pi * scene.snapPhase))
+            scene.snap *= scene.snapDecay
+            if scene.time >= scene.nextRing {
+                scene.ring = 0.2; scene.ringTone = 90 + 60 * control.uniform(); scene.ringPhase = 0
+                scene.nextRing = scene.time + 5 + 9 * control.uniform()
+            }
+            scene.ringPhase += scene.ringTone * dt
+            let log = scene.ring * sin(2 * .pi * scene.ringPhase)
+            scene.ring *= 0.9993
+            func flames(_ v: inout Voice) -> Float {
+                let w = v.white()
+                v.lp += 0.05 * (v.pink(w) - v.lp)
+                return (0.12 + 0.08 * scene.gust) * v.brownian(w) + (0.1 + 0.25 * scene.gust) * v.lp
+            }
+            return (flames(&l) + crackle * (1 - scene.snapPan) + log / 2, flames(&r) + crackle * scene.snapPan + log / 2)
+        case .road:
+            // Inside a car at night: tyres and engine, a joint in the road, a car going the other way.
+            if control.uniform() < 0.00003 { scene.gustTarget = control.uniform() }
+            scene.gust += (scene.gustTarget - scene.gust) * 0.00002
+            if scene.time >= scene.nextRing {   // front wheels, then the back ones
+                scene.ring = scene.ringsLeft == 0 ? 0.16 : 0.12; scene.ringPhase = 0
+                scene.ringsLeft = scene.ringsLeft == 0 ? 1 : 0
+                scene.nextRing = scene.time + (scene.ringsLeft == 1 ? 0.13 : 2.5 + 4 * control.uniform())
+            }
+            scene.ringPhase += 62 * dt
+            let joint = scene.ring * sin(2 * .pi * scene.ringPhase)
+            scene.ring *= 0.9990
+            if scene.time >= scene.nextPass {
+                scene.pass = 0; scene.passSide.toggle()
+                scene.nextPass = scene.time + 9 + 10 * control.uniform()
+            }
+            var near: Float = 0
+            if scene.pass <= 1 {
+                scene.pass += dt / 4
+                near = pow(max(sin(.pi * min(scene.pass, 1)), 0), 4)
+            }
+            let across = scene.passSide ? scene.pass : 1 - scene.pass
+            func road(_ v: inout Voice, side: Float) -> Float {
+                let w = v.white(), pink = v.pink(w)
+                // The pitch falls as it goes by.
+                let tyres = v.bandPass(pink, frequency: 420 + 160 * scene.gust + 700 * near * (1.3 - min(scene.pass, 1)), q: 0.8)
+                return 0.2 * v.brownian(w) + (0.1 + 0.04 * scene.gust + 0.3 * near * side) * tyres
+            }
+            return (road(&l, side: 1 - across) + joint, road(&r, side: across) + joint)
+        case .kitchen:
+            // A pot at a simmer: soft steam and bubbles; now and then a cup and a spoon.
+            if control.uniform() < 0.00005 { scene.gustTarget = control.uniform() }
+            scene.gust += (scene.gustTarget - scene.gust) * 0.00005
+            if scene.snap < 0.02, control.uniform() < 0.0003 + 0.0006 * scene.gust {
+                scene.snap = 0.1 + 0.18 * control.uniform()
+                scene.snapDecay = 0.9975 + 0.0012 * control.uniform()
+                scene.snapTone = 260 + 520 * control.uniform()
+                scene.snapPhase = 0
+                scene.snapPan = 0.3 + 0.4 * control.uniform()
+            }
+            scene.snapTone *= 1.00025   // a bubble rises in pitch as it bursts
+            scene.snapPhase += scene.snapTone * dt
+            let bubble = scene.snap * sin(2 * .pi * scene.snapPhase)
+            scene.snap *= scene.snapDecay
+            if scene.time >= scene.nextRing {
+                if scene.ringsLeft == 0 {
+                    scene.ringsLeft = 1 + Int(control.uniform() * 3)
+                    scene.ringTone = 2300 + 900 * control.uniform()
+                    scene.ringPan = 0.2 + 0.6 * control.uniform()
+                }
+                scene.ring = 0.07 + 0.06 * control.uniform(); scene.ringPhase = 0
+                scene.ringsLeft -= 1
+                scene.nextRing = scene.time + (scene.ringsLeft == 0 ? 5 + 8 * control.uniform() : 0.18 + 0.2 * control.uniform())
+            }
+            scene.ringPhase += scene.ringTone * dt
+            let cup = scene.ring * (sin(2 * .pi * scene.ringPhase) + 0.4 * sin(2 * .pi * 2.76 * scene.ringPhase))
+            scene.ring *= 0.99975
+            func steam(_ v: inout Voice) -> Float {
+                let w = v.white()
+                let hiss = v.bandPass(w, frequency: 1500, q: 1.1)
+                return (0.03 + 0.03 * scene.gust) * hiss + 0.11 * v.brownian(w)
+            }
+            return (steam(&l) + bubble * (1 - scene.snapPan) + cup * (1 - scene.ringPan),
+                    steam(&r) + bubble * scene.snapPan + cup * scene.ringPan)
         }
     }
 }
