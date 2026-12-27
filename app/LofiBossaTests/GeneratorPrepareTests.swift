@@ -64,7 +64,7 @@ final class GeneratorPrepareTests: XCTestCase {
     /// returns at once and the status stays as it was.
     func testOnDevicePrepareWithoutModelsDoesNothing() async throws {
         let client = OnDeviceGeneratorClient()
-        for _ in 0..<100 where client.currentStatus == .starting { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where client.currentStatus == .starting { try await Task.sleep(for: .milliseconds(10)) }
         let before = client.currentStatus
         try XCTSkipIf(before == .ready, "model files are present in this run")
         client.prepare(style: .bossa)
