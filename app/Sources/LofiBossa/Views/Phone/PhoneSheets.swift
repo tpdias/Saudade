@@ -48,7 +48,7 @@ struct PhoneTrackSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var track: Track { model.displayedSnapshot?.track(id) ?? Track(id: id, instrument: id.defaultInstrument) }
-    private var binding: Binding<Track> { phoneTrackBinding(model, id) }
+    private var binding: Binding<Track> { trackBinding(model, id) }
     private var hasSong: Bool { model.displayedSnapshot != nil }
     private var isRewriting: Bool { model.rewritingTrack == id }
 
@@ -145,7 +145,7 @@ struct PhoneTrackSheet: View {
 struct PhoneTrackEffectsPage: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
-    private var track: Binding<Track> { phoneTrackBinding(model, id) }
+    private var track: Binding<Track> { trackBinding(model, id) }
 
     var body: some View {
         ScrollView {
@@ -197,7 +197,7 @@ struct PhoneSoundSheet: View {
     private var effects: MixEffects { model.currentEffects }
 
     var body: some View {
-        PhoneSheetScaffold(title: L("Sound")) {
+        PhoneSheetScaffold(title: L("Song Mix")) {
             ScrollView {
                 VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
                     OlderVersionNote(model: model)

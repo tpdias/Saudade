@@ -153,10 +153,11 @@ struct DuoProjectView: View {
 
     // MARK: Song
 
+    /// The track cards, or the Mixer's channels in their place; the panel stays beside them.
     private var song: some View {
         VStack(spacing: 0) {
             PhoneStatusLine(model: model, onDetails: { showLog = true })
-            if SaudadeTextStyle.showsRuler(at: typeSize), !isLaptop {
+            if SaudadeTextStyle.showsRuler(at: typeSize), !isLaptop, !model.isMixerOpen {
                 PhoneRuler(duration: model.duration)
                     .padding(.leading, SaudadeSpace.s16)
                     .frame(height: SaudadeSize.ruler)
@@ -165,8 +166,13 @@ struct DuoProjectView: View {
             }
             GeometryReader { geo in
                 ScrollView {
-                    VStack(spacing: SaudadeSpace.s8) {
-                        ForEach(trackIDs) { card($0, height: geo.size.height) }
+                    if model.isMixerOpen {
+                        MixerRows(model: model, onSongMix: model.showSongMix)
+                            .padding(.leading, isLaptop ? 0 : SaudadeSpace.s16)
+                    } else {
+                        VStack(spacing: SaudadeSpace.s8) {
+                            ForEach(trackIDs) { card($0, height: geo.size.height) }
+                        }
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -198,9 +204,10 @@ struct DuoProjectView: View {
             }
     }
 
-    /// Sound and Versions are tabs of the panel, always in sight: the transport doesn't repeat them.
+    /// Sound and Versions are tabs of the panel, always in sight: the transport doesn't repeat
+    /// them. Its Mixer button swaps the cards for the channels and back.
     private var transport: some View {
-        PhoneTransport(model: model)
+        PhoneTransport(model: model, onMixer: { model.isMixerOpen ? model.closeMixer() : model.openMixer() })
     }
 
     // MARK: Toolbar

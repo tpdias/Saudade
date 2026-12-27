@@ -10,6 +10,7 @@ struct StageTransport: View {
     @Bindable var model: ProjectViewModel
     var metrics: StageMetrics = .current
     @Environment(\.saudadeStyle) private var style
+    @State private var width: CGFloat = 1000
 
     private var hasSong: Bool { model.displayedSnapshot != nil }
 
@@ -72,10 +73,12 @@ struct StageTransport: View {
             }
 
             GeneratorStateText(status: model.status, phase: model.phase, writtenUpTo: model.writtenUpTo, of: model.duration)
+            StageModePicker(model: model, isNarrow: width < 640)
         }
         .padding(.horizontal, SaudadeSpace.contentInset)
         .frame(height: SaudadeSize.transportHeight())
         .background(style.transportGround)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     }
 
     private func togglePlay() {
@@ -86,6 +89,31 @@ struct StageTransport: View {
     private func toggleLoop() {
         model.toggleLoop()
         StageHaptics.selection()
+    }
+}
+
+/// Notes or the Mixer, in the same place. A narrow window shows them as symbols.
+private struct StageModePicker: View {
+    let model: ProjectViewModel
+    let isNarrow: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum Mode: CaseIterable { case notes, mixer }
+
+    var body: some View {
+        let mode = Binding<Mode>(get: { model.isMixerOpen ? .mixer : .notes }, set: { new in
+            withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
+                new == .mixer ? model.openMixer() : model.closeMixer()
+            }
+        })
+        SaudadePicker("View", selection: mode, options: Mode.allCases,
+                      symbol: isNarrow ? { $0 == .notes ? "pianokeys" : "slider.vertical.3" } : nil) {
+            Text($0 == .notes ? "Notes" : "Mixer")
+        }
+        .frame(width: isNarrow ? 88 : SaudadePlatform.current.isTouch ? 190 : 160)
+        .disabled(model.displayedSnapshot == nil || !model.canOpenMixer)
+        .help(model.writingBlocker ?? L("The song's notes, or the Mixer with each instrument's sound (⌥⌘X)"))
+        .accessibilityIdentifier("stage-mode")
     }
 }
 

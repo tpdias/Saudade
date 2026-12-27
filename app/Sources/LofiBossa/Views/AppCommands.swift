@@ -24,7 +24,8 @@ struct AppCommands: Commands {
         }
 
         // Undo/Redo step through note edits while a piano roll is open (the model routes them
-        // through the window's UndoManager), and through versions otherwise. Inside a text field
+        // through the window's UndoManager), through changes to the sound in the Mixer, and through
+        // versions otherwise. Inside a text field
         // (rename, seed) they must still undo typing, so they pass the key on to the text system there.
         CommandGroup(replacing: .undoRedo) {
             Button(model?.undoTitle.map { L("Undo \($0)") } ?? L("Undo")) { undo() }
@@ -111,6 +112,11 @@ struct AppCommands: Commands {
 
         CommandGroup(after: .sidebar) {
             Button("Toggle Inspector") { post(.lfbToggleInspector) }.keyboardShortcut("i", modifiers: [.command, .option])
+            Button(model?.isMixerOpen == true ? L("Show Notes") : L("Show Mixer")) {
+                if model?.isMixerOpen == true { model?.closeMixer() } else { model?.openMixer() }
+            }
+            .keyboardShortcut("x", modifiers: [.command, .option])
+            .disabled(model?.displayedSnapshot == nil || model?.canOpenMixer != true)
             Divider()
             // The track lanes' timeline, or the piano roll's while it is open (it has its own zoom).
             Button("Zoom In") { zoom(.in) }
@@ -144,7 +150,7 @@ struct AppCommands: Commands {
         }
     }
     private func canZoom(_ command: TimelineZoomCommand) -> Bool {
-        guard let model, model.displayedSnapshot != nil else { return false }
+        guard let model, model.displayedSnapshot != nil, !model.isMixerOpen else { return false }
         if model.isPianoRollOpen { return true }
         return command == .in ? model.canZoomTimelineIn : model.canZoomTimelineOut
     }
@@ -179,7 +185,7 @@ enum KeyboardShortcuts {
             Item(keys: "⇧⌘C", what: "Copy the seed"),
             Item(keys: "⌘T", what: "Talk to your song: ask for a change in words"),
             Item(keys: "⌘E", what: "Export"),
-            Item(keys: "⌘Z / ⇧⌘Z", what: "Undo / redo (note edits in the piano roll, else versions)"),
+            Item(keys: "⌘Z / ⇧⌘Z", what: "Undo / redo (note edits in the piano roll, sound in the Mixer, else versions)"),
         ]),
         Group(title: "Transport", items: [
             Item(keys: "Space", what: "Play / pause"),
@@ -192,6 +198,7 @@ enum KeyboardShortcuts {
             Item(keys: "⌘1 – ⌘7", what: "Select the first to seventh track"),
             Item(keys: "⌥⌘M / ⌥⌘S", what: "Mute / solo the selected track"),
             Item(keys: "⌥⌘L", what: "Lock / unlock the selected track"),
+            Item(keys: "⌥⌘X", what: "Show the Mixer / the notes"),
             Item(keys: "⌥⌘P", what: "Open the piano roll for the selected track"),
             Item(keys: "⌘R", what: "Rewrite the selected track with the model"),
             Item(keys: "⌥⌘I", what: "Show / hide the inspector"),
