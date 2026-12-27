@@ -1,19 +1,18 @@
 import SwiftUI
 
-// The tutorial's two surfaces (docs/design/saudade-new-assets, overlay-tokens.json):
-// - a card (welcome, writing and done, and any pointing step whose target isn't on screen),
-//   420 pt wide on the
-//   Mac and iPad, full width minus 16 pt at the bottom on iPhone;
+// The tutorial's surfaces:
+// - the stage (`OnboardingStage`): the whole window, for the steps before there is a song to show;
+// - a card (the song's arrival, the last page, and any pointing step whose target isn't on
+//   screen), 420 pt wide on the Mac and iPad, full width minus 16 pt at the bottom on iPhone;
 // - a coach mark: the window dimmed, the target left bright inside a ring with the style's
 //   glow, and a callout with an arrow beside it.
 //
 // Views mark what can be pointed at with `.onboardingTarget(_:)`. A host (`.onboardingHost`)
 // collects the targets in its view tree and draws the current step if its target is there.
-// The New Song flow is a sheet, a separate presentation, so it has its own host: the root's
-// host draws the cards and the +, note and Talk coach marks, the sheet's the mood and Generate.
+// The iPhone's Talk is a sheet, a separate presentation, so it has its own host.
 
 enum OnboardingTarget: Hashable {
-    case newSong, moods, generate, note, talk
+    case note, talk
     /// Talk's text field: not pointed at, but left open on the Talk step, so a request can be typed.
     case talkField
 }
@@ -54,9 +53,6 @@ private struct StepCopy {
     var actionEnabled = true
     /// What VoiceOver says about Next while it is off.
     var actionHint: LocalizedStringKey? = nil
-    /// The app under the scrim still takes taps (the settings' ? buttons): the locked controls
-    /// stay disabled, so only help, the target and Cancel react.
-    var passesTouches = false
     /// The card asks to open Talk again: **Open Talk** does it.
     var opensTalk = false
 
@@ -64,26 +60,10 @@ private struct StepCopy {
     static func of(_ onboarding: Onboarding) -> StepCopy? {
         guard let step = onboarding.step else { return nil }
         switch step {
-        case .welcome:
-            return StepCopy(title: "Make a song",
-                            body: "**Saudade** is a Portuguese word for the warm ache of missing something. Here, a feeling becomes a song, written on this device.",
-                            action: "Start")
-        case .newSong:
-            return StepCopy(title: "New song",
-                            body: "Start from a **mood**, a **picture** or a **few words**.",
-                            action: "New Song", target: .newSong)
-        case .mood:
-            return StepCopy(title: "Pick a mood",
-                            body: "It sets the **tempo, key and sound**. Start with **Rainy study**.",
-                            action: "Rainy Study", target: .moods, passesTouches: true)
-        case .generate:
-            return StepCopy(title: "Generate",
-                            body: "These are the song's settings. Tap a **?** to learn more.",
-                            action: "Generate", target: .generate, passesTouches: true)
-        case .writing:
-            return StepCopy(title: "Your first song",
-                            body: "Here's a song Saudade made earlier. Your next one is written **on this device**.",
-                            action: nil)
+        case .feeling, .shape:
+            return nil   // the stage's
+        case .arrive:
+            return StepCopy(title: "Here it is", body: arrival(onboarding))
         case .note:
             if onboarding.noteMoved {
                 return StepCopy(title: "Nice!",
@@ -113,6 +93,10 @@ private struct StepCopy {
                 return StepCopy(title: "Almost there",
                                 body: "Answer the question, or try **Softer drums**.",
                                 target: .talk)
+            case .answered?:
+                return StepCopy(title: "It can answer too",
+                                body: "Now ask for a change, like **Softer drums**, or press **Next**.",
+                                target: .talk)
             case .declined?:
                 return StepCopy(title: "Nothing changed",
                                 body: "Try **Softer drums**, or press **Next**.",
@@ -129,13 +113,21 @@ private struct StepCopy {
                             body: "Use your own words, or tap **Softer drums**.",
                             target: .talk,
                             actionEnabled: false, actionHint: "Ask for a change first")
-        case .done:
-            // Its song was made earlier and changed here; only new ones are written on the device.
-            return onboarding.canWriteOwnSong
-                ? StepCopy(title: "Now, your own song",
-                           body: "What should it feel like? It's written **on this device**. The one you changed is in your **Library**.",
-                           action: "Done")
-                : StepCopy(title: "It's yours", body: "The song you changed is saved in your **Library**.", action: "Done")
+        case .yours:
+            return StepCopy(title: "It's yours", body: "“\(onboarding.song?.project.name ?? "")” is saved in your **Library**.", action: "Done")
+        }
+    }
+
+    /// Where the song came from, honestly.
+    @MainActor
+    private static func arrival(_ onboarding: Onboarding) -> LocalizedStringKey {
+        switch onboarding.band {
+        case .earlier(.late): return "Saudade wrote this one earlier. It's in **your key, tempo and sound**. Yours is still being written."
+        case .earlier: return "Saudade wrote this one earlier. It's in **your key, tempo and sound**."
+        default:
+            let words = onboarding.feeling.words.trimmingCharacters(in: .whitespacesAndNewlines)
+            return words.isEmpty || words.count > 60 ? "Written **on this device**, just now, from what you miss."
+                : "Written **on this device**, just now, from “\(words)”."
         }
     }
 
@@ -153,15 +145,12 @@ private struct StepCopy {
 }
 
 extension Onboarding.Step {
-    /// The callout keeps VoiceOver to itself only where its own button does the step. On the
-    /// note and Talk steps the thing to use is outside it, and on the mood and Generate steps
-    /// so are the ? buttons.
-    var calloutIsModal: Bool {
-        switch self {
-        case .welcome, .newSong, .writing, .done: true
-        case .mood, .generate, .note, .talk: false
-        }
-    }
+    /// The tutorial keeps VoiceOver to itself, except on the note and Talk steps, where the thing
+    /// to use is outside the callout.
+    var calloutIsModal: Bool { self != .note && self != .talk }
+
+    /// Drawn on the stage, over the whole window.
+    var isOnStage: Bool { self == .feeling || self == .shape }
 
     /// Esc is Skip, except on the note and Talk steps, where it means something in the app
     /// (Deselect in the piano roll).
@@ -176,8 +165,19 @@ private struct OnboardingLayer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        ZStack {
+            // In the safe area, so the keyboard makes it smaller.
+            if cards, onboarding.step?.isOnStage == true {
+                OnboardingStage(onboarding: onboarding).transition(.opacity)
+            }
+            overApp
+        }
+        .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion), value: onboarding.step)
+    }
+
+    private var overApp: some View {
         GeometryReader { geo in
-            if let step = onboarding.step {
+            if let step = onboarding.step, !step.isOnStage {
                 let copy = StepCopy.of(onboarding)
                 let onScreen = switch step {
                 case .note: anchors[.note] != nil
@@ -191,9 +191,8 @@ private struct OnboardingLayer: View {
                     } else if cards, let standIn = onboarding.standIn(targetOnScreen: onScreen) {
                         OnboardingCard(onboarding: onboarding, copy: .of(standIn, onboarding), step: step,
                                        compact: geo.size.width < 560)
-                    } else if cards, let copy, copy.target != .moods && copy.target != .generate, !onboarding.talkIsElsewhere {
-                        // The cards, and a pointing step whose target isn't on screen (the +
-                        // on a narrow window). On an iPhone, Talk is a sheet with its own host.
+                    } else if cards, let copy, !onboarding.talkIsElsewhere {
+                        // The cards, and a pointing step whose target isn't on screen. On an iPhone, Talk is a sheet with its own host.
                         OnboardingCard(onboarding: onboarding, copy: copy, step: step, compact: geo.size.width < 560)
                     } else if onboarding.floatsSkip(talkOnScreen: anchors[.talkField] != nil, inSheet: !cards) {
                         // Talk is opening, or out of view while a reply is read.
@@ -220,10 +219,7 @@ private struct OnboardingLayer: View {
                     .id(celebration.id)
             }
         }
-        .animation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion),
-                   value: onboarding.step.map(stepID))
-        // The last card has a text field: it moves up with the keyboard.
-        .ignoresSafeArea(onboarding.step == .done ? .container : .all)
+        .ignoresSafeArea()
     }
 
     private func stepID(_ step: Onboarding.Step) -> Int { step.rawValue }
@@ -242,8 +238,7 @@ private struct OnboardingLayer: View {
 private struct Scrim: View {
     var holes: [CGRect] = []
     var radius: CGFloat = 12
-    /// A lighter dimming, for the steps that let the person read and use the screen (the ?
-    /// buttons and their titles stay easy to see).
+    /// A lighter dimming, for the song's arrival: its notes stay easy to see.
     var light = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -277,125 +272,6 @@ private struct ScrimShape: Shape {
 }
 
 // MARK: - Card
-
-/// The last card: an idea for a song of their own (words, a picture, or a ready-made one), the
-/// Radio, and Done. Without the music model, the Radio alone.
-private struct OwnSongForm: View {
-    let onboarding: Onboarding
-    /// Above the fold of a laptop-posed Duo: the ready-made ones share one line that scrolls.
-    var isShort = false
-    @State private var pictureProblem: String?
-
-    private var isBusy: Bool { onboarding.ownSong != .idle }
-
-    var body: some View {
-        @Bindable var inspire = onboarding.inspire
-        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
-            if onboarding.canWriteOwnSong {
-                Group {
-                    HStack(alignment: .top, spacing: SaudadeSpace.s12) {
-                        PictureWell(model: inspire, problem: $pictureProblem)
-                        VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-                            // One line, so Return writes the song on every device.
-                            TextField("Rainy Sunday, a little hopeful…", text: $inspire.text)
-                                .textFieldStyle(.roundedBorder)
-                                .submitLabel(.go)
-                                .onSubmit { onboarding.writeOwnSong() }
-                                .accessibilityLabel("Describe the song")
-                                .accessibilityIdentifier("onboarding-own-words")
-                            Button("Write My Song") { onboarding.writeOwnSong() }
-                                .buttonStyle(OnboardingNextStyle())
-                                .disabled(!inspire.canRead)
-                                .modifier(OptionalHint(text: inspire.canRead ? nil : "Describe it or add a picture first"))
-                                .accessibilityIdentifier("onboarding-own-write")
-                        }
-                    }
-                    if let problem { message(problem) }
-                    Text("Or start from one of these:")
-                        .saudadeFont(.label).foregroundStyle(.white.opacity(0.85))
-                    if isShort {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: SaudadeSpace.s8) { ideas }
-                        }
-                    } else {
-                        WrapLayout(spacing: 8) { ideas }
-                    }
-                }
-                .disabled(isBusy)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var ideas: some View {
-        ForEach(Onboarding.ideas) { idea in
-            Button(idea.name) { onboarding.writeOwnSong(from: idea) }
-                .buttonStyle(OnboardingNextStyle(quiet: true))
-                .accessibilityHint(LocalizedStringKey(idea.blurb))
-                .accessibilityIdentifier("onboarding-idea-\(idea.name)")
-        }
-    }
-
-    /// Why the picture or the words gave no song.
-    private var problem: String? {
-        if isBusy { return nil }
-        if let pictureProblem { return pictureProblem }
-        if case .failed(let message) = onboarding.inspire.state {
-            return ([message] + onboarding.inspire.notes).joined(separator: " ")
-        }
-        return nil
-    }
-
-    private func message(_ text: String) -> some View {
-        Label(text, systemImage: "info.circle")
-            .saudadeFont(.label)
-            .foregroundStyle(.white)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("onboarding-own-problem")
-    }
-}
-
-/// Under the last card's form, always on screen: what is being waited for, the Radio and Done.
-private struct OwnSongButtons: View {
-    let onboarding: Onboarding
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
-            switch onboarding.ownSong {
-            case .reading: waiting("Reading…")
-            case .waitingForModel: waiting("Getting the music model ready…")
-            case .idle: EmptyView()
-            }
-            HStack(spacing: SaudadeSpace.s8) {
-                Button("Radio") { onboarding.finishWithRadio() }
-                    .buttonStyle(OnboardingNextStyle(quiet: onboarding.canWriteOwnSong))
-                    .accessibilityHint("Plays music without end")
-                    .accessibilityIdentifier("onboarding-next-radio")
-                Spacer(minLength: 0)
-                Button("Done") { onboarding.next() }
-                    .buttonStyle(OnboardingSkipStyle())
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("onboarding-next")
-            }
-        }
-    }
-
-    private func waiting(_ text: LocalizedStringKey) -> some View {
-        HStack(spacing: SaudadeSpace.s8) {
-            HStack(spacing: SaudadeSpace.s8) {
-                ProgressView().controlSize(.small).tint(.white)
-                Text(text)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            Button("Cancel") { onboarding.cancelOwnSong() }
-                .buttonStyle(OnboardingSkipStyle())
-                .accessibilityIdentifier("onboarding-own-cancel")
-        }
-        .saudadeFont(.label)
-        .foregroundStyle(.white.opacity(0.85))
-    }
-}
 
 /// Stops and starts the note step's loop, without leaving the step.
 private struct LoopPlaybackButton: View {
@@ -431,76 +307,48 @@ private struct OnboardingCard: View {
     @AccessibilityFocusState private var focused: Bool
     @Environment(\.foldInfo) private var fold
     @State private var appeared = false
-    /// The last card's words and form, measured.
-    @State private var formHeight: CGFloat = 260
-
-    /// The character on top of the card: the DJ to start, the writer while it writes, the
-    /// headphones at the end.
-    private var art: CharacterArt {
-        switch step { case .welcome: .dj; case .done, .note, .talk: .vibing; default: .thinking }
-    }
-
-    /// The last card above the fold of a laptop-posed Duo: no character, so all of it shows.
-    private var isShort: Bool { step == .done && fold?.isHalfFolded == true && fold?.axis == .horizontal }
+    /// The headphones: every card is about a song playing.
+    private var art: CharacterArt { .vibing }
+    /// On an iPhone the notes need the room when the song arrives.
+    private var hasArt: Bool { !(compact && step == .arrive) }
+    /// Out of the way of the notes drawing in behind it.
+    private var staysLow: Bool { compact || step == .arrive }
 
     var body: some View {
         ZStack {
-            Scrim()
+            Scrim(light: step == .arrive)
             VStack(alignment: .leading, spacing: 0) {
                 // The words scroll when they don't fit (the largest text sizes), so the buttons
                 // are always on screen.
-                if step == .done {
-                    // Always the same scroll view, as tall as what's in it: `ViewThatFits` would
-                    // swap the text field for another when the keyboard comes up, and lose it.
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
-                            words
-                            OwnSongForm(onboarding: onboarding, isShort: isShort)
-                        }
-                        .padding(.bottom, 2)
-                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { formHeight = $0 }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .frame(maxHeight: formHeight)
-                } else {
-                    ViewThatFits(in: .vertical) {
-                        words
-                        ScrollView { words }.scrollBounceBehavior(.basedOnSize)
-                    }
+                ViewThatFits(in: .vertical) {
+                    words
+                    ScrollView { words }.scrollBounceBehavior(.basedOnSize)
                 }
-                Group {
-                    if step == .done {
-                        OwnSongButtons(onboarding: onboarding)
-                    } else {
-                        OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
-                    }
-                }
-                .padding(.top, SaudadeSpace.s20)
-                if step == .writing {
-                    WritingBar(progress: onboarding.writingProgress)
-                        .padding(.top, SaudadeSpace.s12)
-                }
+                OnboardingButtons(onboarding: onboarding, copy: copy, step: step, isCard: true)
+                    .padding(.top, SaudadeSpace.s20)
             }
-            .padding(24)
-            .padding(.top, isShort ? 0 : 36)   // room for the character
+            .padding(hasArt ? 24 : 20)
+            .padding(.top, hasArt ? 36 : 0)   // room for the character
             .frame(maxWidth: compact ? .infinity : 420, alignment: .leading)
             .background { OnboardingBubbleFill(radius: 24) }
             .overlay(alignment: .top) {
-                CharacterView(art: art, isPlaying: true, glow: style.glow)
-                    .frame(height: 96)
-                    .offset(y: -52)
-                    .scaleEffect(appeared || reduceMotion ? 1 : 0.6, anchor: .bottom)
-                    .opacity(isShort ? 0 : appeared || reduceMotion ? 1 : 0)
+                if hasArt {
+                    CharacterView(art: art, isPlaying: true, glow: style.glow)
+                        .frame(height: 96)
+                        .offset(y: -52)
+                        .scaleEffect(appeared || reduceMotion ? 1 : 0.6, anchor: .bottom)
+                        .opacity(appeared || reduceMotion ? 1 : 0)
+                }
             }
             .scaleEffect(appeared || reduceMotion ? 1 : 0.94)
             .opacity(appeared || reduceMotion ? 1 : 0)
             .padding(.horizontal, 16)
-            .padding(.bottom, compact ? 16 : 0)
-            .padding(.top, isShort ? 16 : 56)
+            .padding(.bottom, compact ? 16 : staysLow ? 96 : 0)
+            .padding(.top, 56)
             .safeAreaPadding(.bottom)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(step.calloutIsModal ? .isModal : [])
-            .modifier(FirstPage(fold: fold, alignment: compact ? .bottom : .center))
+            .modifier(FirstPage(fold: fold, alignment: staysLow ? .bottom : .center))
         }
         .onAppear {
             focused = true
@@ -578,10 +426,17 @@ private struct OnboardingButtons: View {
     }
 
     @ViewBuilder private var skip: some View {
-        Button("Skip") { onboarding.skip() }
-            .buttonStyle(OnboardingSkipStyle())
-            .keyboardShortcut(step.escSkips ? .cancelAction : nil)
-            .accessibilityIdentifier("onboarding-skip")
+        if step == .yours {
+            Button("Radio") { onboarding.finishWithRadio() }
+                .buttonStyle(OnboardingNextStyle(quiet: true))
+                .accessibilityHint("Plays music without end")
+                .accessibilityIdentifier("onboarding-next-radio")
+        } else {
+            Button("Skip") { onboarding.skipStep() }
+                .buttonStyle(OnboardingSkipStyle())
+                .keyboardShortcut(step.escSkips ? .cancelAction : nil)
+                .accessibilityIdentifier("onboarding-skip")
+        }
     }
 
     @ViewBuilder private var actions: some View {
@@ -595,7 +450,7 @@ private struct OnboardingButtons: View {
             Button(action) { onboarding.next() }
                 .buttonStyle(OnboardingNextStyle())
                 .disabled(!copy.actionEnabled)
-                .modifier(OptionalHint(text: copy.actionEnabled ? nil : copy.actionHint))
+                .modifier(OnboardingHint(text: copy.actionEnabled ? nil : copy.actionHint))
                 .keyboardShortcut(isCard && !copy.opensTalk ? .defaultAction : nil)
                 .accessibilityIdentifier("onboarding-next")
         }
@@ -608,12 +463,12 @@ struct LoneSkip: View {
     @Environment(\.saudadeStyle) private var style
 
     var body: some View {
-        Button { onboarding.skip() } label: {
+        Button { onboarding.skipStep() } label: {
             Text("Skip").padding(.horizontal, SaudadeSpace.s16)
         }
         .buttonStyle(OnboardingSkipStyle())
         .background(Capsule().fill(Color.tutorialGradient(style)))
-        .accessibilityHint("Ends the tutorial")
+        .accessibilityHint("Goes on without this step")
         .accessibilityIdentifier("onboarding-skip")
     }
 }
@@ -659,7 +514,7 @@ extension Color {
     }
 }
 
-private struct OnboardingNextStyle: ButtonStyle {
+struct OnboardingNextStyle: ButtonStyle {
     /// Beside a brighter one: the last card's other choices.
     var quiet = false
     func makeBody(configuration: Configuration) -> some View { NextBody(configuration: configuration, quiet: quiet) }
@@ -698,14 +553,14 @@ private struct OnboardingNextStyle: ButtonStyle {
     }
 }
 
-private struct OptionalHint: ViewModifier {
+struct OnboardingHint: ViewModifier {
     let text: LocalizedStringKey?
     func body(content: Content) -> some View {
         if let text { content.accessibilityHint(text) } else { content }
     }
 }
 
-private struct OnboardingSkipStyle: ButtonStyle {
+struct OnboardingSkipStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { SkipBody(configuration: configuration) }
 
     private struct SkipBody: View {
@@ -768,8 +623,7 @@ private struct CoachMark: View {
         let arrowX = min(max(hole.midX - x, 24), calloutWidth - 24)
 
         ZStack(alignment: .topLeading) {
-            Scrim(holes: [hole] + (alsoOpen.map { [$0.insetBy(dx: -pad, dy: -pad)] } ?? []), light: copy.passesTouches)
-                .allowsHitTesting(!copy.passesTouches)
+            Scrim(holes: [hole] + (alsoOpen.map { [$0.insetBy(dx: -pad, dy: -pad)] } ?? []))
             PulsingRing(size: hole.size)
                 .offset(x: hole.minX, y: hole.minY)
                 .allowsHitTesting(false)
@@ -913,28 +767,6 @@ private struct PulsingRing: View {
                 .shadow(color: style.glow.opacity(0.7 + 0.3 * pulse), radius: 6 + 8 * pulse)
                 .frame(width: size.width, height: size.height)
         }
-    }
-}
-
-/// The writing step's bar: fills over its few seconds, in the style's glow.
-private struct WritingBar: View {
-    let progress: Double
-    @Environment(\.saudadeStyle) private var style
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.18))
-                Capsule().fill(style.glow)
-                    .frame(width: max(geo.size.width * progress, 6))
-                    .shadow(color: style.glow.opacity(0.7), radius: 6)
-            }
-        }
-        .frame(height: 6)
-        .animation(.linear(duration: 0.1), value: progress)
-        .accessibilityElement()
-        .accessibilityLabel("Getting your song ready")
-        .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
     }
 }
 

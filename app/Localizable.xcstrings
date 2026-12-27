@@ -724,6 +724,46 @@
         }
       }
     },
+    "**Saudade** is a Portuguese word for the warm ache of missing something. Here, it becomes a song." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** ist ein portugiesisches Wort für den warmen Schmerz, etwas zu vermissen. Hier wird daraus ein Song."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** es una palabra portuguesa para el dolor cálido de echar algo de menos. Aquí se convierte en una canción."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** est un mot portugais pour la douce douleur du manque. Ici, il devient une chanson."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** è una parola portoghese per il dolore caldo di quando qualcosa ci manca. Qui diventa una canzone."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** é aquela dor morna de sentir falta de algo. Aqui, ela vira uma música."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "**Saudade** 是一个葡萄牙语词，指思念某样东西时那种温暖的隐痛。在这里，它会变成一首歌。"
+          }
+        }
+      }
+    },
     "“%@” and all its takes will be deleted. This can't be undone." : {
       "localizations" : {
         "de" : {
@@ -4180,6 +4220,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "© 2026 Thiago Parisotto Dias。保留所有权利。"
+          }
+        }
+      }
+    },
+    "“%@” is saved in your **Library**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist in deiner **Mediathek** gesichert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» está guardada en tu **Biblioteca**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » est enregistrée dans votre **Bibliothèque**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” è salvata nella tua **Libreria**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” está salva na sua **Biblioteca**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”已保存到你的**资料库**。"
           }
         }
       }
@@ -9316,6 +9396,46 @@
         }
       }
     },
+    "Because you said %@:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weil du %@ gewählt hast:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porque dijiste %@:"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parce que vous avez dit %@ :"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perché hai detto %@:"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porque você disse %@:"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "因为你选了%@："
+          }
+        }
+      }
+    },
     "Before" : {
       "localizations" : {
         "de" : {
@@ -10121,6 +10241,46 @@
         }
       }
     },
+    "Calm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhig"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tranquilo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calme"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calmo"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calmo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平静"
+          }
+        }
+      }
+    },
     "Calm it down" : {
       "localizations" : {
         "de" : {
@@ -10317,6 +10477,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消"
+          }
+        }
+      }
+    },
+    "Carry On" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
           }
         }
       }
@@ -10723,6 +10923,46 @@
         }
       }
     },
+    "Change the style" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stil ändern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar el estilo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer le style"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia lo stile"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mudar o estilo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改风格"
+          }
+        }
+      }
+    },
     "Changed: %@." : {
       "localizations" : {
         "de" : {
@@ -10839,6 +11079,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更换或移除歌曲图片"
+          }
+        }
+      }
+    },
+    "Changes the style" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändert den Stil"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia el estilo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change le style"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia lo stile"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muda o estilo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改风格"
           }
         }
       }
@@ -13461,6 +13741,46 @@
         }
       }
     },
+    "Dark" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscuro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sombre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scuro"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escuro"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "昏暗"
+          }
+        }
+      }
+    },
     "Day · Syncopated · Nylon guitar" : {
       "localizations" : {
         "de" : {
@@ -15193,6 +15513,46 @@
         }
       }
     },
+    "Drag the blob while the band writes. **Your song gets this sound.**" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zieh den Tropfen, während die Band schreibt. **Dein Song bekommt diesen Klang.**"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra la gota mientras la banda escribe. **Tu canción tendrá este sonido.**"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser la goutte pendant que le groupe écrit. **Votre chanson aura ce son.**"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina la goccia mentre la band scrive. **La tua canzone avrà questo suono.**"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste a gota enquanto a banda escreve. **Sua música terá este som.**"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "乐队写歌时，拖动液滴。**你的歌会用上这个声音。**"
+          }
+        }
+      }
+    },
     "Drag the blob, or click where it should go; the arrow keys move it too" : {
       "localizations" : {
         "de" : {
@@ -16186,6 +16546,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tranquilo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻松"
+          }
+        }
+      }
+    },
+    "Easygoing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entspannt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relajado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détendu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rilassato"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descontraído"
           }
         },
         "zh-Hans" : {
@@ -18286,6 +18686,46 @@
         }
       }
     },
+    "Feeling" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gefühl"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ambiance"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensazione"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensação"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "感觉"
+          }
+        }
+      }
+    },
     "Felt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18646,6 +19086,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "指弹贝斯"
+          }
+        }
+      }
+    },
+    "Fire" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feuer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuego"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuoco"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fogo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "炉火"
           }
         }
       }
@@ -20942,6 +21422,46 @@
         }
       }
     },
+    "Goes on without this step" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macht ohne diesen Schritt weiter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continúa sin este paso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue sans cette étape"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua senza questo passo"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua sem este passo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过这一步继续"
+          }
+        }
+      }
+    },
     "Good luck. The band can stay in the background." : {
       "localizations" : {
         "de" : {
@@ -21626,6 +22146,46 @@
         }
       }
     },
+    "Hear Your Song" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deinen Song hören"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escuchar tu canción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écouter votre chanson"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolta la tua canzone"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvir sua música"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "听听你的歌"
+          }
+        }
+      }
+    },
     "Heard in the next take." : {
       "localizations" : {
         "de" : {
@@ -21782,6 +22342,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这里有个想法。"
+          }
+        }
+      }
+    },
+    "Here it is" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da ist er"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí está"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La voici"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eccola"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aqui está"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它来了"
           }
         }
       }
@@ -23032,6 +23632,46 @@
         }
       }
     },
+    "It can answer too" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es kann auch antworten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También puede responder"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il sait aussi répondre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa anche rispondere"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Também responde perguntas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它也能回答问题"
+          }
+        }
+      }
+    },
     "It is saved with the song only if you keep it as the cover. Remove it at any step." : {
       "localizations" : {
         "de" : {
@@ -24163,6 +24803,46 @@
         }
       }
     },
+    "Kitchen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Küche"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cocina"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuisine"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cucina"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cozinha"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "厨房"
+          }
+        }
+      }
+    },
     "L" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -25286,6 +25966,46 @@
         }
       }
     },
+    "Light" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luz"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lumière"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luce"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luz"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光线"
+          }
+        }
+      }
+    },
     "Light bossa, easy and bright." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25644,6 +26364,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在试听版本 %lld。"
+          }
+        }
+      }
+    },
+    "Lively" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lebhaft"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vif"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vivace"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animado"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "活泼"
           }
         }
       }
@@ -26287,6 +27047,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "长"
+          }
+        }
+      }
+    },
+    "long and short notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lange und kurze Noten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notas largas y cortas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notes longues et courtes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "note lunghe e corte"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notas longas e curtas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长短音交错"
+          }
+        }
+      }
+    },
+    "long notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lange Noten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notas largas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notes longues"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "note lunghe"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notas longas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长音"
           }
         }
       }
@@ -32883,6 +33723,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有内容。"
+          }
+        }
+      }
+    },
+    "Now ask for a change, like **Softer drums**, or press **Next**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte jetzt um eine Änderung, etwa **Leiseres Schlagzeug**, oder drücke **Weiter**."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora pide un cambio, como **Batería más suave**, o pulsa **Siguiente**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demandez maintenant un changement, comme **Batterie plus douce**, ou appuyez sur **Suivant**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ora chiedi una modifica, come **Batteria più morbida**, o premi **Avanti**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora peça uma mudança, como **Bateria mais suave**, ou toque em **Próximo**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在提一个修改，例如**鼓轻一点**，或按**下一步**。"
           }
         }
       }
@@ -40674,6 +41554,46 @@
         }
       }
     },
+    "Road" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Straße"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carretera"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Route"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strada"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estrada"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公路"
+          }
+        }
+      }
+    },
     "Roll" : {
       "localizations" : {
         "de" : {
@@ -41315,6 +42235,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saudade 就在这台设备上写**钢琴、吉他、贝斯和鼓**。"
+          }
+        }
+      }
+    },
+    "Saudade wrote this one earlier. It's in **your key, tempo and sound**." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade hat diesen Song vorher geschrieben. Er hat **deine Tonart, dein Tempo und deinen Klang**."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade escribió esta antes. Está en **tu tonalidad, tu tempo y tu sonido**."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade a écrit celle-ci plus tôt. Elle est dans **votre tonalité, votre tempo et votre son**."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade ha scritto questa in precedenza. È nella **tua tonalità, col tuo tempo e il tuo suono**."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Saudade escreveu esta antes. Ela está no **seu tom, andamento e som**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这首是 Saudade 之前写的，已换成**你的调、速度和音色**。"
+          }
+        }
+      }
+    },
+    "Saudade wrote this one earlier. It's in **your key, tempo and sound**. Yours is still being written." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade hat diesen Song vorher geschrieben. Er hat **deine Tonart, dein Tempo und deinen Klang**. Deiner wird noch geschrieben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade escribió esta antes. Está en **tu tonalidad, tu tempo y tu sonido**. La tuya aún se está escribiendo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade a écrit celle-ci plus tôt. Elle est dans **votre tonalité, votre tempo et votre son**. La vôtre est encore en cours d’écriture."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudade ha scritto questa in precedenza. È nella **tua tonalità, col tuo tempo e il tuo suono**. La tua è ancora in scrittura."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Saudade escreveu esta antes. Ela está no **seu tom, andamento e som**. A sua ainda está sendo escrita."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这首是 Saudade 之前写的，已换成**你的调、速度和音色**。你的那首还在写。"
           }
         }
       }
@@ -42158,6 +43158,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "播放时跟随播放头滚动"
+          }
+        }
+      }
+    },
+    "Sea" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mare"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大海"
           }
         }
       }
@@ -43607,6 +44647,46 @@
         }
       }
     },
+    "Shape your sound" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forme deinen Klang"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da forma a tu sonido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Façonnez votre son"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dai forma al tuo suono"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Molde o seu som"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "塑造你的声音"
+          }
+        }
+      }
+    },
     "Share…" : {
       "localizations" : {
         "de" : {
@@ -43763,6 +44843,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "短"
+          }
+        }
+      }
+    },
+    "short notes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kurze Noten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notas cortas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notes courtes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "note corte"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "notas curtas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短音"
           }
         }
       }
@@ -45171,6 +46291,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "柔和电钢琴"
+          }
+        }
+      }
+    },
+    "Soft light" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sanftes Licht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luz suave"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lumière douce"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luce soffusa"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luz suave"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "柔光"
           }
         }
       }
@@ -47437,6 +48597,46 @@
         }
       }
     },
+    "Step %lld of %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritt %1$lld von %2$lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paso %1$lld de %2$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape %1$lld sur %2$lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passo %1$lld di %2$lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passo %1$lld de %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %1$lld 步，共 %2$lld 步"
+          }
+        }
+      }
+    },
     "Step %lld of 2" : {
       "localizations" : {
         "de" : {
@@ -49366,6 +50566,46 @@
         }
       }
     },
+    "That song didn't finish, so here is one written earlier, in your key, tempo and sound." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Song wurde nicht fertig. Hier ist ein früher geschriebener in deiner Tonart, deinem Tempo und Klang."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esa canción no se terminó, así que aquí tienes una escrita antes, en tu tonalidad, tempo y sonido."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette chanson n’a pas abouti. En voici une écrite plus tôt, dans votre tonalité, votre tempo et votre son."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quella canzone non è stata completata: eccone una scritta prima, nella tua tonalità, col tuo tempo e il tuo suono."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essa música não terminou, então aqui está uma escrita antes, no seu tom, andamento e som."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "那首歌没有写完，这里有一首之前写的，已换成你的调、速度和音色。"
+          }
+        }
+      }
+    },
     "That sounds very hard. Please talk to someone you trust now, or call your local emergency number." : {
       "localizations" : {
         "de" : {
@@ -49602,6 +50842,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每次底鼓响起时乐队会让开，再慢慢回升"
+          }
+        }
+      }
+    },
+    "The band is writing your song, on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Band schreibt deinen Song, auf diesem Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La banda está escribiendo tu canción, en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le groupe écrit votre chanson, sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La band sta scrivendo la tua canzone, su questo dispositivo."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A banda está escrevendo sua música, neste dispositivo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "乐队正在这台设备上写你的歌。"
           }
         }
       }
@@ -50850,6 +52130,46 @@
         }
       }
     },
+    "the sea in July, my grandmother's kitchen…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "das Meer im Juli, Omas Küche …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el mar en julio, la cocina de mi abuela…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la mer en juillet, la cuisine de ma grand-mère…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "il mare a luglio, la cucina della nonna…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "o mar em julho, a cozinha da minha avó…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "七月的海，外婆的厨房……"
+          }
+        }
+      }
+    },
     "The song couldn't be extended." : {
       "localizations" : {
         "de" : {
@@ -51086,46 +52406,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你改过的歌已保存在**资料库**中。"
-          }
-        }
-      }
-    },
-    "The song you changed is saved in your **Library**. New ones are written **on this device**." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Song, den du geändert hast, liegt in deiner **Mediathek**. Neue werden **auf diesem Gerät** geschrieben."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La canción que cambiaste está en tu **Biblioteca**. Las nuevas se escriben **en este dispositivo**."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le morceau que vous avez modifié est dans votre **Bibliothèque**. Les nouveaux sont écrits **sur cet appareil**."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il brano che hai modificato è nella tua **Libreria**. Quelli nuovi vengono scritti **su questo dispositivo**."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A música que você mudou está na sua **Biblioteca**. As novas são escritas **neste dispositivo**."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你改过的歌已保存在**资料库**中。新歌会**在这台设备上**写成。"
           }
         }
       }
@@ -51768,6 +53048,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此设备无法运行 Saudade 的音乐模型，因此无法写新音乐。你的歌仍可播放和编辑。"
+          }
+        }
+      }
+    },
+    "This device can't write music, so here is one written earlier, in your key, tempo and sound." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät kann keine Musik schreiben. Hier ist ein früher geschriebener Song in deiner Tonart, deinem Tempo und Klang."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo no puede escribir música, así que aquí tienes una escrita antes, en tu tonalidad, tempo y sonido."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil ne peut pas écrire de musique. En voici une écrite plus tôt, dans votre tonalité, votre tempo et votre son."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo non può scrivere musica: eccone una scritta prima, nella tua tonalità, col tuo tempo e il tuo suono."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo não consegue escrever música, então aqui está uma escrita antes, no seu tom, andamento e som."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台设备无法写歌，这里有一首之前写的，已换成你的调、速度和音色。"
           }
         }
       }
@@ -54510,6 +55830,46 @@
         }
       }
     },
+    "Very calm" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sehr ruhig"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muy tranquilo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Très calme"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Molto calmo"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muito calmo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非常平静"
+          }
+        }
+      }
+    },
     "Very slow and soft, muffled and close." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -55675,6 +57035,46 @@
         }
       }
     },
+    "What do you miss?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was vermisst du?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué echas de menos?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qu’est-ce qui vous manque ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Che cosa ti manca?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do que você tem saudade?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你在思念什么？"
+          }
+        }
+      }
+    },
     "What does the band think?" : {
       "localizations" : {
         "de" : {
@@ -55875,6 +57275,46 @@
         }
       }
     },
+    "What you miss, in a few words" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was du vermisst, in wenigen Worten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que echas de menos, en pocas palabras"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui vous manque, en quelques mots"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ciò che ti manca, in poche parole"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do que você tem saudade, em poucas palavras"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用几个词说说你在思念什么"
+          }
+        }
+      }
+    },
     "When is it fullest?" : {
       "localizations" : {
         "de" : {
@@ -55953,6 +57393,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开启后，会从歌曲中检测速度"
+          }
+        }
+      }
+    },
+    "Where" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dónde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dove"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "哪里"
           }
         }
       }
@@ -57003,6 +58483,46 @@
         }
       }
     },
+    "Write It" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreiben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribirla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’écrire"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrivila"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrever"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写出来"
+          }
+        }
+      }
+    },
     "Write music" : {
       "comment" : "Accessibility input label for the generate button.",
       "isCommentAutoGenerated" : true,
@@ -57846,6 +59366,86 @@
         }
       }
     },
+    "Written **on this device**, just now, from what you miss." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerade eben **auf diesem Gerät** geschrieben, aus dem, was du vermisst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrita **en este dispositivo**, ahora mismo, a partir de lo que echas de menos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrite **sur cet appareil**, à l’instant, à partir de ce qui vous manque."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scritta **su questo dispositivo**, proprio ora, da ciò che ti manca."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrita **neste dispositivo**, agora mesmo, a partir da sua saudade."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刚刚在**这台设备上**写成，源于你的思念。"
+          }
+        }
+      }
+    },
+    "Written **on this device**, just now, from “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerade eben **auf diesem Gerät** geschrieben, aus „%@“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrita **en este dispositivo**, ahora mismo, a partir de «%@»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrite **sur cet appareil**, à l’instant, à partir de « %@ »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scritta **su questo dispositivo**, proprio ora, da “%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escrita **neste dispositivo**, agora mesmo, a partir de “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刚刚在**这台设备上**写成，源于“%@”。"
+          }
+        }
+      }
+    },
     "You asked: %@" : {
       "localizations" : {
         "de" : {
@@ -58450,6 +60050,46 @@
         }
       }
     },
+    "Your song is ready." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Song ist fertig."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu canción está lista."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre chanson est prête."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua canzone è pronta."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua música está pronta."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的歌写好了。"
+          }
+        }
+      }
+    },
     "Your song is unchanged." : {
       "localizations" : {
         "de" : {
@@ -58687,6 +60327,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这次对你的文字进行了简单匹配。"
+          }
+        }
+      }
+    },
+    "Yours needs a little longer. Carry on with one written earlier?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deiner braucht noch etwas. Mit einem früher geschriebenen weitermachen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tuya necesita un poco más. ¿Continuar con una escrita antes?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vôtre demande encore un peu de temps. Continuer avec une chanson écrite plus tôt ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua richiede ancora un po’. Continuare con una scritta prima?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sua precisa de mais um tempinho. Continuar com uma escrita antes?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的歌还需要一点时间。先用一首之前写的继续吗？"
           }
         }
       }

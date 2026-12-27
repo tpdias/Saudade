@@ -92,11 +92,7 @@ struct EmptyStateView: View {
 
     @ViewBuilder private var buttons: some View {
         if let action {
-            if action.identifier == "first-launch-new" {
-                button(action).buttonStyle(.saudadePrimary).onboardingTarget(.newSong)   // the tutorial's step 2
-            } else {
-                button(action).buttonStyle(.saudadePrimary)
-            }
+            button(action).buttonStyle(.saudadePrimary)
         }
         if let secondaryAction {
             button(secondaryAction).buttonStyle(.saudadeSecondary)

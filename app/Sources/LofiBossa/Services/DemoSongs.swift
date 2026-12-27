@@ -42,11 +42,12 @@ enum DemoSongs {
         return song
     }
 
-    /// The first-launch tutorial's song, "Rainy Study": 90 s of Lo-Fi in A minor, written by the
+    /// The song the tutorial goes on with when the person's own isn't there. For Lo-Fi, "Rainy Study": 90 s of Lo-Fi in A minor, written by the
     /// app's own model (seed 17, with a keys track), then shaped, polished and mixed by hand
     /// (a sparse intro, the piano on top, soft rain, an ending on the home chord). Its keys have the
     /// Mixer's "Glow" sound, so there is something to find there. Unlike the
     /// Radio's demos it keeps its own mix and rain. In `Demo/tutorial.json`.
+    static func tutorialSong(for style: MusicStyle) -> SongSnapshot? { style == .lofi ? tutorialSong : song(for: style) }
     static var tutorialSong: SongSnapshot? { tutorialSong(in: directory) }
 
     static func tutorialSong(in directory: URL?) -> SongSnapshot? {

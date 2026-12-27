@@ -18,7 +18,9 @@ MANUAL = [l.strip() for l in open(os.path.join(HERE, "manual_keys.txt"), encodin
 
 def extracted():
     keys = set()
-    pattern = os.path.expanduser("~/Library/Developer/Xcode/DerivedData/LofiBossa-*/Build/Intermediates.noindex/LofiBossa.build/*/*.build/Objects-normal/*/*.stringsdata")
+    # LFB_DERIVED_DATA: a build made with -derivedDataPath (globs work).
+    folder = os.environ.get("LFB_DERIVED_DATA") or os.path.expanduser("~/Library/Developer/Xcode/DerivedData/LofiBossa-*")
+    pattern = os.path.join(folder, "Build/Intermediates.noindex/LofiBossa.build/*/*.build/Objects-normal/*/*.stringsdata")
     for f in glob.glob(pattern):
         d = json.load(open(f))
         # DerivedData folders of other checkouts of this project match the glob too.

@@ -40,7 +40,6 @@
         "NewProjectTests\/testEverySoundIsAudibleAndBounded()",
         "OnboardingTests\/testACardStandsInWhenTheTargetIsGone()",
         "OnboardingTests\/testTheTutorialsSongStartsOverAtItsEnd()",
-        "OnboardingTests\/testTheWritingStepMovesOnByItself()",
         "PlaybackRecoveryTests",
         "PointerTests",
         "ProjectScreenRenderTests",

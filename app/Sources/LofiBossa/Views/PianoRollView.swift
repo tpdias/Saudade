@@ -678,9 +678,9 @@ struct PianoRollView: View {
         let updated: [Note]
         switch mode {
         case .move:
-            updated = NoteEditing.dragging(notes, from: dragOriginals, anchor: anchorID, by: seconds,
-                                           semitones: -Int((translation.height / Self.rowHeight).rounded()),
-                                           snap: snap, songLength: duration)
+            updated = model.inTutorialKey(NoteEditing.dragging(
+                notes, from: dragOriginals, anchor: anchorID, by: seconds,
+                semitones: -Int((translation.height / Self.rowHeight).rounded()), snap: snap, songLength: duration))
             if let moved = updated.first(where: { $0.id == anchorID }), moved.pitch != lastAuditionPitch {
                 lastAuditionPitch = moved.pitch
                 audition(moved.pitch, moved.velocity)

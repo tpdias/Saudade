@@ -13,8 +13,6 @@ struct InspireCard: View {
     let takenTitles: [String]
     /// The idea, and the picture to keep as the song's sleeve and cover (nil = none).
     let onUse: (BlendedIdea, Data?) -> Void
-    /// The tutorial: shown, pointed at, but not usable.
-    var locked = false
 
     @State private var keepPicture = true
     @State private var pictureProblem: String?
@@ -32,8 +30,6 @@ struct InspireCard: View {
                     .padding(.vertical, -10)
             }
 
-            // Locked in the tutorial; the ? above still opens.
-            Group {
             HStack(alignment: .top, spacing: SaudadeSpace.s12) {
                 PictureWell(model: model, problem: $pictureProblem)
                 VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
@@ -68,8 +64,6 @@ struct InspireCard: View {
                 }
             default: EmptyView()
             }
-            }
-            .disabled(locked)
         }
         .padding(SaudadeSpace.s16)
         .background(Color.surface, in: RoundedRectangle(cornerRadius: SaudadeRadius.card, style: .continuous))

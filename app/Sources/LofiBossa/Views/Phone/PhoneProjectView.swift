@@ -150,8 +150,9 @@ struct PhoneProjectView: View {
             guard model.opensTalk else { return }
             // After the roll has popped back to this screen (the tutorial closes it first).
             try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }   // not wanted any more
             model.opensTalk = false
-            sheetDetent = session.onboarding.isRunning ? .large : .medium
+            sheetDetent = session.onboarding.isRunning ? .large : .medium   // room for the callout
             sheet = .talk
         }
         .onChange(of: sheet) { _, new in
@@ -170,7 +171,7 @@ struct PhoneProjectView: View {
         .onDisappear { session.onboarding.talkSheetChanged(isOpen: false) }
         // The tutorial's last card is drawn over this screen, not over a sheet.
         .onChange(of: session.onboarding.step) { _, new in
-            if new == .done, sheet == .talk { sheet = nil }
+            if new == .yours, sheet == .talk { sheet = nil }
         }
         .onChange(of: model.status) { _, new in
             if case .offline = new { PhoneHaptics.warning() }

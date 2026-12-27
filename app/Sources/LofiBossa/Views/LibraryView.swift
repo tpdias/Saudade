@@ -94,7 +94,6 @@ struct SidebarView: View {
                 }
                 .buttonStyle(.saudadePlain)
                 .accessibilityIdentifier("sidebar-new-project")
-                .onboardingTarget(.newSong)
                 Button {
                     folderName = ""
                     prompt = .new(parent: currentFolderID)
@@ -601,18 +600,13 @@ struct FirstLaunchView: View {
 /// The five moods as MoodCards in a horizontal strip that snaps to cards.
 struct MoodStrip: View {
     var selected: ScenePreset? = nil
-    /// The tutorial: only this mood can be picked; the others are dimmed.
-    var only: ScenePreset? = nil
     let onSelect: (ScenePreset) -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: SaudadeSpace.s12) {
                 ForEach(ScenePreset.all) { mood in
-                    let allowed = only == nil || only == mood
                     MoodCard(mood: mood, isSelected: mood == selected) { onSelect(mood) }
-                        .disabled(!allowed)
-                        .opacity(allowed ? 1 : 0.35)
                 }
             }
             .scrollTargetLayout()

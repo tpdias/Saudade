@@ -156,6 +156,8 @@ final class ProjectViewModel {
     /// first part, or all of a short one) with the song in front. While it is set, a short take
     /// plays by itself too: the tutorial's ending celebrates the person's own song.
     @ObservationIgnored var onFirstHeard: (() -> Void)?
+    /// Sounds found on the tutorial's pad while the first take was being written.
+    @ObservationIgnored var firstSounds: [TrackID: TrackSound] = [:]
     /// At the end of the song: start again instead of stopping (the tutorial's song, under the
     /// tutorial and while the person's own is written). No loop shows on the ruler.
     @ObservationIgnored var startsOver: () -> Bool = { false }
@@ -164,6 +166,10 @@ final class ProjectViewModel {
     @ObservationIgnored var onNoteEdit: (() -> Void)?
     /// The note the tutorial points at in the piano roll (the roll zooms to it).
     var tutorialNoteID: Note.ID?
+    /// The key's pitch classes: while set, the tutorial's note only lands on these, so every move
+    /// sounds right.
+    @ObservationIgnored var tutorialKeyNotes: Set<Int>?
+    @ObservationIgnored private var tutorialPitchBeforeGesture: Int?
 
     init(project: Project, store: ProjectStore, generator: any GeneratorClient) {
         self.project = project
@@ -321,6 +327,8 @@ final class ProjectViewModel {
         defer { isAskedInTalk = false }
         change()
     }
+    /// The same for the tutorial's own song.
+    func askedInTutorial(_ change: () -> Void) { askedInTalk(change) }
 
     /// Writes a new take: right away, or when the song being written now is done.
     func generate() {
@@ -387,6 +395,9 @@ final class ProjectViewModel {
         // words'), if it is for this style.
         if project.currentSnapshot == nil, let starting = project.startingEffects, snapshot.style == project.style {
             snapshot.effects = starting
+        }
+        if project.currentSnapshot == nil {
+            for i in snapshot.tracks.indices { snapshot.tracks[i].sound = firstSounds[snapshot.tracks[i].id] ?? snapshot.tracks[i].sound }
         }
         // The background isn't part of a style: it carries over to every new take (the first
         // one gets what was picked when the project was made).
@@ -1648,6 +1659,7 @@ final class ProjectViewModel {
     /// stack, unless it falls inside `beginNoteGesture()` … `endNoteGesture()`: then only the
     /// drawing follows, and the player gets the notes once, when the gesture ends.
     func updateEditingNotes(_ notes: [Note], for track: TrackID) {
+        let notes = inTutorialKey(notes)
         guard noteEditBlocker(for: track) == nil, let vi = currentIndex else { return }
         guard let ti = project.versions[vi].snapshot.tracks.firstIndex(where: { $0.id == track }) else { return }
         let before = project.versions[vi].snapshot.tracks[ti].notes
@@ -1659,6 +1671,17 @@ final class ProjectViewModel {
         setEditingNotes(notes, vi: vi, ti: ti)
         if isPianoRollOpen, track == editingTrack { nameUndoAction() }
         if !isInNoteGesture { onNoteEdit?() }
+    }
+
+    /// `notes` with the tutorial's note moved on to the nearest note of the song's key. During a
+    /// drag it goes by where the drag began, so holding still never makes it jump back and forth.
+    func inTutorialKey(_ notes: [Note]) -> [Note] {
+        guard let id = tutorialNoteID, let key = tutorialKeyNotes, let i = notes.firstIndex(where: { $0.id == id }),
+              let from = (isInNoteGesture ? tutorialPitchBeforeGesture : nil) ?? editingNotes.first(where: { $0.id == id })?.pitch
+        else { return notes }
+        var notes = notes
+        notes[i].pitch = TutorialNote.inKey(notes[i].pitch, from: from, of: key)
+        return notes
     }
 
     private func setEditingNotes(_ notes: [Note], vi: Int, ti: Int) {
@@ -1724,6 +1747,7 @@ final class ProjectViewModel {
     func beginNoteGesture() {
         guard !isInNoteGesture else { return }
         isInNoteGesture = true; gestureRecorded = false
+        tutorialPitchBeforeGesture = editingNotes.first { $0.id == tutorialNoteID }?.pitch
     }
     func endNoteGesture() {
         let changed = isInNoteGesture && gestureRecorded

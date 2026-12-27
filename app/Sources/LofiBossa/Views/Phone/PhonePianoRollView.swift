@@ -596,9 +596,9 @@ struct PhonePianoRollView: View {
 
     private func applyMove(_ translation: CGSize) {
         guard let id = dragAnchor else { return }
-        let updated = NoteEditing.dragging(notes, from: dragOriginals, anchor: id, by: Double(translation.width / pps),
-                                           semitones: -Int((translation.height / rowH).rounded()),
-                                           snap: snap, songLength: duration)
+        let updated = model.inTutorialKey(NoteEditing.dragging(
+            notes, from: dragOriginals, anchor: id, by: Double(translation.width / pps),
+            semitones: -Int((translation.height / rowH).rounded()), snap: snap, songLength: duration))
         model.updateEditingNotes(updated, for: track)
         if snap.step > 0, let moved = updated.first(where: { $0.id == id }), moved.start != lastSnapStart {
             if lastSnapStart != nil { PhoneHaptics.selection() }   // snapping to the next step
