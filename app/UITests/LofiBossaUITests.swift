@@ -13,7 +13,9 @@ final class LofiBossaUITests: XCTestCase {
         // Ignore saved window state: a run that ended with the window closed would otherwise
         // relaunch with no window at all.
         app.launchArguments = ["--fake-generator", "--mute", "--data-dir", dataDir.path, "--window", "1300x800",
-                               "-ApplePersistenceIgnoreState", "YES", "--no-splash"]
+                               "-ApplePersistenceIgnoreState", "YES", "--no-splash",
+                               // Or a relaunch takes the data folder for a file to open, and shows no window.
+                               "-NSTreatUnknownArgumentsAsOpen", "NO"]
         app.launch()
     }
 
@@ -175,6 +177,45 @@ final class LofiBossaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 15), "the note step didn't show")
         XCTAssertTrue(app.buttons["roll-done"].exists, "the piano roll isn't open on the note step")
         try audit("tutorial: note")
+    }
+
+    /// The whole way: a place, the pad while the band writes, the song, and on to the Library.
+    func testTheTutorialFromAPlaceToTheLibrary() throws {
+        app.launchArguments += ["-lfb.explore", "()"]   // offered, whatever this Mac's own setting is
+        relaunchOnTutorialStep(1)
+        let next = app.buttons["onboarding-next"], skip = app.buttons["onboarding-skip"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "no tutorial")
+        app.buttons["Sea"].firstMatch.click()
+        next.click()
+
+        XCTAssertTrue(app.staticTexts["Shape your sound"].waitForExistence(timeout: 5), "no pad")
+        let ready = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: next)
+        wait(for: [ready], timeout: 30)
+        keepPicture("tutorial: shape")
+        try audit("tutorial: shape your sound")
+        next.click()
+
+        XCTAssertTrue(app.staticTexts["Here it is"].waitForExistence(timeout: 10), "the song didn't open")
+        next.click()
+        XCTAssertTrue(app.buttons["roll-done"].waitForExistence(timeout: 10), "no note step")
+        skip.click()
+        XCTAssertTrue(app.staticTexts["Ask for a change"].waitForExistence(timeout: 10), "no Talk step")
+        skip.click()
+
+        XCTAssertTrue(app.staticTexts["It's yours"].waitForExistence(timeout: 5), "no last page")
+        keepPicture("tutorial: yours")
+        try audit("tutorial: yours")
+        app.buttons["onboarding-explore"].click()
+        XCTAssertTrue(app.buttons["explore-mixer"].waitForExistence(timeout: 5), "no Explore card in the Library")
+        XCTAssertFalse(next.exists, "the tutorial is still there")
+        keepPicture("tutorial: library")
+    }
+
+    private func keepPicture(_ name: String) {
+        let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     // MARK: Radio
