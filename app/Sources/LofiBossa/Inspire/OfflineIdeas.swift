@@ -124,8 +124,8 @@ enum OfflineIdeas {
         static let noSound = ["no rain", "no sound", "no background", "silence", "kein regen", "sin lluvia", "sans pluie",
                               "senza pioggia", "sem chuva", "没有雨"]
         static let coffee = ["coffee", "cafe", "café", "breakfast", "kaffee", "frühstück", "desayuno", "petit déjeuner", "caffè",
-                             "colazione", "café da manhã", "咖啡", "早餐"]
-        static let night = ["night drive", "driving", "city lights", "neon", "highway", "nachtfahrt", "autobahn", "conducir",
+                             "colazione", "café da manhã", "咖啡", "早餐", "kitchen", "küche", "cocina", "cuisine", "cucina", "cozinha", "厨房"]
+        static let night = ["night drive", "driving", "road", "city lights", "neon", "highway", "nachtfahrt", "autobahn", "conducir",
                             "carretera", "conduire", "autoroute", "guidare", "autostrada", "dirigir", "estrada", "开车", "霓虹", "公路"]
         static let beach = ["beach", "sunset", "strand", "sonnenuntergang", "playa", "atardecer", "plage", "coucher de soleil",
                             "spiaggia", "tramonto", "praia", "pôr do sol", "por do sol", "海滩", "日落"]

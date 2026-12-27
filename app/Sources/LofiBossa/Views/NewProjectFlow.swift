@@ -39,68 +39,37 @@ struct NewProjectFlow: View {
     }
 
     private var status: GeneratorStatus { session.generator.currentStatus }
-    private var onboarding: Onboarding { session.onboarding }
-    /// The tutorial is walking through this flow.
-    fileprivate static let moodsID = "moods-strip"
-    private var guided: Bool { onboarding.locksSettings || onboarding.step == .newSong }
 
     var body: some View {
         GeometryReader { geo in
             let wide = geo.size.width >= 680
             VStack(spacing: 0) {
                 header
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        Group {
-                            switch step {
-                            case .style:
-                                NewProjectStyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
-                                          onMood: choose, onlyMood: guided ? Onboarding.mood : nil,
-                                          inspire: inspire,
-                                          takenTitles: session.store.projects.map(\.name), onIdea: use)
-                                    .transition(stepTransition(edge: .leading))
-                            case .song:
-                                NewProjectSongStep(draft: $draft, wide: wide, locked: onboarding.locksSettings)
-                                    .transition(stepTransition(edge: .trailing))
-                            }
-                        }
-                        .padding(.horizontal, SaudadeSpace.contentInset)
-                        .padding(.vertical, SaudadeSpace.s20)
-                        .frame(maxWidth: 920, alignment: .leading)
-                        .frame(maxWidth: .infinity)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    // The tutorial's mood step points at the strip: bring it into view (a short
-                    // window shows only its top, below the fold).
-                    .task(id: onboarding.step) {
-                        guard onboarding.step == .mood, step == .style else { return }
-                        try? await Task.sleep(for: .milliseconds(400))
-                        withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
-                            proxy.scrollTo(NewProjectFlow.moodsID, anchor: .center)
+                ScrollView {
+                    Group {
+                        switch step {
+                        case .style:
+                            NewProjectStyleStep(draft: $draft, mood: mood, wide: wide, onRadio: radioAction, next: { go(.song) },
+                                                onMood: choose, inspire: inspire,
+                                                takenTitles: session.store.projects.map(\.name), onIdea: use)
+                                .transition(stepTransition(edge: .leading))
+                        case .song:
+                            NewProjectSongStep(draft: $draft, wide: wide)
+                                .transition(stepTransition(edge: .trailing))
                         }
                     }
+                    .padding(.horizontal, SaudadeSpace.contentInset)
+                    .padding(.vertical, SaudadeSpace.s20)
+                    .frame(maxWidth: 920, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                 }
+                .scrollBounceBehavior(.basedOnSize)
                 footer
             }
         }
-        // The callouts here say "Tap ? to learn more".
-        .environment(\.highlightsHelp, onboarding.step == .mood || onboarding.step == .generate)
-        .onboardingHost(onboarding, cards: false)
-        .onAppear {
-            guard onboarding.isRunning else { return }
-            draft = onboarding.draft
-            // `--onboarding-step` past the mood lands on the song's settings, mood picked.
-            if let at = onboarding.step, at > .mood { mood = Onboarding.mood; step = .song }
-            onboarding.newSongOpened()
-        }
-        // The callout's own "Rainy Study" button moves the tutorial on: pick the mood here too.
-        .onChange(of: draft.name) { _, now in if onboarding.isRunning { onboarding.name = now } }
         // The style (or a mood's) is picked well before Generate: load its model now, not inside
         // Generate (iPhone/iPad keep one model loaded).
         .onChange(of: draft.style, initial: true) { _, style in session.generator.prepare(style: style) }
-        .onChange(of: onboarding.step) { _, now in
-            if now == .generate && step == .style { choose(Onboarding.mood) }
-        }
         .background(Color.canvas)
         .saudadeStyle(draft.style)
         .animation(SaudadeMotion.animation(SaudadeMotion.themeAnimation, reduceMotion: reduceMotion), value: draft.style)
@@ -140,7 +109,6 @@ struct NewProjectFlow: View {
         draft.apply(preset)
         mood = preset
         go(.song)
-        onboarding.moodPicked()
     }
 
     // MARK: Header and footer
@@ -159,7 +127,7 @@ struct NewProjectFlow: View {
             Spacer()
             StepDots(current: step == .style ? 0 : 1)
             if let onCancel {
-                Button("Cancel") { if onboarding.isRunning { onboarding.skip() } else { onCancel() } }
+                Button("Cancel") { onCancel() }
                     .buttonStyle(.saudadePlain)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("new-project-cancel")
@@ -199,7 +167,7 @@ struct NewProjectFlow: View {
     }
 
     @ViewBuilder private func backButton(compact: Bool) -> some View {
-        if step == .song && !guided {
+        if step == .song {
             Button { go(.style) } label: {
                 if compact {
                     Image(systemName: "chevron.left").frame(minWidth: 20)
@@ -214,7 +182,7 @@ struct NewProjectFlow: View {
     }
 
     @ViewBuilder private var secondaryButton: some View {
-        if step == .song && !guided {
+        if step == .song {
             Button("Create Empty") { session.createProject(from: draft, generate: false) }
                 .buttonStyle(.saudadeSecondary)
                 .help("Makes the project without writing any music yet")
@@ -230,19 +198,14 @@ struct NewProjectFlow: View {
                 Text("Next").frame(maxWidth: wide ? .infinity : nil)
             }
             .buttonStyle(.saudadePrimary)
-            .disabled(guided)
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("new-project-next")
         case .song:
-            Button {
-                // In the tutorial the song has been writing since launch: it opens as is.
-                if guided { onboarding.generate(name: draft.name) } else { session.createProject(from: draft, generate: true) }
-            } label: {
+            Button { session.createProject(from: draft, generate: true) } label: {
                 Label("Generate", systemImage: "sparkles").frame(maxWidth: wide ? .infinity : nil)
             }
             .buttonStyle(.saudadePrimary)
-            .disabled(guided ? onboarding.step != .generate : !isReady)
-            .onboardingTarget(.generate)
+            .disabled(!isReady)
             .keyboardShortcut(.defaultAction)
             .help("Makes the project and writes its first take")
             .accessibilityHint("Makes the project and writes its first take")
@@ -282,9 +245,7 @@ struct NewProjectStyleStep: View {
     var onRadio: (() -> Void)? = nil
     let next: () -> Void
     let onMood: (ScenePreset) -> Void
-    /// The tutorial: only this mood can be picked, and the styles are fixed.
-    var onlyMood: ScenePreset? = nil
-    /// "Start from a picture or words" (shown but locked in the tutorial).
+    /// "Start from a picture or words".
     var inspire: InspireModel? = nil
     var takenTitles: [String] = []
     var onIdea: (BlendedIdea, Data?) -> Void = { _, _ in }
@@ -307,11 +268,9 @@ struct NewProjectStyleStep: View {
                     .simultaneousGesture(TapGesture(count: 2).onEnded { choose(style); next() })
                 }
             }
-            .disabled(onlyMood != nil)
 
             if let inspire {
-                InspireCard(model: inspire, length: draft.length, takenTitles: takenTitles, onUse: onIdea,
-                            locked: onlyMood != nil)
+                InspireCard(model: inspire, length: draft.length, takenTitles: takenTitles, onUse: onIdea)
             }
 
             VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
@@ -320,11 +279,9 @@ struct NewProjectStyleStep: View {
                     .foregroundStyle(Color.ink)
                     .accessibilityAddTraits(.isHeader)
                     .help("A mood fills in the style, tempo, key, feel and sound.")
-                MoodStrip(selected: mood, only: onlyMood, onSelect: onMood)
+                MoodStrip(selected: mood, onSelect: onMood)
                     .padding(.horizontal, -SaudadeSpace.contentInset)
-                    .onboardingTarget(.moods)
             }
-            .id(NewProjectFlow.moodsID)
 
             if let onRadio {
                 Button(action: onRadio) {
@@ -444,9 +401,6 @@ private struct BandChoiceStyle: ButtonStyle {
 struct NewProjectSongStep: View {
     @Binding var draft: ProjectDraft
     let wide: Bool
-    /// The tutorial: everything but the name is shown and locked, so the song written in the
-    /// background still matches.
-    var locked = false
 
     var body: some View {
         if wide {
@@ -469,7 +423,6 @@ struct NewProjectSongStep: View {
                     .accessibilityIdentifier("new-project-name")
             }
             .help("Leave it empty for a numbered name")
-            Group {
             SettingRow("Length") {
                 Slider(value: $draft.length, in: ProjectDraft.lengthRange, step: 15)
                     .accessibilityLabel("Length").accessibilityValue(formatTimecode(draft.length))
@@ -482,13 +435,11 @@ struct NewProjectSongStep: View {
                 SaudadePicker("Style", selection: $draft.style, options: Array(MusicStyle.allCases)) { Text($0.title) }
                     .accessibilityIdentifier("new-project-style")
             }
-            }
-            .disabled(locked)
         }
     }
 
     private var feel: some View {
-        SettingsGroup("Feel", locked: locked,
+        SettingsGroup("Feel",
                       about: "Busyness is how many of the model's notes are kept. Note Length stretches short notes, Groove pulls notes onto the beat, and Dynamics gives the song louder and softer moments.") {
             FeelRow(title: "Busyness", low: "Sparse", high: "Busy", id: "busyness", value: $draft.busyness)
             FeelRow(title: "Note Length", low: "Short", high: "Long", id: "noteLength", value: $draft.noteLength)
@@ -498,7 +449,7 @@ struct NewProjectSongStep: View {
     }
 
     private var keyAndTempo: some View {
-        SettingsGroup("Key and Tempo", locked: locked,
+        SettingsGroup("Key and Tempo",
                       about: "On Auto the model picks a key and a tempo, and the app detects them from what it writes. Choose a key to keep the notes in it, or set your own tempo.") {
             SettingRow("Key") {
                 Picker("Key", selection: $draft.key) {
@@ -538,14 +489,14 @@ struct NewProjectSongStep: View {
     }
 
     private var sound: some View {
-        SettingsGroup("Sound", locked: locked, help: "A bed of sound under the music while it plays",
+        SettingsGroup("Sound", help: "A bed of sound under the music while it plays",
                       about: "A bed of rain, sea, wind or soft noise plays under the music. It carries over to every new take and goes into exports.") {
             BackgroundSoundPicker(background: $draft.background)
         }
     }
 
     private var seed: some View {
-        SettingsGroup("Seed", locked: locked, help: "The same seed and settings write the same song, so a take can be made again",
+        SettingsGroup("Seed", help: "The same seed and settings write the same song, so a take can be made again",
                       about: "The same seed and settings write the same song. Keep New Each Time for a fresh take on every Generate, or fix the seed to make a take again.") {
             SaudadePicker("Seed", selection: Binding(
                 get: { draft.seed == nil },
@@ -584,14 +535,11 @@ private struct SettingsGroup<Content: View>: View {
     var help: LocalizedStringKey?
     /// The ? beside the heading.
     var about: LocalizedStringKey?
-    /// The tutorial: the controls are shown but locked; the ? still opens.
-    var locked = false
     @ViewBuilder var content: Content
 
-    init(_ title: LocalizedStringKey, locked: Bool = false, help: LocalizedStringKey? = nil,
+    init(_ title: LocalizedStringKey, help: LocalizedStringKey? = nil,
          about: LocalizedStringKey? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
-        self.locked = locked
         self.help = help
         self.about = about
         self.content = content()
@@ -608,7 +556,7 @@ private struct SettingsGroup<Content: View>: View {
                     .modifier(OptionalHelp(text: help))
                 if let about { SectionHelp(title: title, text: about).padding(.vertical, -10) }
             }
-            content.disabled(locked)
+            content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

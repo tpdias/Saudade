@@ -1,0 +1,448 @@
+import SwiftUI
+
+/// The tutorial's stage: the whole window, before there is a song to show. A *picture* and
+/// *controls*; only how they are arranged changes with the window, the fold, the keyboard and the
+/// text size (`StagePlan`). What was typed and chosen is in `Onboarding`, so none of that loses it.
+struct OnboardingStage: View {
+    let onboarding: Onboarding
+    @Environment(\.foldInfo) private var fold
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let style = SaudadeStyle(onboarding.feeling.style)
+        GeometryReader { geo in
+            let plan = StagePlan(size: geo.size, origin: geo.frame(in: .global).origin, fold: fold,
+                                 hasLargeText: typeSize.isAccessibilitySize)
+            let layout = plan.isSideBySide ? AnyLayout(HStackLayout(spacing: plan.gap)) : AnyLayout(VStackLayout(spacing: plan.gap))
+            layout {
+                PlacePicture(onboarding: onboarding)
+                    .frame(width: plan.isSideBySide ? plan.picture : nil, height: plan.isSideBySide ? nil : plan.picture)
+                    .opacity(plan.picture > 0 ? 1 : 0)
+                Group {
+                    if onboarding.step == .shape { ShapeControls(onboarding: onboarding) } else { FeelingControls(onboarding: onboarding) }
+                }
+                .frame(maxWidth: plan.isSideBySide ? 420 : 560)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(style.stage.ignoresSafeArea())
+        .saudadeStyle(style)
+        .environment(\.colorScheme, .dark)   // the stage is dark in every appearance
+        .animation(SaudadeMotion.animation(SaudadeMotion.themeAnimation, reduceMotion: reduceMotion), value: style)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// Where the stage's picture and controls go.
+struct StagePlan: Equatable {
+    var isSideBySide: Bool
+    /// The picture's width beside the controls, its height above them; 0: there is no room for it.
+    var picture: CGFloat
+    /// Between them: the fold itself on a Duo.
+    var gap: CGFloat = 0
+
+    /// What the controls need to be usable.
+    static let controlsHeight: CGFloat = 260
+
+    init(isSideBySide: Bool, picture: CGFloat, gap: CGFloat = 0) {
+        self.isSideBySide = isSideBySide
+        self.picture = picture
+        self.gap = gap
+    }
+
+    /// `origin`: of the stage in the window, as the fold is measured there.
+    init(size: CGSize, origin: CGPoint = .zero, fold: FoldInfo?, hasLargeText: Bool) {
+        if let fold, fold.axis == .vertical {
+            isSideBySide = true
+            let page = fold.frame.map { $0.minX - origin.x } ?? size.width / 2
+            picture = min(max(page, 0), size.width * 0.6)
+            gap = fold.frame?.width ?? 0
+            return
+        }
+        // Above the fold, unless the keyboard is over the page below it.
+        if let fold, fold.axis == .horizontal {
+            let page = fold.frame.map { $0.minY - origin.y } ?? size.height / 2, gap = fold.frame?.height ?? 0
+            if size.height - page - gap >= Self.controlsHeight {
+                isSideBySide = false
+                picture = max(page, 0)
+                self.gap = gap
+                return
+            }
+        }
+        // A Mac or iPad window, or an iPhone on its side.
+        if size.width >= 760 && size.width > size.height * 0.95 || size.width >= 600 && size.height < 460 {
+            isSideBySide = true
+            picture = size.width - min(max(size.width * 0.46, 360), 520)
+            return
+        }
+        isSideBySide = false
+        // It goes first when room is short: for large text, then the keyboard.
+        picture = hasLargeText || size.height < 440 ? 0 : size.height < 600 ? 88 : size.height * 0.22
+    }
+}
+
+// MARK: - The picture
+
+/// The place, as a clay scene that crossfades to the next; the person's own picture once there is one.
+private struct PlacePicture: View {
+    let onboarding: Onboarding
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let place = onboarding.feeling.place
+        ZStack {
+            if let own = onboarding.inspire.picture {
+                CoverImage(image: own).transition(.opacity)
+            } else if let image = place.cover.flatMap({ CoverArt.mood($0) }) {
+                CoverImage(image: image).id(place).transition(.opacity)
+            } else {
+                ForestScene().transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: reduceMotion ? 0.2 : 0.5), value: place)
+        .clipped()
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+/// Stands in for the clay forest until it is made: rows of trees, paler the farther they are.
+private struct ForestScene: View {
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)),
+                         with: .linearGradient(Gradient(colors: [Color(red: 0.93, green: 0.83, blue: 0.58), Color(red: 0.45, green: 0.62, blue: 0.48)]),
+                                               startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            let greens = [Color(red: 0.55, green: 0.70, blue: 0.52), Color(red: 0.30, green: 0.50, blue: 0.38), Color(red: 0.13, green: 0.29, blue: 0.24)]
+            for (row, green) in greens.enumerated() {
+                let near = Double(row + 1) / Double(greens.count)
+                let height = size.height * (0.35 + 0.35 * near), width = height * 0.42
+                let ground = size.height * (0.72 + 0.16 * Double(row))
+                context.fill(Path(CGRect(x: 0, y: ground - 1, width: size.width, height: size.height - ground + 1)), with: .color(green))
+                var x = -width * (row.isMultiple(of: 2) ? 0.2 : 0.6), i = 0
+                while x < size.width {
+                    let tall = height * [1, 0.82, 0.93, 0.74][i % 4]
+                    for tier in 0..<3 {
+                        let w = width * (0.5 + 0.25 * Double(tier)), top = ground - tall + tall * 0.24 * Double(tier)
+                        var tree = Path()
+                        tree.move(to: CGPoint(x: x + width / 2, y: top))
+                        tree.addLine(to: CGPoint(x: x + width / 2 + w / 2, y: top + tall * 0.5))
+                        tree.addLine(to: CGPoint(x: x + width / 2 - w / 2, y: top + tall * 0.5))
+                        tree.closeSubpath()
+                        context.fill(tree, with: .color(green))
+                        context.stroke(tree, with: .color(green), style: StrokeStyle(lineWidth: height * 0.04, lineJoin: .round))
+                    }
+                    x += width * 1.05
+                    i += 1
+                }
+            }
+        }
+    }
+}
+
+// MARK: - What the steps share
+
+/// A step's words and controls, which scroll when they don't fit, over its buttons, which are
+/// always on screen.
+struct StagePage<Content: View, Buttons: View>: View {
+    let step: Onboarding.Step
+    let title: LocalizedStringKey
+    @ViewBuilder let content: Content
+    @ViewBuilder let buttons: Buttons
+    @AccessibilityFocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                    StageProgress(step: step)
+                    Text(title)
+                        .saudadeFont(.displayL)
+                        .foregroundStyle(Color.sgInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($focused)
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, SaudadeSpace.s20)
+                .padding(.vertical, SaudadeSpace.s16)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            #if os(iOS)
+            .scrollDismissesKeyboard(.interactively)
+            #endif
+            .defaultScrollAnchor(SaudadePlatform.current == .phone ? .top : .center, for: .alignment)
+            VStack(spacing: 0) { buttons }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, SaudadeSpace.s20)
+                .padding(.vertical, SaudadeSpace.s8)
+        }
+        .onAppear { focused = true }
+    }
+}
+
+/// A line with a part for each step.
+struct StageProgress: View {
+    let step: Onboarding.Step
+    @Environment(\.saudadeStyle) private var style
+
+    var body: some View {
+        let count = Onboarding.Step.yours.rawValue - 1
+        HStack(spacing: SaudadeSpace.s4) {
+            ForEach(1...count, id: \.self) { i in
+                Capsule().fill(i <= step.rawValue ? style.glow : Color.white.opacity(0.2)).frame(height: 3)
+            }
+        }
+        .frame(maxWidth: 160)
+        .accessibilityElement()
+        .accessibilityLabel("Step \(step.rawValue) of \(count)")
+    }
+}
+
+// MARK: - 1. What do you miss?
+
+private struct FeelingControls: View {
+    @Bindable var onboarding: Onboarding
+    @State private var pictureProblem: String?
+    @FocusState private var typing: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.saudadeStyle) private var style
+
+    private var feeling: Feeling { onboarding.feeling }
+
+    var body: some View {
+        StagePage(step: .feeling, title: "What do you miss?") {
+            Text("**Saudade** is a Portuguese word for the warm ache of missing something. Here, it becomes a song.")
+                .saudadeFont(.body).foregroundStyle(Color.sgInk2)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: SaudadeSpace.s12) {
+                VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+                    TextField("the sea in July, my grandmother's kitchen…", text: $onboarding.words)
+                        .textFieldStyle(.plain)
+                        .saudadeFont(.body)
+                        .foregroundStyle(Color.sgInk)
+                        .padding(.horizontal, SaudadeSpace.s12)
+                        .frame(minHeight: 44)
+                        .background(Color.white.opacity(typing ? 0.16 : 0.1), in: .rect(cornerRadius: 10))
+                        .focused($typing)
+                        .submitLabel(.done)
+                        .onSubmit { typing = false }
+                        .accessibilityLabel("What you miss, in a few words")
+                        .accessibilityIdentifier("onboarding-words")
+                    Text(note)
+                        .saudadeFont(.caption).foregroundStyle(Color.sgInk2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("onboarding-reading")
+                }
+                PictureWell(model: onboarding.inspire, problem: $pictureProblem)
+            }
+            .onChange(of: onboarding.inspire.picture) { pictureProblem = nil; onboarding.pictureChanged() }
+            places
+            // Side by side, so an iPhone shows both without scrolling.
+            let sliders = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: SaudadeSpace.s12)) : AnyLayout(HStackLayout(spacing: SaudadeSpace.s20))
+            sliders {
+                feelingSlider("Feeling", id: "onboarding-energy", IdeaEnergy.allCases, feeling.energy, \.title) { onboarding.choose($0) }
+                feelingSlider("Light", id: "onboarding-light", IdeaBrightness.allCases, feeling.light, \.title) { onboarding.choose($0) }
+            }
+        } buttons: {
+            // Always in view: what a choice does to the music.
+            becomes.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, SaudadeSpace.s8)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: SaudadeSpace.s12) { skip; Spacer(minLength: 0); surprise; write }
+                VStack(spacing: SaudadeSpace.s4) {
+                    write
+                    HStack(spacing: SaudadeSpace.s12) { skip; Spacer(minLength: 0); surprise }
+                }
+            }
+        }
+    }
+
+    /// Under the field: what is going on with it, else that nothing leaves the device.
+    private var note: String {
+        if let pictureProblem { return pictureProblem }
+        if onboarding.isReading { return L("Reading…") }
+        return onboarding.readingNote ?? L("Read on this device. Never uploaded.")
+    }
+
+    private var places: some View {
+        WrapLayout(spacing: 8) {
+            ForEach(Feeling.Place.allCases) { place in
+                let isOn = feeling.place == place
+                Button(place.title) {
+                    StageHaptics.selection()
+                    onboarding.choose(place)
+                }
+                .buttonStyle(OnboardingNextStyle(quiet: !isOn))
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+                .accessibilityIdentifier("onboarding-place-\(place.rawValue)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Where")
+    }
+
+    private func feelingSlider<T: Equatable>(_ title: LocalizedStringKey, id: String, _ all: [T], _ now: T,
+                                             _ name: @escaping (T) -> String, choose: @escaping (T) -> Void) -> some View {
+        ValueSlider(title: title, value: Binding(get: { Double(all.firstIndex(of: now) ?? 0) }, set: {
+            StageHaptics.selection()
+            choose(all[min(max(Int($0.rounded()), 0), all.count - 1)])
+        }), range: 0...Double(all.count - 1), step: 1,
+                    format: { name(all[min(max(Int($0.rounded()), 0), all.count - 1)]) },
+                    showsRule: false, accessibilityIdentifier: id)
+    }
+
+    /// Cause and effect: the choices, and the music they are.
+    private var becomes: some View {
+        VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+            Text(feeling.because).saudadeFont(.body).foregroundStyle(Color.sgInk2)
+            WrapLayout(spacing: 8) {
+                Button {
+                    onboarding.choose(feeling.style == .lofi ? MusicStyle.bossa : .lofi)
+                } label: {
+                    HStack(spacing: SaudadeSpace.s4) {
+                        Text(feeling.style.title)
+                        Image(systemName: "arrow.left.arrow.right").accessibilityHidden(true)
+                    }
+                    .saudadeFont(.label)
+                    .foregroundStyle(style.glow)
+                    .frame(minHeight: SaudadePlatform.current.isTouch ? 44 : 22)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Change the style")
+                .accessibilityHint("Changes the style")
+                .accessibilityIdentifier("onboarding-style")
+                Text(feeling.becomes(from: onboarding.readIdea))
+                    .saudadeFont(.label).foregroundStyle(Color.sgInk)
+                    .contentTransition(.numericText())
+                    .frame(minHeight: SaudadePlatform.current.isTouch ? 44 : 22)
+                    .accessibilityIdentifier("onboarding-becomes")
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: feeling)
+    }
+
+    private var skip: some View {
+        Button("Skip") { onboarding.skip() }
+            .buttonStyle(OnboardingSkipStyle())
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier("onboarding-skip")
+    }
+    private var surprise: some View {
+        Button("Surprise Me") { StageHaptics.selection(); onboarding.surprise() }
+            .buttonStyle(OnboardingNextStyle(quiet: true))
+            .accessibilityIdentifier("onboarding-surprise")
+    }
+    private var write: some View {
+        Button("Write It") { typing = false; onboarding.next() }
+            .buttonStyle(OnboardingNextStyle())
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("onboarding-next")
+    }
+}
+
+// MARK: - 2. While it is written
+
+private struct ShapeControls: View {
+    let onboarding: Onboarding
+
+    var body: some View {
+        StagePage(step: .shape, title: "Shape your sound") {
+            Text("Drag the blob while the band writes. **Your song gets this sound.**")
+                .saudadeFont(.body).foregroundStyle(Color.sgInk2)
+                .fixedSize(horizontal: false, vertical: true)
+            if let pad = onboarding.pad { SoundPad(model: pad, id: onboarding.padTrack).id(ObjectIdentifier(pad)) }
+        } buttons: {
+            BandStatus(onboarding: onboarding).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, SaudadeSpace.s8)
+            ShapeButtons(onboarding: onboarding)
+        }
+    }
+}
+
+/// The Mixer's own pad, on the tutorial's phrase.
+private struct SoundPad: View {
+    let model: ProjectViewModel
+    let id: TrackID
+    @State private var levels: MixerLevels
+
+    init(model: ProjectViewModel, id: TrackID) {
+        self.model = model
+        self.id = id
+        _levels = State(initialValue: MixerLevels(model))
+    }
+
+    var body: some View {
+        VStack(spacing: SaudadeSpace.s12) {
+            CharacterPad(model: model, id: id, levels: levels).frame(height: 260)
+            HStack(spacing: SaudadeSpace.s12) {
+                Button { model.togglePlay() } label: {
+                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").frame(width: 44, height: 44).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.sgInk)
+                .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
+                .accessibilityIdentifier("onboarding-phrase-play")
+                Text(model.soundName(id)).saudadeFont(.label).foregroundStyle(Color.sgInk)
+                Spacer(minLength: 0)
+                SurpriseButton(model: model, id: id, height: 44)
+            }
+        }
+    }
+}
+
+/// What the band is doing, in one line.
+struct BandStatus: View {
+    let onboarding: Onboarding
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
+            if !onboarding.canHear { ProgressView().controlSize(.small) }
+            Text(text).saudadeFont(.body).foregroundStyle(Color.sgInk2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
+        .accessibilityIdentifier("onboarding-band")
+        .onChange(of: onboarding.band) { AccessibilityNotification.Announcement(text).post() }
+    }
+
+    private var text: String {
+        switch onboarding.band {
+        case .gettingReady: L("Getting the music model ready…")
+        case .writing: L("The band is writing your song, on this device.")
+        case .late: L("Yours needs a little longer. Carry on with one written earlier?")
+        case .ready: L("Your song is ready.")
+        case .earlier(.noModel): L("This device can't write music, so here is one written earlier, in your key, tempo and sound.")
+        case .earlier: L("That song didn't finish, so here is one written earlier, in your key, tempo and sound.")
+        }
+    }
+}
+
+struct ShapeButtons: View {
+    let onboarding: Onboarding
+
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s12) {
+            Button("Skip") { onboarding.skip() }
+                .buttonStyle(OnboardingSkipStyle())
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("onboarding-skip")
+            Spacer(minLength: 0)
+            Button { onboarding.next() } label: {
+                switch onboarding.band {
+                case .gettingReady, .writing: Text("Writing…")
+                case .late: Text("Carry On")
+                case .ready: Text("Hear Your Song")
+                case .earlier: Text("Hear It")
+                }
+            }
+            .buttonStyle(OnboardingNextStyle())
+            .disabled(!onboarding.canHear && onboarding.band != .late)
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("onboarding-next")
+        }
+    }
+}
