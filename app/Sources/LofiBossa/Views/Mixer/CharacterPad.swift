@@ -9,6 +9,7 @@ struct CharacterPad: View {
     let id: TrackID
     let levels: MixerLevels
     @State private var isDragging = false
+    @State private var landings = 0
     /// From the finger to the middle of the blob, so taking hold of it doesn't move it.
     @State private var grip = CGSize.zero
     @FocusState private var focused: Bool
@@ -27,7 +28,7 @@ struct CharacterPad: View {
                 WaxView(track: id, at: blob, radius: field.radius, sound: values ?? SoundValues(),
                         spots: sounds.map { WaxView.Spot(at: field.point($0.spot), radius: field.small, sound: $0.values) },
                         ground: palette.picture, wax: wax, deep: palette.shade(wax),
-                        isPlaying: model.isSounding, isDragging: isDragging, isWriting: model.isGenerating, levels: levels)
+                        isPlaying: model.isSounding, isDragging: isDragging, landings: landings, isWriting: model.isGenerating, levels: levels)
                     .allowsHitTesting(false)
             }
             .overlay { names(in: field, blob: blob) }
@@ -90,7 +91,12 @@ struct CharacterPad: View {
     }
 
     private func move(to at: CGPoint, in field: Field) {
+        let before = place
         model.movePad(to: field.place(CGPoint(x: at.x + grip.width, y: at.y + grip.height)), for: id)
+        if place != before, sounds.contains(where: { $0.spot == place }) {
+            landings += 1
+            StageHaptics.landed()
+        }
     }
 
     private func axis(_ title: String, _ along: WritableKeyPath<TrackSound.Place, Double>) -> some View {

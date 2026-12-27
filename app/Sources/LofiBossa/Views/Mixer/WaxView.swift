@@ -14,6 +14,8 @@ struct WaxView {
     let isPlaying: Bool
     var isAudible = true
     var isDragging = false
+    /// How often it came to rest on a ready-made sound: each time it gives a little.
+    var landings = 0
     /// One of many on the page: never the heaviest version.
     var isSmall = false
     /// A song is being written, which needs the device more.
@@ -84,7 +86,7 @@ extension WaxView: UIViewRepresentable {
     private var body: WaxBody
     private var middle: SIMD2<Double>
     private var speed = SIMD2<Double>.zero
-    private var level = 0.0, average = 0.0, grown = 0.0
+    private var level = 0.0, average = 0.0, grown = 0.0, squash = 0.0
     private var turn = 0.0, time = Double.random(in: 0..<60)
     private var last: CFTimeInterval?
     /// The waves that went out, the newest first, and how far they are on their way to the next ring.
@@ -123,6 +125,7 @@ extension WaxView: UIViewRepresentable {
     func show(_ new: WaxView, isStill: Bool) {
         // Another instrument, or the page got another size: there at once.
         if new.track != wax.track || new.radius != wax.radius { middle = SIMD2(Double(new.at.x), Double(new.at.y)); speed = .zero; body = WaxBody(new.sound) }
+        if new.landings != wax.landings, !isStill { squash = 1 }
         wax = new
         self.isStill = isStill
         effects = new.effects
@@ -145,7 +148,7 @@ extension WaxView: UIViewRepresentable {
     }
 
     private var isSettled: Bool {
-        simd_length(speed) < 2 && simd_distance(middle, SIMD2(Double(wax.at.x), Double(wax.at.y))) < 0.5 && body.isNear(WaxBody(wax.sound)) && level < 0.02
+        simd_length(speed) < 2 && simd_distance(middle, SIMD2(Double(wax.at.x), Double(wax.at.y))) < 0.5 && body.isNear(WaxBody(wax.sound)) && level < 0.02 && squash < 0.02
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -163,6 +166,7 @@ extension WaxView: UIViewRepresentable {
         level += (heard - level) * (1 - exp(-quick * dt))
         average += (level - average) * (1 - exp(-2.5 * dt))
         grown += ((wax.isDragging ? 1 : 0) - grown) * (1 - exp(-14 * dt))
+        squash *= exp(-11 * dt)
         turn += dt * (0.10 + 0.30 * level)
         // A spring to where it should be, stiffer in the hand; in small steps, so it can't run away.
         let stiff = wax.isDragging ? 34.0 : 15.0, damp = wax.isDragging ? 0.9 : 0.62
@@ -186,6 +190,7 @@ extension WaxView: UIViewRepresentable {
     private func settle() {
         middle = SIMD2(Double(wax.at.x), Double(wax.at.y))
         speed = .zero
+        squash = 0
         body = WaxBody(wax.sound)
         (level, average, grown, turn, time, onTheWay) = (0, 0, 0, 0, 0, 0)
         waves = Array(repeating: MixerLevels.resting(wax.track, sound: wax.sound, points: WaxRenderer.wavePoints), count: WaxRenderer.rings)
@@ -210,7 +215,7 @@ extension WaxView: UIViewRepresentable {
         if view.drawableSize != pixels { view.drawableSize = pixels }
         guard let drawable = view.currentDrawable, let pass = surface.pass(onto: drawable.texture, for: renderer, ground: view.clearColor),
               let buffer = renderer.queue.makeCommandBuffer(), let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-        let size = view.bounds.size, r = wax.radius
+        let size = view.bounds.size, r = wax.radius * (1 - 0.14 * squash)
         let color = wax.isAudible ? wax.wax : wax.ground.mixed(with: wax.wax, 0.45)
         var scene = WaxRenderer.Scene()
         scene.size = SIMD4(Float(size.width), Float(size.height), Float(CGFloat(drawable.texture.width) / size.width), Float(onTheWay))

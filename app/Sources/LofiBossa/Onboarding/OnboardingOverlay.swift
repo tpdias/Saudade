@@ -213,7 +213,7 @@ private struct OnboardingLayer: View {
                 let origin = anchor.map { geo[$0] }
                 ConfettiBurst(origin: origin.map { CGPoint(x: $0.midX, y: $0.midY) }
                                 ?? CGPoint(x: geo.size.width / 2, y: geo.size.height * 0.45),
-                              colors: confettiColors)
+                              colors: confettiColors, isLarge: celebration.isLarge)
                     .id(celebration.id)
             }
         }
