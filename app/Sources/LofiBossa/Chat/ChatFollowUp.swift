@@ -42,7 +42,7 @@ enum ChatFollowUp: Equatable, Sendable {
         let named = TrackID.allCases.filter { OfflineChat.has(OfflineChat.Words.track[$0] ?? [], in: text.folded) }
         // What names a change of its own is that change ("a bit more reverb", "undo and add rain").
         guard OfflineChat.changes(from: message)?.allSatisfy({ $0.action == .undo || $0.action.needsTrack && $0.track == nil }) != false else { return nil }
-        if Set(named).isSubset(of: context.tracks), text.has(Words.putBack) { return .putBack }
+        if Set(named).isSubset(of: context.tracks), !(ChatSort.isQuestion(message) && ChatHelp.asked(in: message) == .undo), text.has(Words.putBack) { return .putBack }
         guard context.hasChange, !text.has(Words.stop) else { return nil }
 
         let own = named.filter(context.tracks.contains).flatMap { OfflineChat.Words.track[$0] ?? [] }
