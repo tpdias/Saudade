@@ -8,6 +8,9 @@ struct InstrumentStage: View {
     let id: TrackID
     let metrics: StageMetrics
     @State private var levels: MixerLevels
+    /// The page is simple until asked for more, and stays as it was left.
+    @AppStorage("lfb.mixer.shapeItYourself") private var isShapingOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.saudadeStyle) private var style
 
     init(model: ProjectViewModel, snapshot: SongSnapshot, id: TrackID, metrics: StageMetrics) {
@@ -120,19 +123,43 @@ struct InstrumentStage: View {
                 .disabled(model.mixBlocker != nil)
                 Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
                 HStack {
-                    Text("Shape It Yourself").saudadeFont(.headline).foregroundStyle(Color.sgInk).accessibilityAddTraits(.isHeader)
+                    shapeItYourself
                     Spacer(minLength: SaudadeSpace.s12)
                     SaveSoundButton(model: model, id: id, height: metrics.isTouch ? 44 : 32)
                 }
-                ShapeItYourself(model: model, id: id, levels: levels, pictureHeight: isTall ? 280 : 220, isWide: !isNarrow,
-                                columns: size.width > 860 ? 2 : 1)
-                Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
-                NextRewrite(model: model, id: id).frame(maxWidth: 420, alignment: .leading)
+                if isShapingOpen {
+                    VStack(alignment: .leading, spacing: SaudadeSpace.s16) {
+                        ShapeItYourself(model: model, id: id, levels: levels, pictureHeight: isTall ? 280 : 220, isWide: !isNarrow,
+                                        columns: size.width > 860 ? 2 : 1)
+                        Rectangle().fill(Color.hairline).frame(height: SaudadeStroke.hairline)
+                        NextRewrite(model: model, id: id).frame(maxWidth: 420, alignment: .leading)
+                    }
+                    .transition(.opacity)
+                }
             }
             .padding(SaudadeSpace.s16)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var shapeItYourself: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { isShapingOpen.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Text("Shape It Yourself").saudadeFont(.label).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    .rotationEffect(.degrees(isShapingOpen ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, SaudadeSpace.s4)
+        }
+        .buttonStyle(MixerButtonStyle(height: metrics.isTouch ? 44 : 32))
+        .fixedSize()
+        .help("The wave, tone, shape, movement and space of this sound")
+        .accessibilityValue(isShapingOpen ? L("Expanded") : L("Collapsed"))
+        .accessibilityIdentifier("shape-it-yourself")
     }
 
     private func header(isNarrow: Bool) -> some View {

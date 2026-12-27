@@ -302,9 +302,25 @@ final class Onboarding {
 
     func surprise() {
         var rng = SystemRandomNumberGenerator()
+        let before = feeling.place
         feeling.surprise(using: &rng)
         playPlace()
+        // Past two others first, like a wheel.
+        let others = Feeling.Place.allCases.filter { $0 != before && $0 != feeling.place }.shuffled(using: &rng).prefix(2)
+        rolling?.cancel()
+        rolling = Task { [weak self] in
+            for place in others {
+                self?.rollingPlace = place
+                StageHaptics.selection()
+                try? await Task.sleep(for: .milliseconds(170))
+                guard !Task.isCancelled else { return }
+            }
+            self?.rollingPlace = nil
+        }
     }
+    /// The scene Surprise Me goes past on its way to the one it chose.
+    private(set) var rollingPlace: Feeling.Place?
+    @ObservationIgnored private var rolling: Task<Void, Never>?
 
     /// The words as typed: matched simply at once, then read by the model after a pause.
     var words: String {
@@ -1070,6 +1086,8 @@ final class Onboarding {
     }
 
     private func reset() {
+        rolling?.cancel()
+        rollingPlace = nil
         tuning?.cancel()
         joining?.cancel()
         closePad()

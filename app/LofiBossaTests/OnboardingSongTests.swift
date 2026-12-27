@@ -360,6 +360,22 @@ final class OnboardingSongTests: XCTestCase {
         session.pauseAll()
     }
 
+    func testSurpriseMeGoesPastOtherPlaces() async {
+        let session = start(FakeGeneratorClient()), onboarding = session.onboarding
+        let before = onboarding.feeling.place
+        onboarding.surprise()
+        let chosen = onboarding.feeling.place
+        var seen: [Feeling.Place] = []
+        await waitUntil({
+            if let place = onboarding.rollingPlace, seen.last != place { seen.append(place) }
+            return !seen.isEmpty && onboarding.rollingPlace == nil
+        })
+        XCTAssertEqual(seen.count, 2)
+        XCTAssertFalse(seen.contains(before) || seen.contains(chosen))
+        onboarding.skip()
+        session.pauseAll()
+    }
+
     func testTheFirstPageCanBeQuiet() async {
         let session = start(FakeGeneratorClient()), onboarding = session.onboarding
         onboarding.toggleMusic()
