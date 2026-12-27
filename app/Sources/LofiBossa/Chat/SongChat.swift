@@ -293,8 +293,15 @@ final class SongChat {
             if !startMeeting(i) { offerPlan(i, for: []) }   // nobody has a remark to make
             return
         }
+        let acted = acting(before: i)
+        if let followUp = ChatFollowUp.byWords(message, after: context(acted)), follow(followUp, i, after: acted) { return }
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
         var route = ChatSort.byWords(message)
+        // "Even softer" is about the instrument the chat was about.
+        if route == nil || route?.kind == .change, let track = tracks(of: acted).first, tracks(of: acted).count == 1,
+           let changes = OfflineChat.changes(from: message, about: track), changes != OfflineChat.changes(from: message) {
+            return finish(i, reply: ChatReply(reply: "", changes: changes), keywords: responder == nil || !modelReady())
+        }
         let known = route != nil
         if route == nil, let responder, modelReady() { route = await responder.sort(message) }
         if route?.kind == .plan { return await plan(i, for: message) }
@@ -355,7 +362,140 @@ final class SongChat {
         }
         // Sorted as a change, but there is none in it: a wish after all.
         if !known, route != nil, reply.changes.isEmpty, reply.question == nil { return await plan(i, for: message) }
+        // The model can say one thing twice, which would move the knob twice.
+        var seen = Set<String>()
+        reply.changes.removeAll { !seen.insert("\($0.action) \($0.track?.rawValue ?? "")").inserted }
         finish(i, reply: reply, keywords: keywords)
+    }
+
+    // MARK: Following up
+
+    /// The turn a short remark is about: the last one that changed, planned or asked something.
+    private func acting(before i: Int) -> Int? {
+        turns[..<i].lastIndex { !$0.isRestored && !$0.isUndone && ($0.plan?.state == .offered || $0.outcome.confirmation != nil || !$0.outcome.realChanges.isEmpty) }
+    }
+
+    private func tracks(of turn: Int?) -> Set<TrackID> { Set(turn.map { turns[$0].outcome.realChanges.compactMap(\.track) } ?? []) }
+
+    private func context(_ turn: Int?) -> ChatFollowUp.Context {
+        guard let turn = turn.map({ turns[$0] }) else { return .init() }
+        return .init(tracks: Set(turn.outcome.realChanges.compactMap(\.track)), hasChange: !turn.outcome.realChanges.isEmpty,
+                     plan: turn.plan?.state == .offered ? turn.plan!.moves : [], isAsked: turn.outcome.confirmation != nil)
+    }
+
+    /// Answers a remark about an earlier turn; false when it turns out not to be one.
+    private func follow(_ followUp: ChatFollowUp, _ i: Int, after acted: Int?) -> Bool {
+        guard let model else { return false }
+        func says(_ text: String, chips: [String] = []) {
+            turns[i].reply = text
+            turns[i].suggestions = chips
+            turns[i].state = .answered
+        }
+        switch followUp {
+        case .unsure:
+            if let acted, !turns[acted].outcome.realChanges.isEmpty { says(L("Keep it, or try one of these:"), chips: [L("A bit more"), L("Too much"), L("Put it back")]) }
+            else { says(L("Take your time. You could start with one of these:"), chips: starterSuggestions) }
+        case .whatChanged:
+            let changes = changesSoFar
+            says(changes.isEmpty ? L("Nothing in the song has changed in this chat.") : L("Changed since you opened the song: \(changes).") )
+        case .why:
+            guard let acted else { return false }
+            explain(turns[acted], in: i)
+        case .putBack:
+            finish(i, reply: ChatReply(reply: "", changes: [ChatChange(action: .undo, direction: .set)]), keywords: false)
+        case .yes:
+            guard let acted else { return false }
+            let id = turns[acted].id
+            if turns[acted].outcome.confirmation != nil { confirm(id) } else { doPlan(id) }
+            says(Self.summary(of: turns[acted].outcome))
+        case .no:
+            guard let acted else { return false }
+            let id = turns[acted].id
+            if turns[acted].outcome.confirmation != nil { notNow(id) } else { declinePlan(id) }
+            says(L("Nothing changed."))
+        case .pick(let steps, let keep):
+            guard let acted, let plan = turns[acted].plan, plan.state == .offered else { return false }
+            pick(steps, keep: keep, of: plan, from: acted, in: i)
+        case .more, .tooMuch, .same:
+            guard let acted else { return false }
+            let last = turns[acted].outcome.realChanges
+            guard let changes = ChatFollowUp.moves(followUp, after: last, in: model) else {
+                // On or off: too much of it is undone.
+                guard followUp == .tooMuch, turns[acted].canUndo else { return false }
+                return follow(.putBack, i, after: acted)
+            }
+            finish(i, reply: ChatReply(reply: "", changes: changes), keywords: false)
+            guard case .same = followUp else {
+                // A run of steps remembers where it began.
+                for c in turns[i].outcome.applied.indices {
+                    let change = turns[i].outcome.applied[c]
+                    if let origin = last.first(where: { $0.action == change.action && $0.track == change.track })?.steps?.origin {
+                        turns[i].outcome.applied[c].steps?.origin = origin
+                    }
+                }
+                return true
+            }
+        }
+        return true
+    }
+
+    private func pick(_ steps: [Int], keep: Bool, of old: ChatPlan, from acted: Int, in i: Int) {
+        guard let model else { return }
+        if keep {
+            turns[acted].plan?.skipped = Set(old.moves.indices.filter { !steps.contains($0) }.map { old.moves[$0].id })
+            doPlan(turns[acted].id)
+            turns[i].reply = Self.summary(of: turns[acted].outcome)
+            turns[i].state = .answered
+            return
+        }
+        let gone = steps.map { old.moves[$0] }
+        var plan = old
+        let other = MoveBook.instead(of: gone, in: old, for: model, offered: offeredMoves, writes: suggestsRewrites, taste: taste)
+        plan.moves.removeAll { gone.contains($0) }
+        if let other { plan.moves = (plan.moves + [other]).filter { !$0.writes } + (plan.moves + [other]).filter(\.writes) }
+        model.hearInTalk(nil)
+        turns[acted].plan?.state = .declined
+        let line = L("Left out: \(gone.map(\.title).joined(separator: ", ")).") + (other.map { " " + L("Another idea: \($0.title).") } ?? "")
+        turns[i].said = [.says(.producer, line)]
+        turns[i].reply = line
+        turns[i].plan = plan.moves.isEmpty ? nil : plan
+        turns[i].state = .answered
+    }
+
+    /// Why a plan was offered, or a change made: from what was heard and asked, never made up.
+    private func explain(_ turn: Turn, in i: Int) {
+        if let plan = turn.plan, plan.state == .offered || turn.outcome.made.isEmpty == false {
+            var lines: [String] = [], heard: [ChatBlock] = []
+            for move in plan.moves {
+                if let fact = move.fact, !heard.contains(ChatAnswers.line(fact)) { heard.append(ChatAnswers.line(fact)) }
+                if move.isLiked { lines.append(L("\(move.title): you tend to keep this.")) }
+                else if let theme = plan.themes.first(where: move.themes.contains) { lines.append(L("\(move.title): it fits “\(theme.title)”.")) }
+                else if move.fact == nil { lines.append(L("\(move.title): a small change that is easy to take back.")) }
+            }
+            turns[i].said = (lines.isEmpty ? [] : [.says(.producer, lines.joined(separator: "\n"))]) + heard
+            turns[i].reply = ChatAnswers.Answer(blocks: turns[i].said).spoken
+        } else {
+            let steps = Self.steps(turn.outcome.realChanges)
+            turns[i].reply = turn.message.isEmpty || steps.isEmpty ? Self.summary(of: turn.outcome) : L("You asked for “\(turn.message)”. That is why: \(steps).")
+        }
+        turns[i].state = .answered
+    }
+
+    /// "Drums volume 80 → 60, Tempo 72 BPM → 80 BPM".
+    static func steps(_ changes: [AppliedChange]) -> String {
+        changes.map { c in
+            guard let after = c.after else { return c.label }
+            return c.label + " " + (c.before.map { "\($0) → " } ?? "") + after
+        }.joined(separator: ", ")
+    }
+
+    /// Everything this chat changed that still stands, each knob once: where it was, where it is.
+    private var changesSoFar: String {
+        var out: [AppliedChange] = []
+        for change in turns.filter({ !$0.isUndone }).flatMap(\.outcome.realChanges) {
+            if change.kind != .writing, let i = out.firstIndex(where: { $0.label == change.label }) { out[i].after = change.after } else { out.append(change) }
+        }
+        return Self.steps(out.filter { $0.before == nil || $0.before != $0.after })
     }
 
     static func offlineReply(to message: String) -> ChatReply {
@@ -538,6 +678,7 @@ final class SongChat {
               let knob = ChatKnob(turns[i].outcome.applied[c]) else { return }
         knob.set(value, in: model)
         turns[i].outcome.applied[c].after = ChatApplier.pct(value)
+        turns[i].outcome.applied[c].steps?.to = value
     }
 
     // MARK: Confirming

@@ -275,7 +275,7 @@ final class ChatTests: XCTestCase {
         let chat = chat()
         responder.next = .success(ChatReply(reply: "Louder.", changes: [ChatChange(action: .volume, track: .piano, direction: .more)]))
         await chat.send("louder piano")
-        await chat.send("more")
+        await chat.send("and some magic on it")
         XCTAssertEqual(responder.earlier.count, 1)
         XCTAssertTrue(responder.earlier[0].contains("louder piano"))
     }

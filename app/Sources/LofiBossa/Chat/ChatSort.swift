@@ -34,17 +34,26 @@ enum ChatSort {
         let isShort = text.split(whereSeparator: \.isWhitespace).count <= 3
         let named = GlossaryTerm.named(in: text)
         let isSuggestion = startsWith(Words.whatAbout, text)
+        // "Can you make it happier?" asks for it; "can you tell me the key?" asks.
+        let request = Words.request.first { startsWith([$0], text) }
+        let isRequest = request.map { word in
+            let rest = text.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)).dropFirst(word.count).trimmingCharacters(in: .whitespaces)
+            return !startsWith(Words.question, rest) && !has(Words.hearing) && !has(Words.help)
+        } ?? false
         let wantsAdvice = has(Words.advice)
-        if !isSuggestion, !wantsAdvice, startsWith(Words.question, text) || has(Words.asking) || asks && isShort && !named.isEmpty {
+        if !isSuggestion, !wantsAdvice, !isRequest, startsWith(Words.question, text) || has(Words.asking) || asks && isShort && !named.isEmpty {
             return question(text, terms: named)
         }
         // "Give it a rainy café feeling" is more than rain.
         if wantsAdvice || has(Words.wish) || has(["give it", "make it"]) && has(["feeling", "mood"]) { return ChatRoute(kind: .plan) }
         if OfflineChat.changes(from: message) != nil { return ChatRoute(kind: .change) }
         if let mood = mood(text, isShort: isShort) { return ChatRoute(kind: .mood, mood: mood) }
+        if isRequest { return ChatTheme.named(in: message).isEmpty ? nil : ChatRoute(kind: .plan) }
         if asks, !isSuggestion { return question(text, terms: named) }
         return nil
     }
+
+    static func isQuestion(_ message: String) -> Bool { startsWith(Words.question, OfflineIdeas.fold(message)) }
 
     /// What a question is about, for one the model sorted too.
     static func question(_ text: String, terms: [GlossaryTerm]) -> ChatRoute {
@@ -107,6 +116,9 @@ enum ChatSort {
                                "什么", "为什么", "哪", "谁", "怎么", "这是什么"]
         /// Asking, wherever it stands: Chinese often asks at the end.
         static let asking = ["是什么", "为什么", "什么调", "什么和弦", "哪些", "什么时候", "吗", "多长", "多快", "什么意思", "有什么用"]
+        static let request = ["can you", "could you", "can we", "could we", "would you", "will you", "kannst du", "konntest du", "konnen wir", "konnten wir", "puedes", "podrias", "podemos",
+                              "peux-tu", "peux tu", "tu peux", "pourrais-tu", "pourrais tu", "on peut", "puoi", "potresti", "possiamo", "voce pode", "pode", "podemos", "da pra",
+                              "你能", "能不能", "可以", "能"]
         static let whatAbout = ["what about", "how about", "what if", "wie ware", "was ist mit", "que tal", "et si", "e se", "que dirais"]
         /// Wants ideas, not an answer.
         static let advice = ["how can i make", "how do i make", "how could", "what should i", "what should we", "what would you", "what next",

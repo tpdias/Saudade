@@ -45,6 +45,8 @@ enum ChatAction: String, CaseIterable, Sendable {
         default: nil
         }
     }
+    /// It is always about one instrument.
+    var needsTrack: Bool { soundControl != nil || [.volume, .mute, .unmute, .echo, .grit, .sound, .rewrite].contains(self) }
     /// It says what an instrument is made of, by name or by how much synth: one of these is enough.
     var isKindOfSound: Bool { self == .sound || self == .synth }
     /// Saved now, heard when the next take is written.
