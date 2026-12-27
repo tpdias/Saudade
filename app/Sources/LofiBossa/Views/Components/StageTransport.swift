@@ -207,7 +207,8 @@ struct StageIconButtonStyle: ButtonStyle {
     }
 }
 
-/// iOS haptics from the README ("Haptics"); nothing on the Mac.
+/// iOS haptics from the README ("Haptics"). On the Mac only what is chosen or lands in a place
+/// is felt, on a trackpad that can.
 enum StageHaptics {
     static func impactLight() {
         #if os(iOS)
@@ -222,6 +223,21 @@ enum StageHaptics {
     static func selection() {
         #if os(iOS)
         UISelectionFeedbackGenerator().selectionChanged()
+        #else
+        tap(.alignment)
         #endif
     }
+    /// Something dragged came to rest in a place made for it.
+    static func landed() {
+        #if os(iOS)
+        impactLight()
+        #else
+        tap(.alignment)
+        #endif
+    }
+    #if os(macOS)
+    private static func tap(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
+        if Haptics.areOn { NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now) }
+    }
+    #endif
 }

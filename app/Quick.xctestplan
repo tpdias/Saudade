@@ -39,6 +39,7 @@
         "MixerTests\/testTheSongsMeterFollowsWhatIsHeard()",
         "NewProjectTests\/testEverySoundIsAudibleAndBounded()",
         "OnboardingTests\/testACardStandsInWhenTheTargetIsGone()",
+        "OnboardingTests\/testAMovedNoteIsHeardBeforeItIsAnswered()",
         "OnboardingTests\/testTheTutorialsSongStartsOverAtItsEnd()",
         "PlaybackRecoveryTests",
         "PointerTests",
