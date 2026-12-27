@@ -1284,6 +1284,15 @@ final class ProjectViewModel {
         playPhrase(of: id)
     }
 
+    /// The next ready-made sound, or the one before; from anywhere else on the pad, from the nearest.
+    func stepSound(_ way: Int, for id: TrackID) {
+        let sounds = ReadyMadeSound.all(for: id), now = shownSound(id) ?? TrackSound()
+        guard !sounds.isEmpty else { return }
+        let weights = ReadyMadeSound.weights(at: now.pad)
+        let nearest = weights.indices.max { weights[$0] < weights[$1] } ?? 0
+        pickSound(sounds[(nearest + way + sounds.count) % sounds.count], for: id)
+    }
+
     /// The band sound every instrument has, if they all have the same one.
     var bandSound: BandSound? {
         guard let tracks = displayedSnapshot?.tracks, !tracks.isEmpty else { return nil }
