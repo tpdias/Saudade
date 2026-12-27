@@ -100,6 +100,7 @@ enum ChatAnswers {
 
         case .other:
             if let track = route.track { return about(track, ears) }
+            if route.isOpinion { return says(L("That is yours to judge. The band can say what it hears."), next: [L("What does the band think?")]) }
             return says(L("The notes can’t tell. These they can:"), next: questions)
         }
     }

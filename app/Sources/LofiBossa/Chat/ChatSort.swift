@@ -19,6 +19,8 @@ struct ChatRoute: Equatable, Sendable {
     /// The instrument a question is about.
     var track: TrackID? = nil
     var terms: [GlossaryTerm] = []
+    /// "Is it good?": nobody's to answer but the listener's.
+    var isOpinion = false
 }
 
 /// Sorts a message by its words alone; nil when they don't say. Runs before the model, which is
@@ -78,7 +80,7 @@ enum ChatSort {
             : terms.contains(.tempo) || has(Words.speed) ? .tempo
             : has(Words.help) ? .help
             : .other
-        return ChatRoute(kind: .question, topic: topic, track: track, terms: words)
+        return ChatRoute(kind: .question, topic: topic, track: track, terms: words, isOpinion: topic == .other && has(Words.opinion))
     }
 
     private static func mood(_ text: String, isShort: Bool) -> ChatMood? {
@@ -133,6 +135,7 @@ enum ChatSort {
         /// A feeling for the whole song.
         static let wish = ["feel like", "feels like", "vibe", "atmosphere", "stimmung", "gefuhl von", "ambiente de", "sensacion de", "ambiance",
                            "atmosfera", "clima de", "sensacao de", "氛围", "的感觉"]
+        static let opinion = ["good", "do you like", "gut", "gefallt", "bueno", "buena", "te gusta", "est bien", "est bon", "tu aimes", "bello", "bella", "ti piace", "boa", "bom", "bonita", "voce gosta", "好听", "喜欢"]
         static let meaning = ["mean", "what is a", "what's a", "what’s a", "what are chords", "bedeutet", "was ist ein", "was sind akkorde", "significa", "que es un",
                               "veut dire", "c'est quoi", "c’est quoi", "qu'est-ce qu", "qu’est-ce qu", "cos'e un", "cos’e un", "cosa e un", "o que e um", "什么意思", "什么叫"]
         static let hearing = ["can you hear", "do you hear", "do you listen", "are you listening", "horst du", "kannst du horen", "kannst du das horen",

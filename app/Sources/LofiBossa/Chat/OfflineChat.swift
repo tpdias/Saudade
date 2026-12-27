@@ -20,6 +20,18 @@ enum OfflineChat {
         return all.isEmpty ? nil : Array(all.prefix(4))
     }
 
+    /// The instrument, when the message is just its name ("the bass?").
+    static func onlyTrack(in text: String) -> TrackID? {
+        let words = ChatFollowUp.Text(text).words, small: Set<String> = ["the", "der", "die", "das", "el", "la", "los", "las", "le", "les", "il", "lo", "o", "a", "os", "as", "and", "please", "e", "y", "et"]
+        let left = words.filter { !small.contains($0) }
+        let named = TrackID.allCases.filter { has(Words.track[$0] ?? [], in: OfflineIdeas.fold(text)) }
+        guard named.count == 1, let track = named.first else { return nil }
+        let names = (Words.track[track] ?? []).map(OfflineIdeas.fold)
+        // "Electric piano" and "Keys & Pads" are names too: two words at most.
+        guard left.count <= 2, left.allSatisfy({ word in names.contains { isHan($0) ? word == $0 : word.hasPrefix($0) } }) else { return nil }
+        return track
+    }
+
     /// Whether the message gives this sound change to another instrument and asks something else of
     /// this one: in "softer start on the guitar and more punch on the drums", the drums' start.
     /// Not in "softer start on the guitar and the piano", where the piano's part asks nothing else.
@@ -146,6 +158,11 @@ enum OfflineChat {
         else if has(OfflineIdeas.Lexicon.lofi, in: c) { out.append(change(.style, .set, value: "lofi", track: nil)) }
         if has(Words.minor, in: c) { out.append(change(.mode, .set, value: "minor", track: nil)) }
         else if has(Words.major, in: c) { out.append(change(.mode, .set, value: "major", track: nil)) }
+        // A part that comes or goes, when nothing else was asked of it. The core four never leave: they fall silent.
+        if out.isEmpty, let track {
+            if has(Words.remove, in: c) { out.append(track.isCore ? change(.mute, .off) : change(.removeTrack, .set)) }
+            else if !track.isCore, has(Words.add, in: c) { out.append(change(.addTrack, .set)) }
+        }
         return out
     }
 
@@ -180,7 +197,7 @@ enum OfflineChat {
             .bass: ["bass", "bajo", "basse", "basso", "baixo", "贝斯", "低音"],
             .drums: ["drum", "beat", "percussion", "schlagzeug", "trommel", "bateria", "batería", "batterie", "batteria", "tambor", "鼓"],
             .keys: ["keys", "pad", "teclado", "clavier", "tastiera", "键盘"],
-            .lead: ["lead", "melody", "melodie", "melodía", "melodia", "mélodie", "旋律", "主音"],
+            .lead: ["lead", "主奏", "melody", "melodie", "melodía", "melodia", "mélodie", "旋律", "主音"],
             .vibes: ["vibes", "vibraphone", "vibrafon", "vibráfono", "vibrafono", "vibrafone", "颤音琴"],
         ]
         static let synth = ["synth", "sintetizador", "sintetizzatore", "合成器"]
@@ -231,7 +248,10 @@ enum OfflineChat {
                            "deshaz", "annuler", "annule", "annulla", "desfazer", "desfaz", "撤销", "还原"]
         static let newTake = ["new take", "start over", "from scratch", "neuer take", "neue version", "nueva toma", "nouvelle prise",
                               "nuova take", "nova tomada", "nova versão", "nova versao", "重新生成", "新的一版"]
-        static let rewrite = ["rewrite", "redo", "rework", "neu schreiben", "umschreiben", "reescribe", "reescribir", "rehaz",
+        static let add = ["add", "bring in", "hinzu", "fug", "anad", "agreg", "ajout", "aggiung", "adicion", "acrescent", "coloca", "加", "添"]
+        static let remove = ["remove", "take out", "get rid of", "entfern", "ohne", "quita", "elimin", "enlev", "retir", "togli", "rimuov", "tira", "remov", "去掉", "删"]
+        static let rewrite = ["new notes", "neue noten", "notas nuevas", "nouvelles notes", "nuove note", "notas novas", "新音符",
+                              "rewrite", "redo", "rework", "neu schreiben", "umschreiben", "reescribe", "reescribir", "rehaz",
                               "reecris", "réécris", "reecrire", "réécrire", "riscrivi", "riscrivere", "reescreve", "reescrever",
                               "refaz", "重写", "重新写"]
         static let longer = ["longer", "extend", "lengthen", "länger", "langer", "verlangern", "verlängern", "mas larga", "más larga",

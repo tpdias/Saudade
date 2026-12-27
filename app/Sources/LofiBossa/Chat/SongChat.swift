@@ -116,6 +116,10 @@ final class SongChat {
         var suggestions: [String] = []
         var question: String?
         var choices: [String] = []
+        /// What its question is about: the answer may leave it out ("Louder").
+        var about: TrackID?
+        /// Changes that wait for an instrument.
+        var pending: [ChatChange] = []
         /// Read with keywords, not the model.
         var usedKeywords = false
         /// The song before this turn changed it.
@@ -293,6 +297,13 @@ final class SongChat {
             if !startMeeting(i) { offerPlan(i, for: []) }   // nobody has a remark to make
             return
         }
+        if ChatHelp.opensExport(message), model.project.hasGenerated {
+            model.opensExport = true
+            turns[i].reply = L("Opened Export.")
+            turns[i].state = .answered
+            return
+        }
+        if answerTheQuestion(i, with: message) { return }
         let acted = acting(before: i)
         if let followUp = ChatFollowUp.byWords(message, after: context(acted)), follow(followUp, i, after: acted) { return }
         // The words first: quicker, and they know the plain ones. The model sorts the rest.
@@ -302,6 +313,20 @@ final class SongChat {
            let changes = OfflineChat.changes(from: message, about: track), changes != OfflineChat.changes(from: message) {
             return finish(i, reply: ChatReply(reply: "", changes: changes), keywords: responder == nil || !modelReady())
         }
+        // How the app works, and what it doesn't have: said before the model can make something up.
+        if route?.kind == .question, route?.topic != .word, route?.topic != .help || ChatHelp.asked(in: message) == .undo, let help = ChatHelp.asked(in: message) {
+            return says(i, help.answer)
+        }
+        if route?.kind != .question, let limit = ChatLimit.asked(in: message) {
+            // What else was asked for is still done; "chorus" there is a part of a song, not an effect.
+            let rest = OfflineChat.changes(from: message)?.filter { limit != .arrangement || $0.action != .shimmer } ?? []
+            let answer = limit.answer(in: model)
+            if rest.isEmpty { return says(i, answer) }
+            finish(i, reply: ChatReply(reply: "", changes: rest, suggestions: answer.suggestions), keywords: false)
+            turns[i].said = answer.blocks
+            return
+        }
+        if route == nil || route?.kind == .change, ask(i, about: message) { return }
         let known = route != nil
         if route == nil, let responder, modelReady() { route = await responder.sort(message) }
         if route?.kind == .plan { return await plan(i, for: message) }
@@ -332,6 +357,10 @@ final class SongChat {
                             for i in reply.changes.indices where reply.changes[i].action == .start && reply.changes[i].track == k.track {
                                 reply.changes[i].direction = k.direction
                             }
+                        }
+                        // "Take out the vinyl" is none of it, not less.
+                        for k in found where k.direction == .off {
+                            for i in reply.changes.indices where reply.changes[i].action == k.action && reply.changes[i].track == k.track { reply.changes[i].direction = .off }
                         }
                         // It can also give one instrument's change to the next one in the sentence.
                         reply.changes.removeAll { OfflineChat.isMeantForAnother($0, in: message) }
@@ -366,6 +395,48 @@ final class SongChat {
         var seen = Set<String>()
         reply.changes.removeAll { !seen.insert("\($0.action) \($0.track?.rawValue ?? "")").inserted }
         finish(i, reply: reply, keywords: keywords)
+    }
+
+    private func says(_ i: Int, _ answer: ChatAnswers.Answer) {
+        turns[i].said = answer.blocks
+        turns[i].reply = answer.spoken
+        turns[i].suggestions = answer.suggestions
+        turns[i].state = .answered
+    }
+
+    // MARK: One question
+
+    /// Asks when the message is half a request: an instrument and nothing to do with it ("bass"),
+    /// or something to do and no instrument ("softer").
+    private func ask(_ i: Int, about message: String) -> Bool {
+        guard let song = model?.project.currentSnapshot, model?.mixBlocker == nil else { return false }
+        let changes = OfflineChat.changes(from: message)
+        if changes == nil, let track = OfflineChat.onlyTrack(in: message), song.hasTrack(track) {
+            turns[i].question = L("What should change? \(track.title):")
+            turns[i].choices = [L("Louder"), L("Softer"), L("New notes")]
+            turns[i].about = track
+        } else if let changes, changes.allSatisfy({ $0.action.needsTrack && $0.track == nil }) {
+            turns[i].question = L("Which instrument?")
+            turns[i].choices = song.tracks.filter { !$0.isMuted }.map(\.id.title)
+            turns[i].pending = changes
+        } else { return false }
+        turns[i].state = .answered
+        return true
+    }
+
+    /// The answer to the last turn's question; anything else is a message of its own.
+    private func answerTheQuestion(_ i: Int, with message: String) -> Bool {
+        guard i > 0, turns[i - 1].question != nil else { return false }
+        let asked = turns[i - 1]
+        var changes: [ChatChange] = []
+        if !asked.pending.isEmpty, let track = OfflineChat.onlyTrack(in: message) {
+            changes = asked.pending.map { var change = $0; change.track = track; return change }
+        } else if let track = asked.about, let found = OfflineChat.changes(from: message, about: track), found != OfflineChat.changes(from: message) {
+            changes = found
+        }
+        guard !changes.isEmpty else { return false }
+        finish(i, reply: ChatReply(reply: "", changes: changes), keywords: false)
+        return true
     }
 
     // MARK: Following up
