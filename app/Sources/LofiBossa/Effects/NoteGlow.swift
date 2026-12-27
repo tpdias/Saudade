@@ -2,8 +2,9 @@ import SwiftUI
 
 // MARK: - Setting
 
-/// "Note effects" in the song settings: Full is the glowing "light saber" notes plus sparks,
+/// "Visual Effects" in the song settings: Full is the glowing "light saber" notes plus sparks,
 /// Subtle is a static soft glow, Off draws nothing extra. Reduce Motion always behaves as Subtle.
+/// The Mixer's wax follows it too: simpler and drawn with fewer pixels (see `WaxQuality`).
 enum NoteEffectsMode: String, CaseIterable, Identifiable {
     case full, subtle, off
     var id: String { rawValue }
@@ -18,9 +19,9 @@ struct NoteEffectsPicker: View {
     @AppStorage(NoteEffectsMode.storageKey) private var mode = NoteEffectsMode.full.rawValue
     var body: some View {
         HStack {
-            Text("Note effects").font(.lfbBodyMedium)
+            Text("Visual Effects").font(.lfbBodyMedium)
             Spacer()
-            SaudadePicker("Note effects", selection: $mode, options: NoteEffectsMode.allCases.map(\.rawValue)) {
+            SaudadePicker("Visual Effects", selection: $mode, options: NoteEffectsMode.allCases.map(\.rawValue)) {
                 Text(NoteEffectsMode(rawValue: $0)?.title ?? $0)
             }
             .fixedSize()

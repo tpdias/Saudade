@@ -14,7 +14,8 @@ Saudade is a record sleeve you can play. Each song gets a sleeve, a liner-note l
 - **Notes and Mixer are two sides of one song.** Same place, same transport. The stage's ground stays dark; a channel keeps its instrument's colour, shape and glyph.
 - **Simple first.** An instrument's page opens on ready-made sounds and the Character pad. "Shape It Yourself" comes after, in five sections: Wave, Tone, Shape, Movement, Space.
 - **The picture is a control.** What can be dragged also has a slider that does the same, for keyboards and VoiceOver.
-- **The wax is the sound.** Lamps and the pad's blob move with the instrument's own level and wave, and are still when it is silent or with Reduce Motion.
+- **The wax is the sound.** One body of wax per instrument, lit by a window: no painted highlights, bubbles or glows. Each control shows on it: sharp waves grow spikes, lows make it heavy, thickness folds it, width stretches it. Its surface and the rings around it are the instrument's own live wave. At rest it only breathes, and with Reduce Motion it is still.
+- **As heavy as the device can bear.** Three versions (`WaxQuality`): the chip decides the best one; heat, Low Power Mode, a song being written or slow frames bring it down.
 - **Set by hand is marked.** A dot beside a control says the pad no longer moves it; pressing the dot gives it back.
 - **Ready-made sounds are rounded rectangles,** never capsules: they are buttons, not tags.
 - **Nothing already mixed changes.** Ready-made sounds leave Warmth, Grit, Echo and Reverb alone.

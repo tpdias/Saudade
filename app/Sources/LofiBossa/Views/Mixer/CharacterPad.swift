@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The Character pad: one blob of wax between the ready-made sounds. Where it is, is how the
-/// instrument sounds; its edge is the wave the instrument makes. A drag takes it along, a press
-/// elsewhere calls it over, and near a ready-made sound it lands on it. Dark by day too.
+/// The Character pad: one body of wax between the ready-made sounds, which are small ones. Where it
+/// is, is how the instrument sounds, and how it sounds is what it looks like (see `WaxBody`). A drag
+/// takes it along, a press elsewhere calls it over, and near a ready-made sound it lands on it. Dark
+/// by day too.
 struct CharacterPad: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
@@ -22,17 +23,12 @@ struct CharacterPad: View {
             let blob = field.point(place)
             let values = model.shownSound(id)?.values(for: id)
             MixerPaletteReader { palette, style in
-                MixerFrames(isPlaying: model.isSounding && !reduceMotion) { now in
-                    PadDrawing(x: place.x, y: place.y, track: id, spots: sounds.map(\.spot), palette: palette,
-                               wax: palette.wax(id, style: style), field: field,
-                               t: reduceMotion ? 0 : now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600),
-                               level: reduceMotion ? 0 : levels.level(id, at: now),
-                               wave: (reduceMotion ? nil : levels.wave(id, points: PadDrawing.points))
-                                   ?? MixerLevels.resting(id, sound: values, points: PadDrawing.points),
-                               isDragging: isDragging)
-                        .animation(isDragging || reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.25), value: place)
-                }
-                .background(palette.picture.color)
+                let wax = palette.wax(id, style: style)
+                WaxView(track: id, at: blob, radius: field.radius, sound: values ?? SoundValues(),
+                        spots: sounds.map { WaxView.Spot(at: field.point($0.spot), radius: field.small, sound: $0.values) },
+                        ground: palette.picture, wax: wax, deep: palette.shade(wax),
+                        isPlaying: model.isSounding, isDragging: isDragging, isWriting: model.isGenerating, levels: levels)
+                    .allowsHitTesting(false)
             }
             .overlay { names(in: field, blob: blob) }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -56,7 +52,7 @@ struct CharacterPad: View {
             })
             #if os(macOS)
             .overlay {
-                Color.clear.frame(width: field.radius * 2.5, height: field.radius * 2.5)
+                Color.clear.frame(width: field.radius * 2.8, height: field.radius * 2.8)
                     .saudadeFocusRing(focused, in: Circle(), onStage: true)
                     .position(blob)
                     .animation(isDragging || reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.25), value: place)
@@ -109,10 +105,10 @@ struct CharacterPad: View {
     /// Each ready-made sound's name under its spot; the one the blob is on is covered by it.
     private func names(in field: Field, blob: CGPoint) -> some View {
         ForEach(sounds, id: \.name) { sound in
-            let at = field.point(sound.spot), isCovered = hypot(at.x - blob.x, at.y + 16 - blob.y) < field.radius * 1.25
+            let at = field.point(sound.spot), isCovered = hypot(at.x - blob.x, at.y + field.under - blob.y) < field.radius * 1.35
             Text(verbatim: sound.title).saudadeFont(.caption).foregroundStyle(Color.sgInk2)
                 .lineLimit(1).fixedSize().dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .position(x: at.x, y: at.y + 16)
+                .position(x: at.x, y: at.y + field.under)
                 .opacity(isCovered ? 0 : 1)
         }
         .allowsHitTesting(false)
@@ -123,6 +119,10 @@ struct CharacterPad: View {
     struct Field: Equatable {
         let size: CGSize
         var radius: CGFloat { min(min(size.width, size.height) * 0.17, 64) }
+        /// Of a ready-made sound.
+        var small: CGFloat { radius * 0.27 }
+        /// From its middle down to its name.
+        var under: CGFloat { small * 1.35 + 9 }
         private var inset: CGSize { CGSize(width: radius * 1.45, height: radius * 1.45) }
         private var room: CGSize { CGSize(width: max(size.width - 2 * inset.width, 1), height: max(size.height - 2 * inset.height, 1)) }
         func point(_ place: TrackSound.Place) -> CGPoint {
@@ -131,88 +131,6 @@ struct CharacterPad: View {
         func place(_ point: CGPoint) -> TrackSound.Place {
             TrackSound.Place(x: Double((point.x - inset.width) / room.width), y: Double(1 - (point.y - inset.height) / room.height))
         }
-    }
-}
-
-/// The picture on the pad. Animatable, so the blob flows to a sound that was picked.
-private struct PadDrawing: View, Animatable {
-    var x: Double
-    var y: Double
-    let track: TrackID
-    let spots: [TrackSound.Place]
-    let palette: MixerPalette
-    let wax: SaudadeRGBA
-    let field: CharacterPad.Field
-    let t: Double
-    let level: Double
-    let wave: [Double]
-    let isDragging: Bool
-
-    static let points = 48
-
-    nonisolated var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(x, y) }
-        set { x = newValue.first; y = newValue.second }
-    }
-
-    var body: some View {
-        Canvas { ctx, size in
-            let at = field.point(TrackSound.Place(x: x, y: y)), r = field.radius * (1 + 0.1 * level + (isDragging ? 0.06 : 0))
-            // The ready-made sounds, to aim for.
-            for spot in spots {
-                let p = field.point(spot)
-                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(palette.sunk.mixed(with: wax, 0.35).color))
-            }
-            // The wave runs across the pad at the blob's height, and its light around it.
-            let line = Self.curve(wave.indices.map { i in
-                CGPoint(x: size.width * Double(i) / Double(wave.count - 1), y: at.y - wave[i] * size.height * (0.05 + 0.08 * level))
-            })
-            ctx.stroke(line, with: .color(wax.color.opacity(0.35)), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            ctx.fill(Path(CGRect(origin: .zero, size: size)),
-                     with: .radialGradient(Gradient(colors: [wax.color.opacity(0.28 + 0.25 * level), wax.color.opacity(0)]),
-                                           center: at, startRadius: r * 0.5, endRadius: r * 2.4))
-            let body = blob(at: at, r: r), dark = wax.mixed(with: .black, 0.4).color
-            ctx.fill(body.offsetBy(dx: 0, dy: r * 0.08), with: .color(dark))
-            ctx.fill(body, with: .linearGradient(Gradient(stops: [.init(color: wax.mixed(with: .white, 0.65).color, location: 0),
-                                                                  .init(color: wax.color, location: 0.35),
-                                                                  .init(color: wax.mixed(with: palette.deep, 0.3).color, location: 1)]),
-                                                 startPoint: CGPoint(x: at.x, y: at.y - r), endPoint: CGPoint(x: at.x, y: at.y + r)))
-            ctx.translateBy(x: at.x - r * 0.36, y: at.y - r * 0.52)
-            ctx.rotate(by: .degrees(-28))
-            ctx.fill(Path(ellipseIn: CGRect(x: -r * 0.22, y: -r * 0.1, width: r * 0.44, height: r * 0.2)), with: .color(.white.opacity(0.75)))
-        }
-    }
-
-    /// A drop whose edge is the wave, softened: there and back again, so it closes without a seam.
-    private func blob(at c: CGPoint, r: CGFloat) -> Path {
-        let reach = 4, last = wave.count - 1
-        func softened(_ w: [Double]) -> [Double] {
-            w.indices.map { i in
-                let near = w[max(i - reach, 0)...min(i + reach, last)]
-                return near.reduce(0, +) / Double(near.count)
-            }
-        }
-        let soft = softened(softened(wave))
-        let steps = 120
-        let edge = (0..<steps).map { i -> CGPoint in
-            let along = Double(i) / Double(steps), there = (1 - abs(2 * along - 1)) * Double(last)
-            let k = min(Int(there), last - 1), w = soft[k] + (soft[k + 1] - soft[k]) * (there - Double(k))
-            let a = along * 2 * .pi
-            let q = r * (1 + 0.16 * w + 0.035 * sin(a * 2 + t * 1.7))
-            return CGPoint(x: c.x + cos(a + t * 0.35) * q, y: c.y + sin(a + t * 0.35) * q)
-        }
-        return Self.curve(edge, isClosed: true)
-    }
-
-    /// Bends from the middle of one stretch to the middle of the next, so nothing has a corner.
-    private static func curve(_ points: [CGPoint], isClosed: Bool = false) -> Path {
-        func middle(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
-        var p = Path()
-        guard let first = points.first, let last = points.last, points.count > 2 else { return p }
-        p.move(to: isClosed ? middle(last, first) : first)
-        for i in points.indices.dropLast() { p.addQuadCurve(to: middle(points[i], points[i + 1]), control: points[i]) }
-        if isClosed { p.addQuadCurve(to: middle(last, first), control: last); p.closeSubpath() } else { p.addLine(to: last) }
-        return p
     }
 }
 

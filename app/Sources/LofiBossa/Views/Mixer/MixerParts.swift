@@ -1,6 +1,6 @@
 import SwiftUI
 
-// What the Mixer is drawn with on every device: the lava lamps, the bead meters, the pan track and
+// What the Mixer is drawn with on every device: the lamps of wax, the level ladders, the pan track and
 // the small waves. They follow the window's appearance, as the stage does; the iPhone's rows force
 // dark, as its track cards do.
 
@@ -37,6 +37,15 @@ struct MixerPalette: Equatable {
         sunk = pick("#2D2650", "#17434A", "#DCD5F2", "#E9DEBF")
         picture = pick("#0D0A1B", "#05181B", "#ECE7FA", "#F5ECD5")
         deep = pick("#4A2BC0", "#0E6F62", "#2A1580", "#0A4A42")
+    }
+
+    /// The shade of a wax colour in its own hue, as thick wax has.
+    func shade(_ wax: SaudadeRGBA) -> SaudadeRGBA {
+        let grey = (wax.red + wax.green + wax.blue) / 3
+        func richer(_ c: Double) -> Double { min(max(grey + (c - grey) * 2.4, 0), 1) * 0.55 }
+        var c = wax
+        (c.red, c.green, c.blue) = (richer(wax.red), richer(wax.green), richer(wax.blue))
+        return c.mixed(with: deep, 0.1)
     }
 
     /// A track's wax; nil: the song's.
@@ -79,7 +88,8 @@ struct MixerCard: ViewModifier {
 @MainActor final class MixerLevels {
     private let model: ProjectViewModel
     private var shown: [TrackID?: (level: Double, at: Date)] = [:]
-    private var waves: [TrackID: [Double]] = [:]
+    private struct Asked: Hashable { let track: TrackID; let points: Int }
+    private var waves: [Asked: (heights: [Double], at: TimeInterval)] = [:]
     private var spectra: [TrackID: [Double]] = [:]
 
     init(_ model: ProjectViewModel) { self.model = model }
@@ -101,12 +111,15 @@ struct MixerCard: ViewModifier {
     }
 
     /// `points` heights (-1...1) of the wave a track makes now. Between two notes the last one
-    /// dies away. Ask once a frame; nil when nothing plays.
+    /// dies away; nil when nothing plays.
     func wave(_ id: TrackID, points: Int) -> [Double]? {
-        guard model.isSounding, let samples = model.audio.wave(of: id, count: 2048) else { waves[id] = nil; return nil }
-        let last = waves[id].flatMap { $0.count == points ? $0 : nil } ?? [Double](repeating: 0, count: points)
-        let now = Self.picture(of: samples, points: points) ?? last.map { $0 * 0.93 }
-        waves[id] = now
+        let asked = Asked(track: id, points: points), time = ProcessInfo.processInfo.systemUptime, last = waves[asked]
+        guard model.isSounding else { waves[asked] = nil; return nil }
+        // Another view asked for it in this frame.
+        if let last, time - last.at < 0.012 { return last.heights }
+        guard let samples = model.audio.wave(of: id, count: 2048) else { waves[asked] = nil; return nil }
+        let now = Self.picture(of: samples, points: points) ?? last?.heights.map { $0 * 0.93 } ?? [Double](repeating: 0, count: points)
+        waves[asked] = (now, time)
         return now
     }
 
@@ -350,10 +363,10 @@ private struct MixerControl: ViewModifier {
     }
 }
 
-// MARK: - Lava lamp fader
+// MARK: - Lamp fader
 
-/// Volume as a lava lamp: the pool is how loud the track is set, and blobs break off and rise as
-/// it plays. Muted, the wax is dull and still.
+/// Volume as a lamp of wax: the pool is how loud the track is set, and its surface is the wave the
+/// track makes. Muted, the wax is dull and still.
 struct LavaLampFader: View {
     let title: String
     let track: TrackID
@@ -374,8 +387,8 @@ struct LavaLampFader: View {
             MixerPaletteReader { palette, style in
                 MixerFrames(isPlaying: isPlaying) { now in
                     Canvas { ctx, size in
-                        let t = reduceMotion ? 0 : now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
-                        draw(&ctx, size: size, surface: surface, t: t, level: levels.level(track, at: now),
+                        draw(&ctx, size: size, surface: surface, level: levels.level(track, at: now),
+                             wave: isPlaying && !reduceMotion ? levels.wave(track, points: WaxRenderer.wavePoints) : nil,
                              palette: palette, wax: palette.wax(track, style: style))
                     }
                 }
@@ -411,66 +424,50 @@ struct LavaLampFader: View {
         return p
     }
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize, surface: CGFloat, t: Double, level: Double,
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize, surface: CGFloat, level: Double, wave: [Double]?,
                       palette: MixerPalette, wax: SaudadeRGBA) {
-        let glass = glass(size), x = size.width / 2, dark = wax.mixed(with: palette.deep, 0.55)
+        let glass = glass(size), x = size.width / 2
         ctx.fill(glass, with: .color(palette.sunk.color))
         var inside = ctx
         inside.clip(to: glass)
-        if isAudible && !reduceMotion && level > 0.02 {
-            let room = surface - 13
-            for i in 0..<5 {
-                let q = (t * (0.13 + Double(i) * 0.021) + Double(i) * 0.23).truncatingRemainder(dividingBy: 1)
-                let r = (3 + Double(i % 3) * 2.4) * (0.45 + 0.95 * level) * (1 - q * 0.5)
-                guard room > 24, r > 1 else { continue }
-                let y = surface - 11 - r - q * (room - 14) * (0.35 + 0.65 * level)
-                guard y > 5 + r else { continue }
-                var blob = inside
-                blob.opacity = min((1 - q) * 3, 1) * min(level * 5, 1)
-                let bx = x + (Double(i) - 2) * size.width * 0.09 + 4 * sin(t * 1.3 + Double(i) * 2)
-                blob.fill(Path(ellipseIn: CGRect(x: bx - r, y: y - r + 1.5, width: r * 2, height: r * 2)), with: .color(dark.color))
-                blob.fill(Path(ellipseIn: CGRect(x: bx - r, y: y - r, width: r * 2, height: r * 2)), with: .color(wax.color))
-            }
+        // The surface is the wave the instrument makes: flat while it is silent, and as round or as
+        // sharp as its sound.
+        let reach = reduceMotion || !isAudible ? 0 : min(4 + 16 * level, max(surface - 10, 0)) + (isDragging ? 2 : 0)
+        let count = max(wave?.count ?? 0, 2)
+        var pool = Path()
+        pool.move(to: CGPoint(x: 0, y: size.height))
+        for i in 0..<count {
+            let along = Double(i) / Double(count - 1), height = wave.map { $0[i] } ?? 0
+            pool.addLine(to: CGPoint(x: size.width * along, y: surface - reach * height))
         }
-        let swell = reduceMotion || !isAudible ? 0 : 1.5 + 3 * level + (isDragging ? 1.5 : 0)
-        func pool(_ lift: CGFloat) -> Path {
-            var p = Path()
-            p.move(to: CGPoint(x: 0, y: size.height))
-            for i in 0...24 {
-                let px = size.width * CGFloat(i) / 24
-                p.addLine(to: CGPoint(x: px, y: surface - lift + swell * sin(px * 0.13 + t * 2.6)))
-            }
-            p.addLine(to: CGPoint(x: size.width, y: size.height))
-            p.closeSubpath()
-            return p
-        }
+        pool.addLine(to: CGPoint(x: size.width, y: size.height))
+        pool.closeSubpath()
+        let full = isAudible ? wax : palette.sunk.mixed(with: wax, 0.3)
+        inside.fill(pool, with: .color(full.color))
         if isAudible {
-            inside.fill(pool(4), with: .color(wax.mixed(with: .white, 0.4).color))
-            inside.fill(pool(0), with: .linearGradient(Gradient(colors: [wax.color, dark.color]), startPoint: CGPoint(x: 0, y: surface),
-                                                       endPoint: CGPoint(x: 0, y: size.height)))
-        } else {
-            inside.fill(pool(0), with: .color(palette.sunk.mixed(with: wax, 0.3).color))
+            // Thicker, so darker, towards the bottom: in even layers, like wax poured in turns.
+            let shade = palette.shade(wax), layers = 5
+            for layer in 1...layers {
+                let top = surface + 20 + (size.height - surface - 20) * CGFloat(layer - 1) / CGFloat(layers)
+                inside.fill(Path(CGRect(x: 0, y: top, width: size.width, height: size.height - top)),
+                            with: .color(shade.color.opacity(0.13)))
+            }
         }
         if palette.appearance == .darkHighContrast || palette.appearance == .lightHighContrast {
             ctx.stroke(glass, with: .color(.sgLineStrong), lineWidth: 1)
         }
         // The grip, as wide as the glass where it is.
         let grip = Self.grip(size, surface: surface)
-        func bar(_ y: CGFloat) -> Path { Path(roundedRect: CGRect(x: x - grip / 2, y: y, width: grip, height: 15), cornerRadius: 7.5) }
-        ctx.fill(bar(surface - 6), with: .color(SaudadeRGBA(hex: "#A9A2C4").color))
-        ctx.fill(bar(surface - 9), with: .color(.white))
-        for d in [-6.0, 0, 6] {
-            ctx.fill(Path(roundedRect: CGRect(x: x + d - 1, y: surface - 5, width: 2, height: 7), cornerRadius: 1),
-                     with: .color(wax.mixed(with: .black, 0.35).color))
-        }
+        ctx.fill(Path(roundedRect: CGRect(x: x - grip / 2, y: surface - 6, width: grip, height: 12), cornerRadius: 4), with: .color(.white))
+        ctx.fill(Path(CGRect(x: x - grip / 2 + 6, y: surface - 0.75, width: max(grip - 12, 0), height: 1.5)), with: .color(palette.shade(wax).color))
     }
 }
 
 // MARK: - Meter
 
-/// The level as a string of beads, up a channel or along a row. The last ones turn white by night
-/// and dark by day.
-struct BeadMeter: View {
+/// The level as a ladder of thin lines, up a channel or along a row. The last ones turn white by
+/// night and dark by day.
+struct LevelLadder: View {
     /// nil: the whole song.
     let track: TrackID?
     let axis: Axis
@@ -484,14 +481,14 @@ struct BeadMeter: View {
             MixerFrames(isPlaying: isPlaying) { now in
                 Canvas { ctx, size in
                     let up = axis == .vertical, length = up ? size.height : size.width, across = up ? size.width : size.height
-                    let count = max(6, Int(length / 13)), step = length / CGFloat(count)
+                    let count = max(6, Int(length / 6)), step = length / CGFloat(count)
                     let lit = levels.level(track, at: now) * Double(count)
                     for i in 0..<count {
-                        let on = lit > Double(i) + 0.3, along = (CGFloat(i) + 0.5) * step, long = step - 4
-                        let rect = up ? CGRect(x: 0.5, y: length - along - min(across, long) / 2, width: across - 1, height: min(across, long))
-                            : CGRect(x: along - long / 2, y: 0.5, width: long, height: across - 1)
-                        let bead = up ? Path(ellipseIn: rect) : Path(roundedRect: rect, cornerRadius: across / 2)
-                        ctx.fill(bead, with: .color(!on ? palette.sunk.color : Double(i) >= Double(count) * 0.82 ? hot : wax.color))
+                        let on = lit > Double(i) + 0.3, along = (CGFloat(i) + 0.5) * step, thick: CGFloat = 2.5
+                        let rect = up ? CGRect(x: 0, y: length - along - thick / 2, width: across, height: thick)
+                            : CGRect(x: along - thick / 2, y: 0, width: thick, height: across)
+                        let line = Path(roundedRect: rect, cornerRadius: 1)
+                        ctx.fill(line, with: .color(!on ? palette.sunk.color : Double(i) >= Double(count) * 0.82 ? hot : wax.color))
                     }
                 }
             }
@@ -502,7 +499,7 @@ struct BeadMeter: View {
 
 // MARK: - Wave
 
-/// The sound of a track as a rope of wax: what it plays now, or a calm wave when nothing does.
+/// The sound of a track as a line: what it plays now, or a calm wave when nothing does.
 struct SoundWaveView: View {
     let track: TrackID
     let isAudible: Bool
@@ -524,10 +521,10 @@ struct SoundWaveView: View {
                     let heights = live ?? (isPlaying && !reduceMotion ? [Double](repeating: 0, count: points)
                                                                       : MixerLevels.resting(track, sound: sound, points: points))
                     let left: CGFloat = 9, reach = size.height / 2 - thickness - 1, width = size.width - 2 * left
-                    func rope(_ dy: CGFloat) -> Path {
+                    func rope() -> Path {
                         let at = heights.enumerated().map { i, h -> CGPoint in
                             let along = Double(i) / Double(points - 1)
-                            return CGPoint(x: left + width * along, y: size.height / 2 + dy - reach * h * min(1, sin(.pi * along) * 1.7))
+                            return CGPoint(x: left + width * along, y: size.height / 2 - reach * h * min(1, sin(.pi * along) * 1.7))
                         }
                         // Through the middles, so the corners are round.
                         var p = Path()
@@ -540,12 +537,36 @@ struct SoundWaveView: View {
                         return p
                     }
                     let line = StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round)
-                    ctx.stroke(rope(thickness * 0.28), with: .color(color.mixed(with: .black, 0.45).color), style: line)
-                    ctx.stroke(rope(0), with: .color(color.color), style: line)
+                    ctx.stroke(rope(), with: .color(color.color), style: line)
                 }
             }
             .background(palette.picture.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
+        .accessibilityHidden(true)
+    }
+}
+
+/// What a track's sound looks like (see `WaxBody`), on its channel: it lives with the music.
+struct TrackBody: View {
+    let model: ProjectViewModel
+    let id: TrackID
+    let isAudible: Bool
+    let levels: MixerLevels
+    let radius: CGFloat
+
+    var body: some View {
+        MixerPaletteReader { palette, style in
+            let wax = palette.wax(id, style: style)
+            GeometryReader { geo in
+                WaxView(track: id, at: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2), radius: radius,
+                        sound: model.shownSound(id)?.values(for: id) ?? SoundValues(),
+                        ground: palette.picture, wax: wax, deep: palette.shade(wax), isPlaying: model.isPlaying, isAudible: isAudible,
+                        isSmall: true, isWriting: model.isGenerating, rings: 0.4, levels: levels)
+            }
+            .background(palette.picture.color)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
@@ -594,13 +615,12 @@ struct PanTrack: View {
                     ctx.fill(Path(roundedRect: CGRect(x: 1, y: m - 5, width: size.width - 2, height: 10), cornerRadius: 5), with: .color(palette.sunk.color))
                     if abs(x - middle) > 3 {
                         ctx.fill(Path(CGRect(x: min(x, middle), y: m - 5, width: abs(x - middle), height: 10)),
-                                 with: .color(wax.mixed(with: palette.deep, 0.35).color))
+                                 with: .color(palette.shade(wax).color))
                     }
                     ctx.fill(Path(roundedRect: CGRect(x: middle - 1, y: m - 12, width: 2, height: 24), cornerRadius: 1), with: .color(.sgInk2.opacity(0.6)))
                     let ball = CGRect(x: x - radius, y: m - radius, width: 2 * radius, height: 2 * radius)
-                    ctx.fill(Path(ellipseIn: ball.offsetBy(dx: 0, dy: 2)), with: .color(wax.mixed(with: .black, 0.45).color))
                     ctx.fill(Path(ellipseIn: ball), with: .color(wax.color))
-                    ctx.fill(Path(ellipseIn: CGRect(x: x - 5, y: m - 7, width: 6, height: 4)), with: .color(.white.opacity(0.55)))
+                    ctx.fill(Path(roundedRect: CGRect(x: x - 1, y: m - 5, width: 2, height: 10), cornerRadius: 1), with: .color(palette.shade(wax).mixed(with: .black, 0.3).color))
                 }
             }
             .modifier(MixerControl(title: title, value: $pan, range: -1...1, axis: .horizontal, length: length,
@@ -639,8 +659,7 @@ struct WaxVolumeSlider: View {
                     tube.fill(palette.sunk.color)
                     words.foregroundStyle(Color.sgInk)
                     ZStack(alignment: .leading) {
-                        LinearGradient(colors: [fill.color, fill.mixed(with: palette.deep, isAudible ? 0.35 : 0).color],
-                                       startPoint: .top, endPoint: .bottom)
+                        fill.color
                         words.foregroundStyle(isAudible ? SaudadeRGBA(hex: palette.appearance.isDark ? "#150D30" : "#FFFFFF").color : .sgInk)
                     }
                     .mask(alignment: .leading) { Rectangle().frame(width: x) }
