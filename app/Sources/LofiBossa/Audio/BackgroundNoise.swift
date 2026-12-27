@@ -71,6 +71,9 @@ final class BackgroundNoise {
         var ring: Float = 0, ringTone: Float = 0, ringPhase: Float = 0, ringPan: Float = 0.5, nextRing: Float = 1.5, ringsLeft = 0
         // a car going by, 0...1 of the way; above 1 there is none
         var pass: Float = 2, passSide = false, nextPass: Float = 5
+        /// What can be seen of it, both 0...1: how strong it is just now (a wave, a gust, a car near),
+        /// and a single event (a crackle).
+        var motion: Float = 0, event: Float = 0
     }
 
     private final class State {
@@ -82,6 +85,7 @@ final class BackgroundNoise {
         var right = Voice(seed: 0x85EB_CA6B)
         var scene = Scene()
         var control = Voice(seed: 0xC2B2_AE35)   // randomness for the scene
+        var motion: Float = 0, event: Float = 0
     }
 
     private let state = State()
@@ -98,12 +102,17 @@ final class BackgroundNoise {
         set { state.level = newValue }
     }
 
+    /// What is heard just now, for a picture that moves with it: 0 while silent.
+    var motion: (strength: Double, event: Double) { (Double(state.motion), Double(state.event)) }
+    func holdStill() { state.motion = 0; state.event = 0 }
+
     init() {
         let state = state
         node = AVAudioSourceNode { _, _, frameCount, bufferList in
             let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
             let left = buffers.first?.mData?.assumingMemoryBound(to: Float.self)
             let right = buffers.count > 1 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
+            var event: Float = 0
             for frame in 0..<Int(frameCount) {
                 // Fade to silence before switching sounds, then fade the new one in.
                 let switching = state.playing != state.target
@@ -117,10 +126,15 @@ final class BackgroundNoise {
                 if state.playing != .none && state.gain > 0.00001 {
                     (l, r) = Self.render(state.playing, &state.left, &state.right, &state.scene, &state.control)
                     l *= state.gain; r *= state.gain
+                    event = max(event, state.scene.event)
                 }
                 left?[frame] = l
                 (right ?? left)?[frame] = right == nil ? (l + r) / 2 : r
             }
+            // Quiet sounds move less, and nothing moves in silence. An event fades over a tenth of a second.
+            let heard = min(state.gain / 0.15, 1)
+            state.motion = state.playing == .none ? 0 : state.scene.motion * heard
+            state.event = max(event * heard, state.event * 0.88)
             return noErr
         }
     }
@@ -145,6 +159,7 @@ final class BackgroundNoise {
             }
             return (grey(&l), grey(&r))
         case .rain:
+            scene.motion = 1
             func rain(_ v: inout Voice) -> Float {
                 let w = v.white()
                 // the hiss of rainfall: pink noise without its lowest rumble
@@ -165,6 +180,7 @@ final class BackgroundNoise {
             // A gust level that wanders, setting how loud and how high the wind howls.
             if control.uniform() < 0.00005 { scene.gustTarget = 0.2 + 0.8 * control.uniform() }
             scene.gust += (scene.gustTarget - scene.gust) * 0.00003
+            scene.motion = scene.gust
             func wind(_ v: inout Voice) -> Float {
                 let w = v.white()
                 let body = v.bandPass(v.pink(w), frequency: 250 + 650 * scene.gust, q: 0.35)
@@ -180,6 +196,7 @@ final class BackgroundNoise {
             }
             let swell = pow(sin(.pi * scene.wavePhase), 2)
             let surf = max(0, sin(.pi * min(scene.wavePhase * 1.4, 1)) - 0.3) / 0.7
+            scene.motion = (surf + swell) / 2
             func ocean(_ v: inout Voice) -> Float {
                 let w = v.white()
                 v.lp += (0.06 + 0.25 * surf) * (v.pink(w) - v.lp)
@@ -214,6 +231,7 @@ final class BackgroundNoise {
                     }
                 }
             }
+            scene.motion = scene.gust
             func leaves(_ v: inout Voice) -> Float {
                 let w = v.white()
                 let rustle = v.bandPass(w, frequency: 3200, q: 0.9)
@@ -241,6 +259,8 @@ final class BackgroundNoise {
             scene.ringPhase += scene.ringTone * dt
             let log = scene.ring * sin(2 * .pi * scene.ringPhase)
             scene.ring *= 0.9993
+            scene.motion = scene.gust
+            scene.event = min(scene.snap * 2.2, 1)
             func flames(_ v: inout Voice) -> Float {
                 let w = v.white()
                 v.lp += 0.05 * (v.pink(w) - v.lp)
@@ -269,6 +289,7 @@ final class BackgroundNoise {
                 near = pow(max(sin(.pi * min(scene.pass, 1)), 0), 4)
             }
             let across = scene.passSide ? scene.pass : 1 - scene.pass
+            scene.motion = near
             func road(_ v: inout Voice, side: Float) -> Float {
                 let w = v.white(), pink = v.pink(w)
                 // The pitch falls as it goes by.
@@ -304,6 +325,7 @@ final class BackgroundNoise {
             scene.ringPhase += scene.ringTone * dt
             let cup = scene.ring * (sin(2 * .pi * scene.ringPhase) + 0.4 * sin(2 * .pi * 2.76 * scene.ringPhase))
             scene.ring *= 0.99975
+            scene.motion = 0.4 + 0.6 * scene.gust
             func steam(_ v: inout Voice) -> Float {
                 let w = v.white()
                 let hiss = v.bandPass(w, frequency: 1500, q: 1.1)
