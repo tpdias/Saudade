@@ -38,7 +38,7 @@ struct WaxView {
         view.colorPixelFormat = WaxRenderer.pixel
         view.depthStencilPixelFormat = WaxRenderer.depthPixel
         view.isPaused = true
-        view.enableSetNeedsDisplay = true
+        view.enableSetNeedsDisplay = false
         (view.layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         view.delegate = painter
         painter.view = view
@@ -130,23 +130,19 @@ extension WaxView: UIViewRepresentable {
         wake()
     }
 
+    /// Runs until a frame is on screen, and on while there is something to move.
     private func wake() {
         choose()
         guard let view, let renderer else { return }
-        // At rest the simplest one only finishes what it began.
-        let runs = !isStill && (renderer.quality.movesAtRest || wax.isPlaying || wax.isDragging || !isSettled)
         // The small ones of a page of many breathe slowly while nothing plays.
         let frames = wax.isSmall && !wax.isPlaying ? min(15, renderer.quality.framesPerSecond) : renderer.quality.framesPerSecond
         if view.preferredFramesPerSecond != frames { view.preferredFramesPerSecond = frames }
-        view.enableSetNeedsDisplay = !runs
-        view.isPaused = !runs
-        if !runs {
-            #if os(macOS)
-            view.needsDisplay = true
-            #else
-            view.setNeedsDisplay()
-            #endif
-        }
+        view.isPaused = false
+    }
+
+    /// At rest the simplest one only finishes what it began.
+    private func moves(_ quality: WaxQuality) -> Bool {
+        !isStill && (quality.movesAtRest || wax.isPlaying || wax.isDragging || !isSettled)
     }
 
     private var isSettled: Bool {
@@ -198,8 +194,8 @@ extension WaxView: UIViewRepresentable {
 
     func draw(in view: MTKView) {
         #if os(macOS)
-        // Behind another window nobody sees it. A single still picture is drawn all the same: nothing asks again.
-        guard view.isPaused || view.window?.occlusionState.contains(.visible) == true else { return }
+        // Behind another window nobody sees it.
+        guard view.window?.occlusionState.contains(.visible) == true else { return }
         #endif
         let now = CACurrentMediaTime()
         if isStill { settle() } else { move(min(max(now - (last ?? now), 0), 0.1)) }
@@ -250,7 +246,7 @@ extension WaxView: UIViewRepresentable {
             Task { @MainActor in self?.took(took, quality) }
         }
         buffer.commit()
-        if !isStill, !quality.movesAtRest, !wax.isPlaying, !wax.isDragging, isSettled { wake() }
+        if !moves(quality) { view.isPaused = true }
     }
 
     private func took(_ milliseconds: Double, _ drawn: WaxQuality) {

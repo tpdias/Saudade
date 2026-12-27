@@ -56,7 +56,7 @@ enum WaxQuality: Int, CaseIterable, Comparable {
 extension NoteEffectsMode {
     /// The part of the wax's pixels, along each side, that is drawn.
     var resolution: Double {
-        switch self { case .full: 1; case .subtle: 0.75; case .off: 0.5 }
+        switch self { case .full: 1; case .subtle: 0.75; case .off: 2.0 / 3 }
     }
 }
 

@@ -61,7 +61,7 @@ final class WaxTests: XCTestCase {
         }
         XCTAssertEqual(NoteEffectsMode.allCases.map { now(.full, $0) }, [.full, .light, .least])
         XCTAssertEqual(now(.least, .subtle), .least, "never heavier than the device can bear")
-        XCTAssertEqual(NoteEffectsMode.allCases.map(\.resolution), [1, 0.75, 0.5])
+        XCTAssertEqual(NoteEffectsMode.allCases.map(\.resolution), [1, 0.75, 2.0 / 3])
     }
 
     func testOnlyLastingSlownessMakesItLighter() {
