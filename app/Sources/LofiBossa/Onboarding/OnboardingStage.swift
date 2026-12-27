@@ -83,7 +83,7 @@ struct StagePlan: Equatable {
         }
         isSideBySide = false
         // It goes first when room is short: for large text, then the keyboard.
-        picture = hasLargeText || size.height < 440 ? 0 : size.height < 600 ? 88 : size.height * 0.22
+        picture = hasLargeText || size.height < 440 ? 0 : size.height < 720 ? 88 : size.height * (size.height > 1000 ? 0.42 : 0.22)
     }
 }
 
