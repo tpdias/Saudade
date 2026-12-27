@@ -65,6 +65,16 @@ final class TalkRenderTests: XCTestCase {
         try await draw("note-240", width: 240)
     }
 
+    func testAPartOfTheSong() async throws {
+        await model.chat.send("the part at 0:20 is too busy")
+        await model.chat.send(L("Silent"))
+        model.selectSection(track: .piano, from: 8, to: 16)
+        await model.chat.send("softer")
+        await model.chat.send("add a saxophone")
+        try await draw("part-240", width: 240)
+        try await draw("part-390-dark", width: 390, dark: true)
+    }
+
     func testAPlanAndASlider() async throws {
         await model.chat.send("something is missing")
         try await draw("plan-240", width: 240)
