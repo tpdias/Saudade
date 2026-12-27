@@ -10,6 +10,13 @@ struct MixState: Equatable {
         effects = song.effects
     }
 
+    /// The mix with one knob of the whole song at another value.
+    func setting(_ knob: WritableKeyPath<MixEffects, Double>, to value: Double) -> MixState {
+        var mix = self
+        mix.effects[keyPath: knob] = value
+        return mix
+    }
+
     /// Puts the mix back, keeping the notes. Tracks added since stay as they are.
     func apply(to song: inout SongSnapshot) {
         for i in song.tracks.indices {

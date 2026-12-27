@@ -8,7 +8,13 @@ protocol ChatResponding: AnyObject {
     /// `song` is `ChatContext`'s description; `earlier` the last few turns, oldest first.
     /// Throws `InterpretProblem`.
     func reply(to message: String, song: String, earlier: [String]) async throws -> ChatReply
+    /// What kind of message this is; nil when that can't be told.
+    func sort(_ message: String) async -> ChatRoute?
     func prewarm()
+}
+
+extension ChatResponding {
+    func sort(_ message: String) async -> ChatRoute? { nil }
 }
 
 /// The on-device model. Each message gets a fresh session carrying the song and the last few
@@ -56,6 +62,11 @@ final class ModelChatResponder: ChatResponding {
         }
     }
 
+    func sort(_ message: String) async -> ChatRoute? {
+        guard SongIdeaModel.isAvailable else { return nil }
+        return await ChatSort.byModel(message)
+    }
+
     private func ask(_ message: String, song: String, earlier: [String]) async throws -> ChatReply {
         let session = warm ?? LanguageModelSession(model: SongIdeaModel.model, instructions: Self.instructions)
         warm = nil
@@ -88,6 +99,8 @@ final class SongChat {
         let message: String
         var state: State = .thinking
         var reply = ""
+        /// An answer to a question, or to how the person is doing: nothing in the song changed.
+        var said: [ChatBlock] = []
         var outcome = ChatOutcome()
         var suggestions: [String] = []
         var question: String?
@@ -160,6 +173,19 @@ final class SongChat {
         turns.append(Turn(message: message))
         onTurnAdded?()
         let i = turns.count - 1
+        model.hearInTalk(nil)
+
+        // The words first: quicker, and they know the plain ones. The model sorts the rest.
+        var route = ChatSort.byWords(message)
+        if route == nil, let responder, modelReady() { route = await responder.sort(message) }
+        if let route, route.kind == .question || route.kind == .mood {
+            let answer = ChatAnswers.answer(to: route, about: model)
+            turns[i].said = answer.blocks
+            turns[i].reply = answer.spoken
+            turns[i].suggestions = answer.suggestions
+            turns[i].state = .answered
+            return
+        }
 
         var reply: ChatReply
         var keywords = false

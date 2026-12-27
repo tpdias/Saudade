@@ -24,6 +24,8 @@ struct SongEars: Equatable, Sendable {
         var start: Double
         var end: Double
 
+        /// Its notes from a low root up, to sound it.
+        var pitches: [Int] { (SongEars.shapes.first { $0.suffix == suffix }?.notes ?? [0]).map { 48 + root + $0 } }
         /// "Am7": what Talk works with.
         var name: String { NoteName.letters[root] + suffix }
         /// "Am7", "Lam7": as the reader's musicians write it.
@@ -73,7 +75,6 @@ struct SongEars: Equatable, Sendable {
     var length: Double
     /// The song's bars; stretches of `looseBar` seconds when it has no tempo.
     var bars: [ClosedRange<Double>]
-    var hasTempo: Bool { tempo != nil }
     var parts: [Part]
     /// One for each stretch whose notes clearly spell a chord; unclear bars are left out.
     var chords: [Chord]
@@ -174,7 +175,7 @@ struct SongEars: Equatable, Sendable {
 
     // MARK: Chords
 
-    private static let shapes: [(suffix: String, notes: [Int])] = [
+    fileprivate static let shapes: [(suffix: String, notes: [Int])] = [
         ("maj7", [0, 4, 7, 11]), ("m7", [0, 3, 7, 10]), ("7", [0, 4, 7, 10]), ("m7b5", [0, 3, 6, 10]),
         ("", [0, 4, 7]), ("m", [0, 3, 7]),
     ]
