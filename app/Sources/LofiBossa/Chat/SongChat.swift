@@ -141,6 +141,10 @@ final class SongChat {
         var isRestored = false
         /// The take it was about.
         var version: Version.ID?
+        /// The take its change to a part of the song made.
+        var madeVersion: Version.ID?
+        /// The moves among its suggestions: a tap does exactly that, whatever the words.
+        var offered: [ChatMove] = []
         /// What Talk learned from it, to unlearn on Undo.
         var learned: [TalkTaste.Key] = []
 
@@ -163,7 +167,7 @@ final class SongChat {
     @ObservationIgnored private var meetingTask: Task<Void, Never>?
     /// How fast a meeting goes: 1 in real time, 0 at once (tests).
     @ObservationIgnored var meetingPace = 1.0
-    @ObservationIgnored private weak var model: ProjectViewModel?
+    @ObservationIgnored private(set) weak var model: ProjectViewModel?
     /// Called the moment a message is added, before its reply (the tutorial's Talk callout
     /// steps aside then, so it never lands on the new message).
     @ObservationIgnored var onTurnAdded: (() -> Void)?
@@ -243,7 +247,7 @@ final class SongChat {
     }
 
     /// Moves offered in this chat already.
-    private var offeredMoves: Set<ChatMove.ID> { Set(turns.compactMap(\.plan).flatMap(\.moves).map(\.id)) }
+    private var offeredMoves: Set<ChatMove.ID> { Set(turns.flatMap { ($0.plan?.moves ?? []) + $0.offered }.map(\.id)) }
 
     // MARK: Learning
 
@@ -291,13 +295,16 @@ final class SongChat {
         let message = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxLength))
         guard !message.isEmpty, !isThinking, let model else { return }
         endMeeting()
+        let move = turns.last?.offered.first { $0.title == message }
         turns.append(Turn(message: message))
         onTurnAdded?()
         let i = turns.count - 1
+        model.markTalkChange(nil)
         turns[i].version = model.project.currentVersionID
         model.hearInTalk(nil)
         defer { save() }
 
+        if let move { return finish(i, reply: ChatReply(reply: "", changes: move.changes), keywords: false) }
         if BandMeeting.isAsked(message) {
             Explore.shared.tick(.ask)
             if !startMeeting(i) { offerPlan(i, for: []) }   // nobody has a remark to make
@@ -737,6 +744,12 @@ final class SongChat {
             // didn't make (a rewrite read back as "Softened the bass").
             turn.reply = (undid ? L("Took back the last change.") + " " : "") + Self.summary(of: outcome)
         }
+        if outcome.made.contains(where: { $0.asked != nil }) { turn.madeVersion = model.project.currentVersionID }
+        model.markTalkChange(outcome)
+        if turn.suggestions.isEmpty, outcome.confirmation == nil, !outcome.applied.isEmpty, model.mixBlocker == nil, let song = model.project.currentSnapshot {
+            turn.offered = MoveBook.next(after: outcome.realChanges, for: model, offered: offeredMoves, taste: taste)
+            turn.suggestions = [MoveBook.sameFor(outcome.realChanges, before: turns[..<i].suffix(2).flatMap(\.outcome.realChanges), in: song)].compactMap { $0 } + turn.offered.map(\.title)
+        }
         turns[i] = turn
         learn(from: i)
     }
@@ -873,16 +886,31 @@ final class SongChat {
         turns[i].declined = true
     }
 
-    // MARK: Fine-tuning
+    // MARK: Less and more
 
-    /// Moves the knob a turn changed, from its slider in the chat.
-    func tune(_ change: AppliedChange.ID, in id: Turn.ID, to value: Double) {
-        guard let model, let i = turns.firstIndex(where: { $0.id == id }), turns[i].canUndo,
-              let c = turns[i].outcome.applied.firstIndex(where: { $0.id == change }),
-              let knob = ChatKnob(turns[i].outcome.applied[c]) else { return }
-        knob.set(value, in: model)
-        turns[i].outcome.applied[c].after = ChatApplier.pct(value)
-        turns[i].outcome.applied[c].steps?.to = value
+    /// The newest card's Less and More: the same change made smaller or bigger, still one change.
+    func adjust(_ id: Turn.ID, _ nudge: ChatNudge) {
+        guard let model, let i = turns.firstIndex(where: { $0.id == id }), i == turns.count - 1 else { return }
+        let steps = steps(nudge, of: turns[i])
+        guard !steps.isEmpty else { return }
+        model.hearInTalk(nil)
+        for k in steps {
+            var change = turns[i].outcome.applied[k]
+            if let amount = change.amount(after: nudge) {
+                guard let old = turns[i].restorePoint?.currentSnapshot, ChatApplier.remake(&change, amount, from: old, in: model) else { continue }
+                turns[i].madeVersion = model.project.currentVersionID
+            } else {
+                guard let now = ChatApplier.value(of: change.action, on: change.track, in: model), let new = change.value(after: nudge, now: now) else { continue }
+                let done = model.hearTalkChange { ChatApplier.apply([change.action.set(change.track, to: new)], to: model) }
+                guard let made = done.made.first else { continue }
+                change.after = made.after
+                change.steps?.to = made.steps?.to ?? new
+            }
+            turns[i].outcome.applied[k] = change
+        }
+        turns[i].reply = Self.summary(of: turns[i].outcome)
+        model.markTalkChange(turns[i].outcome)
+        save()
     }
 
     // MARK: Confirming
@@ -929,6 +957,7 @@ final class SongChat {
         if let writing = model.rewritingTrack, rewrites.contains(writing) { model.cancelGenerate() }
         else if takes, model.isGenerating || model.isQueued { model.cancelGenerate() }
         model.restore(chatPoint: point)
+        model.markTalkChange(nil)
         save()
     }
 

@@ -213,6 +213,10 @@ struct PhoneTrackCard: View {
                     }
                     .opacity(isRewriting && model.rewritingRange == nil ? 0.2 : (track.isMuted ? 0.28 : 1))
                     .allowsHitTesting(false)
+                if let mark = model.talkMark, mark.tracks.contains(id) {
+                    TalkMarkFrame(text: mark.text, color: id.stageColor, ground: style.stage, x: CGFloat(mark.range.lowerBound / duration) * w,
+                                  width: CGFloat((mark.range.upperBound - mark.range.lowerBound) / duration) * w, laneWidth: w)
+                }
                 if hasSong && !model.isWritingStart {
                     Rectangle().fill(Color.playhead).frame(width: SaudadeStroke.playhead)
                         .offset(x: min(max(CGFloat(model.position / duration) * w - 1, 0), w - SaudadeStroke.playhead))
@@ -222,6 +226,7 @@ struct PhoneTrackCard: View {
                 overlayPill
                     .frame(width: w, height: geo.size.height)
             }
+            .animation(.easeOut(duration: 0.3), value: model.talkMark)
             .contentShape(Rectangle())
             .gesture(laneGesture(width: w))
         }

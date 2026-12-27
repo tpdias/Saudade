@@ -70,7 +70,7 @@ struct ChatReply: Equatable, Sendable {
     /// One or two short sentences, in the person's language.
     var reply: String
     var changes: [ChatChange] = []
-    /// Short follow-ups, shown as chips.
+    /// Short follow-ups, shown as chips: from the app's own answers, never written by the model.
     var suggestions: [String] = []
     /// Set when the request was unclear ("Which track carries the melody?").
     var question: String? = nil
@@ -112,8 +112,6 @@ struct ModelChatReply {
     var reply: String
     @Guide(description: "The changes asked for, in order. Empty if the request is unclear or not about the music", .maximumCount(4))
     var changes: [ModelChatChange]
-    @Guide(description: "Up to three short follow-up requests the person might want next, two to four words each, in their language", .maximumCount(3))
-    var suggestions: [String]
     @Guide(description: "A short question only when the request is unclear, such as which track; otherwise empty")
     var question: String
     @Guide(description: "Two to four short answers to the question; empty without a question", .maximumCount(4))
@@ -123,7 +121,6 @@ struct ModelChatReply {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         return ChatReply(reply: reply.trimmingCharacters(in: .whitespacesAndNewlines),
                          changes: changes.compactMap(\.change),
-                         suggestions: suggestions.filter { !$0.isEmpty },
                          question: q.isEmpty ? nil : q,
                          choices: q.isEmpty ? [] : choices.filter { !$0.isEmpty })
     }

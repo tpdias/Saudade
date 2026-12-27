@@ -824,12 +824,12 @@ final class ProjectViewModel {
 
     /// Talk's change to a part of the song, on one instrument or several, as one version.
     /// False when the notes can't be changed now, or nothing in them would change.
-    func changePart(_ range: ClosedRange<Double>, of tracks: [TrackID], title: String, _ change: ([Note]) -> [Note]) -> Bool {
+    func changePart(_ range: ClosedRange<Double>, of tracks: [TrackID], title: String, _ change: (Track) -> [Note]) -> Bool {
         if isPianoRollOpen { closeEditor() }
         guard canEditSections, var snapshot = project.currentSnapshot else { return false }
         var changed: Set<TrackID> = []
         for i in snapshot.tracks.indices where tracks.contains(snapshot.tracks[i].id) {
-            let new = change(snapshot.tracks[i].notes)
+            let new = change(snapshot.tracks[i])
             if new != snapshot.tracks[i].notes { snapshot.tracks[i].notes = new; changed.insert(snapshot.tracks[i].id) }
         }
         guard let first = tracks.first(where: changed.contains) else { return false }
@@ -1272,7 +1272,7 @@ final class ProjectViewModel {
         let waits = changesOnTheBar && isPlaying
         if waits { changeIsComing = true }
         let outcome = change()
-        let heard = outcome.realChanges.filter { $0.kind == .mix && $0.action != .rename }
+        let heard = outcome.realChanges.filter { $0.kind == .mix && $0.action != .rename && $0.asked == nil }   // a part has its mark
         let lanes = heard.contains { $0.track == nil } ? displayedSnapshot?.tracks.map(\.id) ?? [] : heard.compactMap(\.track)
         coming?.cancel()
         coming = Task { [weak self] in
@@ -1290,6 +1290,26 @@ final class ProjectViewModel {
             if !Task.isCancelled { self.flashing = [] }
         }
         return outcome
+    }
+
+    /// The part of the song Talk changed last, framed on its lanes until something else happens.
+    private(set) var talkMark: TalkMark?
+    @ObservationIgnored private var unmarking: Task<Void, Never>?
+
+    func markTalkChange(_ outcome: ChatOutcome?) {
+        unmarking?.cancel()
+        talkMark = nil
+        let parts = outcome?.realChanges.filter { $0.kind == .mix && $0.asked?.part != nil } ?? []
+        guard let first = parts.first, let range = first.asked?.part, let text = first.after, let song = displayedSnapshot else { return }
+        // Several instruments in one message share the part; the words are said once per kind of change.
+        let same = parts.filter { $0.asked?.part == range && $0.after == text }
+        talkMark = TalkMark(tracks: same.contains { $0.track == nil } ? Set(song.tracks.filter { !$0.isMuted }.map(\.id)) : Set(same.compactMap(\.track)), range: range, text: text)
+        let shown = timeline
+        if range.lowerBound < shown.start || range.lowerBound >= shown.end(duration: duration) { scrollTimeline(by: range.lowerBound - shown.start) }
+        unmarking = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.talkMark = nil }
+        }
     }
 
     /// The rest of the band while the tutorial's note is moved: at half, so the note is heard.

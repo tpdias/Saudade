@@ -205,7 +205,7 @@ extension ChatFollowUp {
                 if let (steps, now) = knob {
                     let way: Double = steps.to - steps.origin == 0 ? (steps.to > steps.from ? 1 : -1) : steps.to > steps.origin ? 1 : -1
                     let size = max(abs(steps.to - steps.from) * (little ? 0.5 : 1), change.action.smallestStep)
-                    out.append(set(change.action, change.track, to: now + way * size))
+                    out.append(change.action.set(change.track, to: now + way * size))
                 } else if change.action == .rewrite {
                     out.append(ChatChange(action: .rewrite, track: change.track, direction: .set))
                 } else if change.action == .background, model.currentEffects.background.isOn {
@@ -214,13 +214,13 @@ extension ChatFollowUp {
             case .tooMuch:
                 guard let (steps, now) = knob else { continue }
                 let half = (steps.origin + now) / 2
-                out.append(set(change.action, change.track, to: abs(now - steps.origin) <= change.action.smallestStep ? steps.origin : half))
+                out.append(change.action.set(change.track, to: abs(now - steps.origin) <= change.action.smallestStep ? steps.origin : half))
             case .same(let tracks):
                 guard change.track != nil || [.warmth, .reverb, .busyness, .noteLength].contains(change.action) else { continue }
                 for track in tracks where track != change.track {
                     if let (steps, now) = knob {
                         let old = ChatApplier.value(of: change.action, on: track, in: model) ?? 0
-                        out.append(set(change.action, track, to: old + now - steps.origin))
+                        out.append(change.action.set(track, to: old + now - steps.origin))
                     } else if [.mute, .unmute, .rewrite].contains(change.action) {
                         out.append(ChatChange(action: change.action, track: track, direction: .set))
                     } else if change.action == .sound {
@@ -232,15 +232,4 @@ extension ChatFollowUp {
         }
         return out.isEmpty ? nil : out
     }
-
-    private static func set(_ action: ChatAction, _ track: TrackID?, to value: Double) -> ChatChange {
-        // The applier reads 0...1, BPM and decibels as they are.
-        let low = action.soundControl?.range.lowerBound ?? 0
-        let text = action == .tempo ? "\(Int(value.rounded()))" : String(format: "%.2f", max(value, low))
-        return ChatChange(action: action, track: track, direction: .set, value: text)
-    }
-}
-
-private extension ChatAction {
-    var smallestStep: Double { self == .tempo ? 2 : (soundControl?.range.upperBound ?? 1) > 1 ? 1 : 0.05 }
 }
