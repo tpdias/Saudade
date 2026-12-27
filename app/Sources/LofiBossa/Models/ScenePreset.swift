@@ -35,7 +35,7 @@ struct ScenePreset: Identifiable, Hashable {
         ScenePreset(name: "Cozy fireplace", glyph: .moodCozyFireplace, blurb: "Very slow and soft, muffled and close.",
                     style: .lofi, tempo: 64, key: "E minor", busyness: 0.2, noteLength: 0.8, groove: 0.3, dynamics: 0.25,
                     effects: MixEffects(warmth: 0.9, reverb: 0.5, vinyl: 0.6, wobble: 0.6, pump: 0.2, tape: 0.7,
-                                       background: BackgroundSound(ambience: .brown, level: 0.3))),
+                                       background: BackgroundSound(ambience: .fire, level: 0.45))),
     ]
 }
 

@@ -42,9 +42,9 @@ enum IdeaDensity: String, CaseIterable, Sendable { case sparse, medium, full }
 enum IdeaNoteFeel: String, CaseIterable, Sendable { case short, mixed, long }
 enum IdeaTexture: String, CaseIterable, Sendable { case clean, dusty, wornTape }
 
-/// The sound under the song. `fireplace` plays as brown noise (the app synthesizes its sounds).
+/// The sound under the song.
 enum IdeaPlace: String, CaseIterable, Sendable {
-    case none, rain, forest, wind, ocean, fireplace
+    case none, rain, forest, wind, ocean, fireplace, road, kitchen
 
     var background: BackgroundSound {
         switch self {
@@ -53,7 +53,9 @@ enum IdeaPlace: String, CaseIterable, Sendable {
         case .forest: BackgroundSound(ambience: .forest, level: 0.4)
         case .wind: BackgroundSound(ambience: .wind, level: 0.35)
         case .ocean: BackgroundSound(ambience: .ocean, level: 0.4)
-        case .fireplace: BackgroundSound(ambience: .brown, level: 0.3)
+        case .fireplace: BackgroundSound(ambience: .fire, level: 0.45)
+        case .road: BackgroundSound(ambience: .road, level: 0.4)
+        case .kitchen: BackgroundSound(ambience: .kitchen, level: 0.45)
         }
     }
 }
