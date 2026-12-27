@@ -164,14 +164,14 @@ final class LofiBossaUITests: XCTestCase {
         app.launch()
     }
 
-    func testAccessibilityAuditOfTheTutorialsWelcomeCard() throws {
+    func testAccessibilityAuditOfTheTutorialsFirstStep() throws {
         relaunchOnTutorialStep(1)
-        XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 10), "no tutorial card")
-        try audit("tutorial: welcome")
+        XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 10), "no tutorial")
+        try audit("tutorial: what do you miss")
     }
 
     func testAccessibilityAuditOfTheTutorialsNoteStep() throws {
-        relaunchOnTutorialStep(6)
+        relaunchOnTutorialStep(4)
         XCTAssertTrue(app.buttons["onboarding-next"].waitForExistence(timeout: 15), "the note step didn't show")
         XCTAssertTrue(app.buttons["roll-done"].exists, "the piano roll isn't open on the note step")
         try audit("tutorial: note")

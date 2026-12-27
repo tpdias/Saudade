@@ -35,15 +35,19 @@ struct OfflineBanner: View {
     let reason: String?
     let onRestart: () -> Void
     let onShowLog: () -> Void
+    @Environment(AppSession.self) private var session: AppSession?
 
     var body: some View {
-        StatusBanner(.caution, Text("Saudade can't write new music right now."),
-                     action: .init("Try Again", identifier: "generator-restart", perform: onRestart),
-                     secondaryAction: .init("Details", perform: onShowLog)) {
-            Text(reason ?? L("Your songs still play and edit."))
-                .saudadeFont(.caption)
-                .foregroundStyle(Color.ink2)
-                .fixedSize(horizontal: false, vertical: true)
+        // The tutorial has said so itself, and needs the room.
+        if session?.onboarding.isRunning != true {
+            StatusBanner(.caution, Text("Saudade can't write new music right now."),
+                         action: .init("Try Again", identifier: "generator-restart", perform: onRestart),
+                         secondaryAction: .init("Details", perform: onShowLog)) {
+                Text(reason ?? L("Your songs still play and edit."))
+                    .saudadeFont(.caption)
+                    .foregroundStyle(Color.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

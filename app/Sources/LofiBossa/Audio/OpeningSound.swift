@@ -1,13 +1,12 @@
 import AVFoundation
 
-/// The tutorial's first sound: soft rain and vinyl crackle, from the moment Start is pressed until
-/// the first song plays over it. Made on the spot like the songs' own (`BackgroundNoise`,
+/// The tutorial's first sound: the chosen place (rain, the sea, a fire) and vinyl crackle, from the
+/// first choice until the song plays over it. Made on the spot like the songs' own (`BackgroundNoise`,
 /// `VinylNoise`), with an engine of its own, as there is no song yet.
 ///
 /// It is only atmosphere: if the audio can't start, the tutorial goes on in silence.
 @MainActor
 final class OpeningSound {
-    static let rainLevel: Float = 0.5
     static let vinylLevel: Float = 0.5
     /// Seconds to come in, and to go once the song plays.
     static let fadeIn = 1.5, fadeOut = 2.5
@@ -15,13 +14,21 @@ final class OpeningSound {
     /// Asked for and not yet told to stop.
     private(set) var isOn = false
     private var engine: AVAudioEngine?
+    private let place = BackgroundNoise(), crackle = VinylNoise()
     private var fade: Task<Void, Never>?
 
-    func start() {
+    /// What is heard behind the crackle.
+    var ambience: Ambience { place.ambience }
+
+    /// Fades in, or changes to another place.
+    func play(_ background: BackgroundSound, vinyl: Float) {
+        place.ambience = background.ambience
+        place.level = Float(background.level)
+        crackle.level = vinyl
         guard !isOn else { return }
         isOn = true
         fade?.cancel()
-        if engine == nil { engine = Self.makeEngine() }
+        if engine == nil { engine = makeEngine() }
         guard let engine else { return }
         ramp(engine.mainMixerNode, to: 1, over: Self.fadeIn)
     }
@@ -49,18 +56,14 @@ final class OpeningSound {
     }
 
     /// Running and silent, or nil if the audio can't start.
-    private static func makeEngine() -> AVAudioEngine? {
+    private func makeEngine() -> AVAudioEngine? {
         #if os(iOS)
         guard (try? AudioSessionController.shared.reactivate()) != nil else { return nil }
         #endif
-        let rain = BackgroundNoise(), vinyl = VinylNoise()
-        rain.ambience = .rain
-        rain.level = rainLevel
-        vinyl.level = vinylLevel
         return AudioGraphLock.run {
             let engine = AVAudioEngine()
             let format = AVAudioFormat(standardFormatWithSampleRate: Double(BackgroundNoise.sampleRate), channels: 2)!
-            for node in [rain.node, vinyl.node] {
+            for node in [place.node, crackle.node] {
                 engine.attach(node)
                 engine.connect(node, to: engine.mainMixerNode, format: format)
             }

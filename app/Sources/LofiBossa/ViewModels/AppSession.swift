@@ -260,6 +260,7 @@ final class AppSession {
         writingModels.values.forEach { $0.pause() }
         radioIfCreated?.pause()
         onboarding.openingSound.cut()
+        onboarding.pad?.pause()
     }
 
     /// Whether a song or the Radio can be heard.
@@ -371,7 +372,15 @@ final class AppSession {
             guard let self, store.active.contains(where: { $0.id == id }) else { return }
             selection = .project(id)
         }, duration: 8, isFailure: isFailure)
-        showWhenFree(notice, about: id)
+        // Open would take the song the tutorial is about away from under it.
+        if onboarding.isRunning { heldNotices.append((id, notice)) } else { showWhenFree(notice, about: id) }
+    }
+    @ObservationIgnored private var heldNotices: [(song: Project.ID, toast: Toast)] = []
+    /// The tutorial is over: what it held back is said now.
+    func releaseNotices() {
+        let held = heldNotices
+        heldNotices = []
+        held.forEach { showWhenFree($0.toast, about: $0.song) }
     }
 
     /// Shows a message nobody asked for: now, or after the one showing. `song` is the one it is about.

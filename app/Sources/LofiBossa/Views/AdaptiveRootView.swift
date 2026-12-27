@@ -28,8 +28,11 @@ struct AdaptiveRootView: View {
                 }
             }
             .onChange(of: mode, initial: true) { _, now in session.onboarding.layout = now }
-            // The first-launch tutorial: cards and the + coach mark (the New Song sheet hosts its
-            // own). In here, where the fold is known, so its cards keep clear of it.
+            #if os(macOS)
+            // The tutorial's stage covers the window; the toolbar would float on top of it.
+            .toolbarVisibility(session.onboarding.step?.isOnStage == true ? .hidden : .automatic, for: .windowToolbar)
+            #endif
+            // The first-launch tutorial: the stage, cards and coach marks. In here, where the fold is known, so its cards keep clear of it.
             .onboardingHost(session.onboarding, cards: true)
         }
         .environment(\.saudadeStyle, SaudadeStyle(session.activeModel?.project.style))
@@ -40,7 +43,6 @@ struct AdaptiveRootView: View {
             NewProjectFlow(onCancel: { session.isCreatingProject = false })
                 .environment(session)
                 .environment(session.store)
-                .interactiveDismissDisabled(session.onboarding.isRunning)
                 #if os(iOS)
                 .presentationSizing(.page)
                 #endif

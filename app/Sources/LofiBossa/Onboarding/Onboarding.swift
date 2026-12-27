@@ -2,80 +2,36 @@ import Foundation
 import Observation
 import Accessibility
 
-/// The first-launch tutorial, about two minutes on the real screens:
+/// The first-launch tutorial: the making of the person's first song, about two and a half minutes.
 ///
-/// 1. Welcome.
-/// 2. Press **+** (one line says a song can also start from a picture or words).
-/// 3. Pick **Rainy study**.
-/// 4. Press **Generate**.
-/// 5. About 5 s of "writing", then the song opens and plays. It is a ready-made song
-///    (`DemoSongs.tutorialSong`, written ahead of time by the app's own model and finished by
-///    hand), so the tour is short and nothing waits on the model loading.
-/// 6. Drag one highlighted piano note; a loop around it plays the change back.
-/// 7. Talk: ask for a change in words.
-/// 8. Their own song: a few words, a picture or a ready-made idea. The tutorial ends on the new
-///    song's page; the first song plays on until the new one can be heard, then confetti. Without
-///    the model: the Radio.
+/// 1. **What do you miss?** Words, a picture, a place and a feeling (`Feeling`). It is all filled in
+///    already, so Write It always works.
+/// 2. **Shape**: the model writes the song (`Band`).
+/// 3. **Here it is**: the song plays from the start and its notes draw in.
+/// 4. **Move one note**: one of the song's own notes, which stays in its key; a loop plays it back.
+/// 5. **Ask for a change** in Talk.
+/// 6. **Yours**.
 ///
-/// Rain and vinyl crackle play from Start until the first song (`OpeningSound`).
+/// A song that is late, fails or can't be written on this device (the Simulator) never holds the
+/// tutorial up: a ready-made one, moved to the person's key, tempo and sound, takes its place
+/// (`Earlier`), and the tutorial says so.
 ///
 /// Only on the first launch (no projects and the tutorial never finished or skipped);
 /// `--onboarding` forces it and `--onboarding-step N` jumps to a step (screenshots).
 @MainActor @Observable
 final class Onboarding {
     enum Step: Int, CaseIterable, Comparable {
-        case welcome = 1, newSong, mood, generate, writing, note, talk, done
+        case feeling = 1, shape, arrive, note, talk, yours
         static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
     }
 
     static let doneKey = "lfb.onboarding.done"
-    static let stepCount = Step.allCases.count
-    /// The mood the tutorial's song is in.
-    static let mood = ScenePreset.all.first { $0.name == "Rainy study" }!
-    /// How long the "writing" step shows before the song opens.
-    static let writingSeconds: Double = 5
-    /// The track whose note the tutorial points at.
-    static let noteTrack: TrackID = .piano
-    /// The note step points at the first piano note on its own in this stretch (seconds): the
-    /// tutorial song's short E5 at about 0:07.
-    static let noteWindow: ClosedRange<Double> = 5...12
 
     /// nil while the tutorial is not showing.
     private(set) var step: Step?
-    /// What the tutorial's New Song flow shows (the mood applied).
-    let draft: ProjectDraft
-    /// The name typed in the tutorial's New Song flow (kept current by the flow).
-    @ObservationIgnored var name: String = Onboarding.mood.name
-    /// The tutorial's song, once Generate made it.
+    /// The song the tutorial is about, once there is one to hear: the person's own, or a
+    /// ready-made one.
     private(set) var song: ProjectViewModel?
-    /// The note step's note in `song` (the piano roll draws a target around it).
-    private(set) var targetNote: Note.ID?
-    /// 0...1 through the writing step (its progress bar).
-    private(set) var writingProgress: Double = 0
-    /// The Talk step's message was sent: its callout steps aside while the reply comes, then
-    /// the tutorial moves on.
-    private(set) var talkSent = false
-    /// The note step's note was moved: its Next turns on (the step waits for the drag).
-    private(set) var noteMoved = false
-    /// What the Talk step's newest message came to; nil until its reply is in.
-    private(set) var talkResult: TalkResult?
-    /// The Talk step's reply is in (whatever it was): its Next is on.
-    var talkHeard: Bool { talkResult != nil }
-    /// The layout showing (set by `AdaptiveRootView`): Talk is a sheet on a compact one,
-    /// and beside the song on every other.
-    var layout: LayoutMode = .regular
-    /// The compact layout's Talk sheet is up (set by `PhoneProjectView`); it draws the Talk step.
-    private(set) var talkSheetOpen = false
-    /// Talk was just asked to open: nothing says it is closed until it has had time to.
-    private(set) var talkOpening = false
-    /// The "well done" showing now (confetti, chime): after the note is moved and after each
-    /// Talk change. Never after a step that's only a button press.
-    private(set) var celebration: Celebration?
-    /// The style of the song being celebrated: the confetti's colours.
-    private(set) var celebratedStyle = MusicStyle.lofi
-    /// How many celebrations this run of the tutorial has had (for tests).
-    @ObservationIgnored private(set) var celebrationCount = 0
-
     var isRunning: Bool { step != nil }
 
     /// Whether the music model can write a song yet (a cold first launch loads it for ~20 s).
@@ -91,105 +47,83 @@ final class Onboarding {
         }
     }
 
-    var modelReadiness: ModelReadiness { ModelReadiness(song?.status) }
+    var modelReadiness: ModelReadiness { ModelReadiness(session?.generator.currentStatus) }
 
-    // MARK: Their own song (the last card)
+    // MARK: State of the first step
 
-    /// Whether the last card asks for an idea. Without the model it offers the Radio (its bundled
-    /// songs) alone.
-    var canWriteOwnSong: Bool { modelReadiness != .unavailable }
-
-    /// Where the person's own song is, between their idea and its page opening.
-    enum OwnSong: Equatable {
-        case idle
-        /// The words or the picture are being read.
-        case reading
-        /// The idea is in, and the model is still loading (a cold first launch).
-        case waitingForModel
-    }
-    private(set) var ownSong = OwnSong.idle
-    /// The last card's words and picture.
+    /// What the person misses. Set by hand through `choose`, or by their words and picture.
+    private(set) var feeling = Feeling()
+    /// The picture, and how words and pictures are read.
     private(set) var inspire = InspireModel()
-    /// Long enough to be a song, short enough to be whole about a minute after it is asked for.
-    static let ownSongSeconds: Double = 60
-    /// The last card's ready-made ideas: one tap, nothing to read.
-    static let ideas: [ScenePreset] = ["Late night drive", "Morning coffee", "Beach sunset"]
-        .compactMap { name in ScenePreset.all.first { $0.name == name } }
-    @ObservationIgnored private var ownTask: Task<Void, Never>?
+    /// The words or the picture are being read by the model (they were matched simply already).
+    private(set) var isReading = false
+    /// Why the words or the picture were left out.
+    private(set) var readingNote: String?
+    @ObservationIgnored private var wordsIdea: SongIdea?
+    @ObservationIgnored private var pictureIdea: SongIdea?
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    /// How long after the last key the words are read.
+    static let typingPause: Duration = .milliseconds(700)
 
-    /// Write My Song: reads the words and the picture, then writes the song. When no mood is
-    /// found in them, the card says so (`inspire.state`) and stays.
-    func writeOwnSong() {
-        guard step == .done, ownSong == .idle, canWriteOwnSong, inspire.canRead, let session else { return }
-        ownSong = .reading
-        let taken = session.store.active.map(\.name)
-        ownTask = Task { [weak self, inspire] in
-            await inspire.readNow(length: Self.ownSongSeconds, avoidingTitles: taken)
-            guard !Task.isCancelled, let self, self.step == .done else { return }
-            guard let idea = inspire.idea else { self.ownSong = .idle; return }
-            var draft = idea.draft
-            draft.mood = nil   // the nearest mood, not one the person picked
-            draft.picture = inspire.pictureData
-            await self.write(draft, notes: inspire.notes)
-        }
+    // MARK: State of the song being written
+
+    /// Why a ready-made song took the place of the person's own.
+    enum Earlier: Equatable { case late, failed, noModel }
+    /// Where the person's song is.
+    enum Band: Equatable {
+        /// The model is still loading (a cold first launch).
+        case gettingReady
+        case writing
+        /// It takes longer than `lateAfter`: a ready-made one is offered.
+        case late
+        case ready
+        case earlier(Earlier)
     }
+    private(set) var band = Band.gettingReady
+    /// There is a song to go on with.
+    var canHear: Bool { switch band { case .ready, .earlier: true; default: false } }
+    /// Seconds from Write It until a ready-made song is offered (tests make it short).
+    @ObservationIgnored var lateAfter: Double = 45
+    /// The person's own song, from Write It on, also while a ready-made one stands in for it.
+    private(set) var own: ProjectViewModel?
 
-    /// One of the ready-made ideas.
-    func writeOwnSong(from idea: ScenePreset) {
-        guard step == .done, ownSong == .idle, canWriteOwnSong, let session else { return }
-        var draft = ProjectDraft()
-        draft.apply(idea)
-        draft.length = Self.ownSongSeconds
-        var rng = SystemRandomNumberGenerator()
-        draft.name = IdeaBlender.title([idea.name], mood: idea, avoiding: session.store.active.map(\.name), using: &rng)
-        ownSong = .waitingForModel
-        ownTask = Task { [weak self] in await self?.write(draft, notes: []) }
-    }
+    /// The sound pad to play with meanwhile: a phrase of its own, in a library of its own.
+    private(set) var pad: ProjectViewModel?
+    @ObservationIgnored private var padFolder: URL?
+    var padTrack: TrackID { TutorialPhrase.track(for: asked.style) }
 
-    /// Back to the card's question, with what was typed still there.
-    func cancelOwnSong() {
-        ownTask?.cancel()
-        ownTask = nil
-        inspire.cancel()
-        ownSong = .idle
-    }
+    // MARK: State of the note and Talk steps
 
-    /// Waits for the model if it is still loading, then ends the tutorial on the new song's page.
-    /// The tutorial's song plays on in the mini player until the new one can be heard.
-    private func write(_ draft: ProjectDraft, notes: [String]) async {
-        ownSong = .waitingForModel
-        while session?.generator.currentStatus.acceptsJobs != true {
-            // It couldn't load: the card now offers the Radio.
-            guard canWriteOwnSong else { ownSong = .idle; return }
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled, step == .done else { return }
-        }
-        guard !Task.isCancelled, step == .done, let session else { return }
-        let first = song
-        session.showWhenFree(Toast(L("Writing “\(draft.name)”. It plays as soon as its first part is ready."), duration: 6))
-        notes.forEach { session.showWhenFree(Toast($0, duration: 6)) }
-        finish()
-        session.createProject(from: draft, generate: true)
-        guard let own = session.activeModel, own !== first else { return }
-        first?.startsOver = { [weak own] in own?.isGeneratorBusy == true }
-        own.onFirstHeard = { [weak self, weak own] in
-            if let own { self?.celebrate(.ownSong, on: own) }
-        }
-    }
+    /// The note step's instrument and note in `song` (the piano roll draws a target around it).
+    private(set) var noteTrack = TrackID.piano
+    private(set) var targetNote: Note.ID?
+    /// The note step's note was moved: its Next turns on (the step waits for the drag).
+    private(set) var noteMoved = false
+    /// The Talk step's message was sent: its callout steps aside while the reply comes, then
+    /// the tutorial moves on.
+    private(set) var talkSent = false
+    /// What the Talk step's newest message came to; nil until its reply is in.
+    private(set) var talkResult: TalkResult?
+    /// The Talk step's reply is in (whatever it was): its Next is on.
+    var talkHeard: Bool { talkResult != nil }
+    /// The layout showing (set by `AdaptiveRootView`): Talk is a sheet on a compact one,
+    /// and beside the song on every other.
+    var layout: LayoutMode = .regular
+    /// The compact layout's Talk sheet is up (set by `PhoneProjectView`); it draws the Talk step.
+    private(set) var talkSheetOpen = false
+    /// Talk was just asked to open: nothing says it is closed until it has had time to.
+    private(set) var talkOpening = false
 
-    /// The last card's Radio: the tutorial ends and it plays.
-    func finishWithRadio() {
-        guard step == .done, let session else { return }
-        finish()
-        session.startRadio()
-    }
+    /// The "well done" showing now (confetti, chime): when their song arrives, after the note is
+    /// moved and after each Talk change. Never after a step that's only a button press.
+    private(set) var celebration: Celebration?
+    /// The style of the song being celebrated: the confetti's colours.
+    private(set) var celebratedStyle = MusicStyle.lofi
+    /// How many celebrations this run of the tutorial has had (for tests).
+    @ObservationIgnored private(set) var celebrationCount = 0
 
-    /// The rain and crackle from Start until the first song plays.
+    /// The sound of the place, from the first choice until the song plays.
     @ObservationIgnored let openingSound = OpeningSound()
-
-    /// While the New Song flow is under the tutorial, its settings are shown but locked: the
-    /// song that opens is Rainy study's.
-    var locksSettings: Bool { if let step { step >= .mood && step <= .generate } else { false } }
 
     @ObservationIgnored private weak var session: AppSession?
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -198,14 +132,6 @@ final class Onboarding {
     @ObservationIgnored private var celebratedTurn: SongChat.Turn.ID?
     /// The note step's note as it was: the step is done when its pitch has changed.
     @ObservationIgnored private var originalNote: Note?
-
-    init() {
-        var draft = ProjectDraft()
-        draft.apply(Self.mood)
-        draft.name = Self.mood.name
-        if let song = DemoSongs.tutorialSong { draft.length = song.lengthSeconds.rounded() }
-        self.draft = draft
-    }
 
     static var isDone: Bool {
         get { UserDefaults.standard.bool(forKey: doneKey) }
@@ -223,133 +149,286 @@ final class Onboarding {
         let onLibrary = session.activeModel == nil && session.selection == .allProjects
         guard forced || (!Self.isDone && session.store.active.isEmpty && onLibrary) else { return }
         self.session = session
-        step = .welcome
+        step = .feeling
         if let i = args.firstIndex(of: "--onboarding-step"), args.count > i + 1,
            let n = Int(args[i + 1]), let target = Step(rawValue: n) {
             jump(to: target)
         }
     }
 
-    /// Credits & Settings (and Help) ▸ Replay the Tutorial: the same tour, with a new copy of
-    /// the song. One that is somehow still running starts again.
+    /// Credits & Settings (and Help) ▸ Replay the Tutorial: a fresh start, with a new song; the
+    /// ones made before stay. One that is somehow still running starts again.
     func replay(_ session: AppSession) {
-        if step != nil {
-            session.isCreatingProject = false
-            close()
-        }
+        if step != nil { close() }
+        session.isCreatingProject = false
         self.session = session
         reset()
-        name = Self.mood.name
         session.selection = .allProjects
-        step = .welcome
+        step = .feeling
     }
 
     // MARK: Moving through the steps
 
+    /// The step's own button.
     func next() {
         guard let step else { return }
         switch step {
-        case .welcome:
-            if session?.isAnythingPlaying == false { openingSound.start() }   // (a replay over a song)
-            go(.newSong)
-        case .newSong: session?.newProject()            // `newSongOpened()` moves on
-        case .mood: go(.generate)                       // the flow picks the mood itself
-        case .generate: generate(name: name)            // the callout's own Generate
-        case .writing: openSong()
+        case .feeling: writeIt()
+        case .shape: hearSong()
+        case .arrive: toNote()
         case .note: if noteMoved { toTalk() }      // Next waits for the drag
-        case .talk: if talkHeard { toDone() }
-        case .done: finish()
+        case .talk: if talkHeard { toYours() }
+        case .yours: finish()
         }
     }
 
-    /// The New Song flow opened (from + or the coach mark).
-    func newSongOpened() { if step == .newSong { go(.mood) } }
-
-    /// The mood was picked in the flow.
-    func moodPicked() { if step == .mood { go(.generate) } }
-
-    /// Generate in the tutorial's New Song flow: the ready-made song becomes a project under the
-    /// name the user typed, opens under the writing card, and plays once that's done.
-    func generate(name: String) {
-        guard let session, step == .generate || step == .mood else { return }
-        session.isCreatingProject = false
-        guard let model = makeSong(named: name, in: session) else {
-            // No bundled song (a build without resources): the tutorial ends, and the song is
-            // made the normal way (nothing is written while the tutorial is showing).
-            var draft = draft
-            draft.name = name
-            finish()
-            session.createProject(from: draft, generate: true)
-            return
+    /// Skip on the note and Talk steps passes that one: the song is there already, so there is
+    /// something to go on to. Before that it ends the tutorial.
+    func skipStep() {
+        switch step {
+        case .note: toTalk()
+        case .talk: toYours()
+        default: skip()
         }
-        song = model
-        model.startsOver = { [weak self, weak model] in self?.song === model && self?.isRunning == true }
-        Self.isDone = true   // the song is made: a relaunch from here starts as usual
-        go(.writing)
-        writingProgress = 0
-        model.notesRevealed = 0   // drawn in as the card "writes" it
+    }
+
+    // MARK: 1. What do you miss?
+
+    func choose(_ place: Feeling.Place) { feeling.choose(place); playPlace() }
+    func choose(_ energy: IdeaEnergy) { feeling.choose(energy) }
+    func choose(_ light: IdeaBrightness) { feeling.choose(light) }
+    func choose(_ style: MusicStyle) { feeling.choose(style); prepareModel() }
+
+    func surprise() {
+        var rng = SystemRandomNumberGenerator()
+        feeling.surprise(using: &rng)
+        playPlace()
+    }
+
+    /// The words as typed: matched simply at once, then read by the model after a pause.
+    var words: String {
+        get { feeling.words }
+        set {
+            guard step == .feeling, newValue != feeling.words else { return }
+            feeling.words = newValue
+            wordsIdea = OfflineIdeas.idea(from: newValue)
+            follow()
+            read(after: Self.typingPause)
+        }
+    }
+
+    /// A picture was added or taken away.
+    func pictureChanged() {
+        guard step == .feeling else { return }
+        pictureIdea = nil
+        read(after: .zero)
+    }
+
+    /// Reads the words and the picture; whatever comes of it, the song can be written meanwhile.
+    private func read(after pause: Duration) {
+        reading?.cancel()
+        readingNote = nil
+        let words = feeling.words.trimmingCharacters(in: .whitespacesAndNewlines)
+        let picture = pictureIdea == nil ? inspire.picture : nil
+        guard !words.isEmpty || picture != nil else { isReading = false; return }
+        reading = Task { [weak self, inspire] in
+            try? await Task.sleep(for: pause)
+            guard !Task.isCancelled else { return }
+            self?.isReading = true
+            async let fromWords: InspireModel.Reading? = if words.isEmpty { nil } else { await inspire.readWords(words, temperature: 0.4) }
+            async let fromPicture: InspireModel.Reading? = if let picture { await inspire.readPicture(picture, temperature: 0.4) } else { nil }
+            let (w, p) = await (fromWords, fromPicture)
+            guard !Task.isCancelled, let self, self.step == .feeling else { return }
+            self.isReading = false
+            if let w { self.wordsIdea = w.idea }
+            if let p { self.pictureIdea = p.idea }
+            // Only what was left out is worth saying: the rest shows in the controls.
+            self.readingNote = [w, p].compactMap { $0 }.first { $0.idea == nil && $0.note != nil }?.note
+            self.follow()
+        }
+    }
+
+    private func follow() {
+        let before = feeling
+        feeling.follow(words: wordsIdea, picture: pictureIdea)
+        if feeling.place != before.place { playPlace() }
+        if feeling.style != before.style { prepareModel() }
+    }
+
+    /// The place's sound fades in, unless a song is playing (a replay).
+    private func playPlace() {
+        prepareModel()
+        guard session?.isAnythingPlaying == false else { return }
+        openingSound.play(feeling.place.sound.background, vinyl: feeling.style == .lofi ? OpeningSound.vinylLevel : 0)
+    }
+
+    /// iPhone and iPad keep one model loaded: the style's starts loading now, not at Write It.
+    private func prepareModel() { session?.generator.prepare(style: feeling.style) }
+
+    /// What the words or the picture said that the controls don't show.
+    var readIdea: SongIdea? { wordsIdea ?? pictureIdea }
+
+    // MARK: 2. The song is written
+
+    /// The song's settings, taken when it is asked for.
+    @ObservationIgnored private var asked = ProjectDraft()
+
+    /// Write It: always works, whatever was understood.
+    func writeIt() {
+        guard step == .feeling, let session else { return }
+        reading?.cancel()
+        isReading = false
+        asked = feeling.draft(from: readIdea, avoidingTitles: session.store.active.map(\.name))
+        asked.picture = inspire.pictureData
+        playPlace()
+        band = .gettingReady
+        go(.shape)
+        openPad(in: session)
+        guard modelReadiness != .unavailable else { goOnWithEarlier(.noModel); return }
+        own = make(session.store.create(from: asked), in: session)
+        watch(from: .now)
+    }
+
+    /// The phrase starts at once: it was asked for with a click, and shows what the pad is for.
+    private func openPad(in session: AppSession) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tutorial-pad-\(UUID().uuidString)", isDirectory: true)
+        let store = ProjectStore(root: folder)
+        let phrase = store.createTutorialSong(from: asked, snapshot: TutorialPhrase.song(from: asked))
+        let model = ProjectViewModel(project: phrase, store: store, generator: session.generator)
+        model.startsOver = { [weak self, weak model] in model != nil && self?.pad === model }
+        padFolder = folder
+        pad = model
+        model.play()
+    }
+
+    /// The pad goes; what was found on it is in the song. One still being written gets it when it is there.
+    private func closePad() {
+        guard let pad else { return }
+        self.pad = nil
+        if let sound = pad.displayedSnapshot?.track(padTrack).sound {
+            own?.firstSounds = [padTrack: sound]
+            for model in [own, song] {
+                if let model, model.project.currentSnapshot?.hasTrack(padTrack) == true { model.setSound(sound, for: padTrack) }
+            }
+        }
+        pad.teardown()
+        if let padFolder { try? FileManager.default.removeItem(at: padFolder) }
+        padFolder = nil
+    }
+
+    /// Starts the writing once the model is there, and waits for the song.
+    private func watch(from start: ContinuousClock.Instant) {
         timer?.cancel()
         timer = Task { [weak self] in
-            let ticks = 50
-            for i in 1...ticks {
-                try? await Task.sleep(for: .seconds(Self.writingSeconds / Double(ticks)))
-                guard !Task.isCancelled, let self else { return }
-                self.writingProgress = Double(i) / Double(ticks)
-                self.song?.notesRevealed = self.writingProgress
+            var isAsked = false
+            while !Task.isCancelled {
+                guard let self, self.step == .shape, let own = self.own else { return }
+                if !isAsked {
+                    switch self.modelReadiness {
+                    case .unavailable: self.goOnWithEarlier(.noModel); return
+                    case .ready:
+                        isAsked = true
+                        own.askedInTutorial { own.generate() }
+                        self.band = .writing
+                    case .loading: break
+                    }
+                } else if own.hasFailed {
+                    self.goOnWithEarlier(.failed)
+                    return
+                } else if own.project.currentSnapshot != nil, !own.isGeneratorBusy {
+                    self.song = own
+                    self.band = .ready
+                    return
+                }
+                if self.band != .late, ContinuousClock.now - start > .seconds(self.lateAfter) { self.band = .late }
+                try? await Task.sleep(for: .milliseconds(150))
             }
-            guard !Task.isCancelled, let self, self.step == .writing else { return }
-            self.openSong()
         }
     }
 
-    /// The tutorial song as a new project in the library, opened (not playing yet).
-    private func makeSong(named name: String, in session: AppSession) -> ProjectViewModel? {
-        guard let snapshot = DemoSongs.tutorialSong else { return nil }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        var draft = draft
-        draft.name = trimmed.isEmpty ? Self.mood.name : trimmed
-        let project = session.store.createTutorialSong(from: draft, snapshot: snapshot)
+    /// A ready-made song takes the place of theirs. A late one is still written, and announced
+    /// after the tutorial.
+    private func goOnWithEarlier(_ why: Earlier) {
+        timer?.cancel()
+        guard let session, let ready = DemoSongs.tutorialSong(for: asked.style) else { finish(); return }
+        var draft = asked
+        if why == .late {
+            draft.name = localizedName(feeling.place.moodName)
+            draft.picture = nil
+        }
+        let empty = why == .late ? nil : own?.project.id
+        if why != .late { own = nil }
+        song = make(session.store.createTutorialSong(from: draft, snapshot: ready.fitted(to: draft)), in: session)
+        // Nothing came of it: the ready-made song has its name and picture.
+        if let empty, let project = session.store.projects.first(where: { $0.id == empty }) { session.store.permanentlyDelete(project) }
+        band = .earlier(why)
+    }
+
+    /// Opens a project behind the tutorial, not playing yet.
+    private func make(_ project: Project, in session: AppSession) -> ProjectViewModel? {
         session.open(project)
         session.syncActiveModel()
         guard let model = session.activeModel, model.project.id == project.id else { return nil }
+        // Under the tutorial it starts over instead of ending in silence.
+        model.startsOver = { [weak self, weak model] in self?.song === model && self?.isRunning == true }
         return model
     }
 
-    /// After the writing step: the song plays, with the piano roll open on the note to drag and
-    /// a two-bar loop around it, so a change is heard within a few seconds.
-    private func openSong() {
-        timer?.cancel()
+    // MARK: 3. Here it is
+
+    /// Hear Your Song: it plays from the start while its notes draw in. While it is late, the
+    /// ready-made one instead.
+    func hearSong() {
+        guard step == .shape else { return }
+        if band == .late { goOnWithEarlier(.late) }
+        guard step == .shape, let song else { return }
         openingSound.stop()   // it fades out under the song
-        writingProgress = 1
-        song?.notesRevealed = nil
-        guard let song, let snapshot = song.project.currentSnapshot else { go(.done); return }
-        let notes = snapshot.track(Self.noteTrack).notes
-        let target = Self.targetNote(in: notes)
-        targetNote = target?.id
-        originalNote = target
-        // No note to drag (never for the bundled song): Next works at once, so nobody is stuck.
-        noteMoved = target == nil
-        if let target {
-            let bar = snapshot.beatGrid.map { 4 * 60 / $0.bpm } ?? 3
-            let start = (target.start / bar).rounded(.down) * bar
-            song.setLoopRange(max(start - bar, 0)...(start + bar))
-            song.seek(to: max(start - bar, 0))
-            song.tutorialNoteID = target.id
-            song.openEditor(for: Self.noteTrack)
-            // Selected, so the first drag moves it (on an iPhone, a drag on an unselected note
-            // scrolls the roll).
-            song.selectedNoteIDs = [target.id]
-            song.onNoteEdit = { [weak self] in self?.noteEdited() }
+        closePad()
+        song.seek(to: 0)
+        song.notesRevealed = 0
+        song.play()
+        go(.arrive)
+        if band == .ready { celebrate(.ownSong) }
+        timer?.cancel()
+        timer = Task { [weak self, weak song] in
+            let ticks = 60
+            for i in 1...ticks {
+                try? await Task.sleep(for: .seconds(Self.arrivalSeconds / Double(ticks)))
+                guard !Task.isCancelled, self?.step == .arrive else { return }
+                song?.notesRevealed = Double(i) / Double(ticks)
+            }
+            song?.notesRevealed = nil
         }
+    }
+    /// How long the notes take to draw in.
+    static let arrivalSeconds: Double = 4
+
+    // MARK: 4. Move one note
+
+    /// The piano roll opens on the note to drag, with a two-bar loop around it, so a change is
+    /// heard within a few seconds.
+    private func toNote() {
+        timer?.cancel()
+        guard let song, let snapshot = song.project.currentSnapshot else { toYours(); return }
+        song.notesRevealed = nil
+        guard let pick = TutorialNote.pick(in: snapshot) else { toTalk(); return }   // an empty song: nobody is stuck
+        noteTrack = pick.track
+        targetNote = pick.note.id
+        originalNote = pick.note
+        noteMoved = false
+        let bar = snapshot.beatGrid.map { 4 * 60 / $0.bpm } ?? 3
+        let start = max((pick.note.start / bar).rounded(.down) * bar - bar, 0)
+        song.setLoopRange(start...min(start + 2 * bar, snapshot.lengthSeconds))
+        song.seek(to: start)
+        song.tutorialNoteID = pick.note.id
+        song.tutorialKeyNotes = song.displayedKey.flatMap { MusicKey.pitchClasses[$0] }
+        song.openEditor(for: noteTrack)
+        // Selected, so the first drag moves it (on an iPhone, a drag on an unselected note
+        // scrolls the roll).
+        song.selectedNoteIDs = [pick.note.id]
+        song.onNoteEdit = { [weak self] in self?.noteEdited() }
         song.play()
         go(.note)
-    }
-
-    /// The first piano note on its own (nothing else starting with it) in `noteWindow`.
-    static func targetNote(in notes: [Note]) -> Note? {
-        notes.first { n in
-            noteWindow.contains(n.start) && !notes.contains { $0.id != n.id && abs($0.start - n.start) < 0.05 }
-        }
     }
 
     /// A note was changed in the roll. Once it is the highlighted one, at another pitch:
@@ -357,10 +436,10 @@ final class Onboarding {
     /// they've heard it.
     private func noteEdited() {
         guard step == .note, !noteMoved, let song, let originalNote,
-              let notes = song.project.currentSnapshot?.track(Self.noteTrack).notes else { return }
+              let notes = song.project.currentSnapshot?.track(noteTrack).notes else { return }
         guard let now = notes.first(where: { $0.id == originalNote.id }) else {
             // Deleted: back it comes, or the step could never be done.
-            song.updateEditingNotes(NoteEditing.sorted(notes + [originalNote]), for: Self.noteTrack)
+            song.updateEditingNotes(NoteEditing.sorted(notes + [originalNote]), for: noteTrack)
             song.selectedNoteIDs = [originalNote.id]
             return
         }
@@ -370,11 +449,14 @@ final class Onboarding {
         celebrate(.note)
     }
 
+    // MARK: 5. Ask for a change
+
     private func toTalk() {
         timer?.cancel()
         if let song {
             song.onNoteEdit = nil
             song.tutorialNoteID = nil
+            song.tutorialKeyNotes = nil
             if song.isPianoRollOpen { song.closeEditor() }   // the edit becomes a version
             song.clearLoop()
             song.chat.suggestsRewrites = false
@@ -434,12 +516,14 @@ final class Onboarding {
         talkOpening = false
     }
 
-    /// The done card: the Talk step's hooks go.
-    private func toDone() {
+    /// The last page: the Talk step's hooks go.
+    private func toYours() {
         timer?.cancel()
-        song?.chat.onTurnAdded = nil
-        song?.chat.suggestsRewrites = true
-        go(.done)
+        if let song {
+            unhook(song)
+            song.opensTalk = false
+        }
+        go(.yours)
     }
 
     /// Play and Pause in the note step's callout. It only starts and stops the loop: the step
@@ -492,8 +576,8 @@ final class Onboarding {
 
     // MARK: Keyboard shortcuts
 
-    /// ⌘N: during the tutorial only on the New Song step, where it does what the step asks.
-    var allowsNewProject: Bool { step == nil || step == .newSong }
+    /// ⌘N: not during the tutorial.
+    var allowsNewProject: Bool { step == nil }
     /// ⌘↩, ⇧⌘↩, ⌘R, and every button that writes music (`ProjectViewModel.writingBlocker`): not
     /// during the tutorial. What is asked for in Talk is still written.
     var allowsWriting: Bool { step == nil }
@@ -516,19 +600,37 @@ final class Onboarding {
         }
     }
 
-    /// Skip, at any step: the tutorial never shows again. A song already made stays in the
-    /// library, playing.
+    // MARK: The end
+
+    /// The last page's Radio: the tutorial ends and it plays.
+    func finishWithRadio() {
+        guard step == .yours, let session else { return }
+        finish()
+        session.startRadio()
+    }
+
+    /// Skip: the tutorial never shows by itself again. A song already made, or being written,
+    /// stays in the library, and plays.
     func skip() {
-        if let session, session.isCreatingProject { session.isCreatingProject = false }
-        if let song, step == .writing, !song.isPlaying { song.play() }
+        switch step {
+        case .shape:
+            closePad()
+            // One still being written plays, and is celebrated, once it is there.
+            if let song { song.play() } else if let own {
+                if band == .gettingReady { own.askedInTutorial { own.generate() } }   // it waits for the model
+                own.onFirstHeard = { [weak self, weak own] in if let own { self?.celebrate(.ownSong, on: own) } }
+            }
+        default: break
+        }
         finish()
     }
 
     func finish() {
         guard step != nil else { return }
-        if let song, song.displayedSnapshot != nil { MixerInvitation.shared.offer(on: song, after: 6) }
+        if let song, song.displayedSnapshot?.hasTrack(.keys) == true { MixerInvitation.shared.offer(on: song, after: 6) }
         close()
         Self.isDone = true
+        session?.releaseNotices()   // a late song of theirs, written meanwhile
         session?.showWhenFree(Toast(Self.replayHint, duration: 5))
     }
 
@@ -538,31 +640,44 @@ final class Onboarding {
     /// Takes the tutorial off the screen and its hooks off the song.
     private func close() {
         if let song {
-            song.onNoteEdit = nil
-            song.tutorialNoteID = nil
-            song.chat.onTurnAdded = nil
-            song.chat.suggestsRewrites = true
+            unhook(song)
             song.opensTalk = false
-            song.notesRevealed = nil
-            if song.isPianoRollOpen { song.closeEditor() }
-            song.clearLoop()
         }
         reset()
         step = nil
     }
 
+    private func unhook(_ song: ProjectViewModel) {
+        song.onNoteEdit = nil
+        song.tutorialNoteID = nil
+        song.tutorialKeyNotes = nil
+        song.chat.onTurnAdded = nil
+        song.chat.suggestsRewrites = true
+        song.notesRevealed = nil
+        if song.isPianoRollOpen { song.closeEditor() }   // the edit becomes a version
+        song.clearLoop()
+    }
+
     private func reset() {
+        closePad()
         timer?.cancel()
         timer = nil
         opening?.cancel()
         opening = nil
-        cancelOwnSong()
+        reading?.cancel()
+        reading = nil
+        isReading = false
+        readingNote = nil
+        wordsIdea = nil
+        pictureIdea = nil
+        feeling = Feeling()
         inspire = InspireModel()
         openingSound.stop()
         song = nil
+        own = nil
+        band = .gettingReady
         targetNote = nil
         originalNote = nil
-        writingProgress = 0
         talkSent = false
         noteMoved = false
         talkResult = nil
@@ -571,71 +686,22 @@ final class Onboarding {
         celebratedTurn = nil
     }
 
-    private func go(_ next: Step) {
-        step = next
-    }
+    private func go(_ next: Step) { step = next }
 
-    /// `--onboarding-step N`: lands on that step with what it needs open.
+    /// `--onboarding-step N`: lands on that step, with the ready-made song from the third on.
     private func jump(to target: Step) {
-        guard target >= .mood else { step = target; return }
-        // The sheet opens once the window is up (a sheet asked for before it exists never shows).
+        guard target > .feeling else { return }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard let self, let session = self.session else { return }
-            if target <= .generate {
-                self.step = target
-                session.newProject()
-                return
-            }
-            self.step = .generate
-            self.generate(name: self.name)
-            guard target > .writing else { return }
-            self.openSong()
+            if target == .shape { self.writeIt(); return }
+            self.asked = self.feeling.draft(avoidingTitles: session.store.active.map(\.name))
+            self.step = .shape
+            self.goOnWithEarlier(.noModel)
+            self.hearSong()
+            if target >= .note { self.toNote() }
             if target >= .talk { self.toTalk() }
-            if target == .done { self.toDone() }
+            if target >= .yours { self.toYours() }
         }
-    }
-}
-
-/// What a Talk message came to, for the tutorial's Talk step.
-enum TalkResult: Equatable {
-    /// When a change is heard: a mix change at once, a song setting in the next take, new notes
-    /// once they are written.
-    enum Heard: Equatable { case now, nextTake, whenWritten }
-
-    case changed(Heard)
-    /// It asked a question, or a big change waits for a tap.
-    case waiting
-    /// The person answered a confirmation with Not Now: nothing changed, as they wanted.
-    case declined
-    /// Nothing changed, or the reply failed.
-    case nothing
-
-    /// nil while the reply is being read.
-    init?(_ turn: SongChat.Turn) {
-        switch turn.state {
-        case .thinking: return nil
-        case .failed: self = .nothing
-        case .answered:
-            let made = turn.outcome.realChanges
-            if made.contains(where: { $0.kind == .mix }) || (made.isEmpty && turn.tookBack) { self = .changed(.now) }
-            else if made.contains(where: { $0.kind == .setting }) { self = .changed(.nextTake) }
-            else if !made.isEmpty { self = .changed(.whenWritten) }
-            else if turn.outcome.confirmation != nil || turn.question != nil || turn.plan?.state == .offered { self = .waiting }
-            else if turn.declined { self = .declined }
-            else { self = .nothing }
-        }
-    }
-}
-
-/// The note step's highlight: how far it reaches around the note, and what counts as inside it.
-/// While it shows, a drag that starts in it moves that note (never resizes it or scrolls).
-enum TutorialHighlight {
-    /// The target around the note, and the ring's distance from the target.
-    static let noteMargin = CGSize(width: 4, height: 3)
-    static let ringPad: CGFloat = 6
-
-    static func contains(_ point: CGPoint, noteRect: CGRect) -> Bool {
-        noteRect.insetBy(dx: -noteMargin.width - ringPad, dy: -noteMargin.height - ringPad).contains(point)
     }
 }

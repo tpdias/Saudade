@@ -36,8 +36,8 @@ enum IdeaStyle: String, CaseIterable, Sendable {
     var musicStyle: MusicStyle? { self == .lofi ? .lofi : self == .bossa ? .bossa : nil }
 }
 
-enum IdeaEnergy: String, CaseIterable, Sendable { case veryCalm, calm, easy, lively }
-enum IdeaBrightness: String, CaseIterable, Sendable { case dark, neutral, bright }
+enum IdeaEnergy: String, Codable, CaseIterable, Sendable { case veryCalm, calm, easy, lively }
+enum IdeaBrightness: String, Codable, CaseIterable, Sendable { case dark, neutral, bright }
 enum IdeaDensity: String, CaseIterable, Sendable { case sparse, medium, full }
 enum IdeaNoteFeel: String, CaseIterable, Sendable { case short, mixed, long }
 enum IdeaTexture: String, CaseIterable, Sendable { case clean, dusty, wornTape }
