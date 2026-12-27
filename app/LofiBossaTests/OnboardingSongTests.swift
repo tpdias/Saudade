@@ -202,7 +202,7 @@ final class OnboardingSongTests: XCTestCase {
         onboarding.writeIt()
         await waitUntil({ onboarding.band == .late })
         let own = try XCTUnwrap(onboarding.own)
-        onboarding.next()   // Carry On
+        onboarding.skipStep(); onboarding.skipStep()   // past the pad and the phrase's note
         XCTAssertEqual(onboarding.step, .arrive)
         XCTAssertEqual(onboarding.band, .earlier(.late))
         XCTAssertFalse(onboarding.song === own)
@@ -316,6 +316,97 @@ final class OnboardingSongTests: XCTestCase {
         XCTAssertTrue(onboarding.allowsNewProject && onboarding.allowsWriting)
     }
 
+    // MARK: Nobody waits for the band
+
+    private func moveThePhrasesNote(_ onboarding: Onboarding) throws {
+        let pad = try XCTUnwrap(onboarding.pad)
+        var notes = try XCTUnwrap(pad.displayedSnapshot).track(onboarding.noteTrack).notes
+        notes[try XCTUnwrap(notes.firstIndex { $0.id == onboarding.targetNote })].pitch += 2
+        pad.updateEditingNotes(notes, for: onboarding.noteTrack)
+    }
+
+    func testATriedSoundTurnsNextOnWhileTheSongIsWritten() async throws {
+        let fake = FakeGeneratorClient()
+        fake.delay = .milliseconds(1200)
+        let session = start(fake), onboarding = session.onboarding
+        onboarding.writeIt()
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .shape, "nothing tried yet")
+        XCTAssertFalse(onboarding.hasShaped)
+        onboarding.pad?.surprise(.piano)
+        let sound = try XCTUnwrap(onboarding.pad?.displayedSnapshot?.track(.piano).sound)
+        await waitUntil({ onboarding.hasShaped })
+        XCTAssertFalse(onboarding.canHear)
+
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .note)
+        XCTAssertTrue(onboarding.isWritingUnderNote && onboarding.isOnStage)
+        XCTAssertEqual(onboarding.pad?.displayedSnapshot?.track(.piano).sound, sound, "the same phrase, as they shaped it")
+        XCTAssertEqual(onboarding.pad?.isPlaying, true)
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .note, "the note first")
+        try moveThePhrasesNote(onboarding)
+        XCTAssertTrue(onboarding.noteMoved)
+        XCTAssertEqual(onboarding.celebration?.kind, .note)
+
+        await waitUntil({ onboarding.band == .ready })
+        XCTAssertEqual(onboarding.step, .note, "nothing moves by itself")
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .arrive)
+        XCTAssertNil(onboarding.pad)
+        XCTAssertEqual(onboarding.song?.project.currentSnapshot?.track(.piano).sound, sound)
+        XCTAssertFalse(onboarding.made.contains(.note), "that note isn't in the song")
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .talk, "a note was moved already")
+        XCTAssertEqual(store.active.count, 1)
+        onboarding.skip()
+        session.pauseAll()
+    }
+
+    func testAMovedNoteGoesOnWithAnotherSong() async throws {
+        let fake = FakeGeneratorClient()
+        fake.delay = .seconds(5)
+        let session = start(fake), onboarding = session.onboarding
+        onboarding.writeIt()
+        await waitUntil({ onboarding.band == .writing })
+        onboarding.skipStep()
+        XCTAssertEqual(onboarding.step, .note, "Skip passes the step, not the tutorial")
+        try moveThePhrasesNote(onboarding)
+        onboarding.next()
+        XCTAssertEqual(onboarding.step, .arrive)
+        XCTAssertEqual(onboarding.band, .earlier(.late), "at once, long before it is late")
+        XCTAssertNotNil(onboarding.song)
+        onboarding.skip()
+        session.pauseAll()
+    }
+
+    func testLeftOnThePhraseTheWritingIsTakenUpAgain() async throws {
+        let fake = FakeGeneratorClient()
+        fake.delay = .seconds(5)
+        let session = start(fake), onboarding = session.onboarding
+        onboarding.writeIt()
+        onboarding.skipStep()
+        let saved = try XCTUnwrap(OnboardingProgress.load(from: store.root))
+        XCTAssertEqual(saved.step, Onboarding.Step.shape.rawValue)
+        XCTAssertEqual(saved.song, onboarding.own?.project.id)
+        onboarding.skip()
+        XCTAssertNil(onboarding.pad)
+        XCTAssertNil(onboarding.step)
+        session.pauseAll()
+    }
+
+    func testEveryPhraseHasANoteToMove() throws {
+        for style in [MusicStyle.lofi, .bossa] {
+            for key in ["A minor", "F major", "Eb major"] {
+                var draft = ProjectDraft()
+                (draft.style, draft.key, draft.tempo) = (style, key, 76)
+                let song = TutorialPhrase.song(from: draft), pick = try XCTUnwrap(TutorialPhrase.pick(in: song))
+                XCTAssertGreaterThanOrEqual(pick.note.pitch, 60, "\(style) \(key): high enough to stand out")
+                XCTAssertGreaterThanOrEqual(pick.note.duration, TutorialNote.shortest)
+            }
+        }
+    }
+
     // MARK: The sound pad
 
     func testThePadsSoundGoesIntoTheSong() async throws {
@@ -348,7 +439,7 @@ final class OnboardingSongTests: XCTestCase {
         let found = try XCTUnwrap(onboarding.pad?.displayedSnapshot?.track(.piano).sound)
         await waitUntil({ onboarding.band == .late })
         let own = try XCTUnwrap(onboarding.own?.project.id)
-        onboarding.next()
+        onboarding.skipStep(); onboarding.skipStep()
         XCTAssertEqual(onboarding.song?.project.currentSnapshot?.track(.piano).sound, found)
         await waitUntil({ store.projects.first { $0.id == own }?.currentSnapshot != nil })
         XCTAssertEqual(store.projects.first { $0.id == own }?.currentSnapshot?.track(.piano).sound, found)

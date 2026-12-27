@@ -22,6 +22,7 @@ struct OnboardingStage: View {
                 Group {
                     switch onboarding.step {
                     case .shape: ShapeControls(onboarding: onboarding)
+                    case .note: PhraseNoteControls(onboarding: onboarding)
                     case .yours: YoursControls(onboarding: onboarding)
                     default: FeelingControls(onboarding: onboarding)
                     }
@@ -355,7 +356,7 @@ private struct ShapeControls: View {
 
     var body: some View {
         StagePage(step: .shape, title: "Shape your sound") {
-            Text("Drag the blob while the band writes. **Your song gets this sound.**")
+            Text("Drag the blob while the band writes. **Your song gets this sound.** Go on whenever you like it.")
                 .saudadeFont(.body).foregroundStyle(Color.sgInk2)
                 .fixedSize(horizontal: false, vertical: true)
             if let pad = onboarding.pad { SoundPad(model: pad, id: onboarding.padTrack).id(ObjectIdentifier(pad)) }
@@ -417,7 +418,7 @@ struct BandStatus: View {
         switch onboarding.band {
         case .gettingReady: L("Getting the music model ready…")
         case .writing: L("The band is writing your song, on this device.")
-        case .late: L("Yours needs a little longer. Carry on with one written earlier?")
+        case .late: L("Your song needs a little longer. Carry on meanwhile.")
         case .ready: L("Your song is ready.")
         case .earlier(.noModel): L("This device can't write music, so here is one written earlier, in your key, tempo and sound.")
         case .earlier: L("That song didn't finish, so here is one written earlier, in your key, tempo and sound.")
@@ -430,24 +431,83 @@ struct ShapeButtons: View {
 
     var body: some View {
         HStack(spacing: SaudadeSpace.s12) {
-            Button("Skip") { onboarding.skip() }
-                .buttonStyle(OnboardingSkipStyle())
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("onboarding-skip")
+            EndTutorialButton(onboarding: onboarding)
             Spacer(minLength: 0)
             Button { onboarding.next() } label: {
                 switch onboarding.band {
-                case .gettingReady, .writing: Text("Writing…")
-                case .late: Text("Carry On")
+                case .gettingReady, .writing, .late: Text("Next")
                 case .ready: Text("Hear Your Song")
                 case .earlier: Text("Hear It")
                 }
             }
             .buttonStyle(OnboardingNextStyle())
-            .disabled(!onboarding.canHear && onboarding.band != .late)
+            .disabled(!onboarding.canHear && !onboarding.hasShaped)
+            .modifier(OnboardingHint(text: onboarding.canHear || onboarding.hasShaped ? nil : "Try a sound first"))
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("onboarding-next")
         }
+    }
+}
+
+/// Leaves the tutorial for good, where Skip, or Next, passes only the step.
+private struct EndTutorialButton: View {
+    let onboarding: Onboarding
+
+    var body: some View {
+        Button("End Tutorial") { onboarding.skip() }
+            .buttonStyle(OnboardingSkipStyle())
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier("onboarding-end")
+    }
+}
+
+// MARK: - 4. Move one note, before there is a song
+
+private struct PhraseNoteControls: View {
+    let onboarding: Onboarding
+
+    var body: some View {
+        StagePage(step: .arrive, title: onboarding.noteMoved ? "Nice!" : "Change a note") {
+            Text(onboarding.noteMoved ? "Hear it as the phrase goes round. Move it again if you like."
+                                      : "Drag the bright note **up or down**. Try it on this phrase while the band writes.")
+                .saudadeFont(.body).foregroundStyle(Color.sgInk2)
+                .fixedSize(horizontal: false, vertical: true)
+            if let pad = onboarding.pad, let note = onboarding.targetNote {
+                PhraseRoll(model: pad, track: onboarding.noteTrack, noteID: note, celebration: onboarding.celebration)
+                    .id(ObjectIdentifier(pad))
+            }
+            LoopPlaybackButton(onboarding: onboarding)
+        } buttons: {
+            BandStatus(onboarding: onboarding).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, SaudadeSpace.s8)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: SaudadeSpace.s12) { EndTutorialButton(onboarding: onboarding); Spacer(minLength: 0); skip; go }
+                VStack(spacing: SaudadeSpace.s4) {
+                    go
+                    HStack(spacing: SaudadeSpace.s12) { EndTutorialButton(onboarding: onboarding); Spacer(minLength: 0); skip }
+                }
+            }
+        }
+    }
+
+    private var skip: some View {
+        Button("Skip") { onboarding.skipStep() }
+            .buttonStyle(OnboardingSkipStyle())
+            .accessibilityHint("Goes on without this step")
+            .accessibilityIdentifier("onboarding-skip")
+    }
+    private var go: some View {
+        Button { onboarding.next() } label: {
+            switch onboarding.band {
+            case .ready: Text("Hear Your Song")
+            case .earlier: Text("Hear It")
+            default: Text("Carry On With Another")
+            }
+        }
+        .buttonStyle(OnboardingNextStyle())
+        .disabled(!onboarding.canHear && !onboarding.noteMoved)
+        .modifier(OnboardingHint(text: onboarding.canHear || onboarding.noteMoved ? nil : "Move the note first"))
+        .keyboardShortcut(.defaultAction)
+        .accessibilityIdentifier("onboarding-next")
     }
 }
 
