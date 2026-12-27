@@ -17,6 +17,9 @@ final class OpeningSound {
     private let place = BackgroundNoise(), crackle = VinylNoise()
     private var fade: Task<Void, Never>?
 
+    /// How the place sounds just now, for its picture.
+    var motion: (strength: Double, event: Double) { engine == nil ? (0, 0) : place.motion }
+
     /// What is heard behind the crackle.
     var ambience: Ambience { place.ambience }
 
@@ -52,6 +55,7 @@ final class OpeningSound {
     private func tearDown() {
         guard let engine else { return }
         self.engine = nil
+        place.holdStill()
         AudioGraphLock.run { engine.stop() }
     }
 
