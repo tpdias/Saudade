@@ -79,4 +79,36 @@ final class WaxTests: XCTestCase {
             XCTAssertNotNil(try WaxRenderer(device: device, quality: quality), "\(quality)")
         }
     }
+
+    /// The page opens, is resized and changes its version of the wax: each frame must fit the picture
+    /// it goes to. The test plans turn on Metal's checks, which stop the app when one doesn't.
+    @MainActor func testEveryFrameFitsThePictureItGoesTo() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+        var surface = WaxSurface()
+        for quality in WaxQuality.allCases {
+            let renderer = try XCTUnwrap(WaxRenderer(device: device, quality: quality))
+            for (width, height) in [(1, 1), (300, 180), (301, 180), (120, 400)] {
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: WaxRenderer.pixel, width: width, height: height, mipmapped: false)
+                d.usage = .renderTarget
+                let picture = try XCTUnwrap(device.makeTexture(descriptor: d))
+                let pass = try XCTUnwrap(surface.pass(onto: picture, for: renderer, ground: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)))
+                let smooth = try XCTUnwrap(pass.colorAttachments[0].texture), depth = try XCTUnwrap(pass.depthAttachment.texture)
+                for texture in [smooth, depth] {
+                    XCTAssertEqual([texture.width, texture.height, texture.sampleCount], [width, height, renderer.samples])
+                }
+                let buffer = try XCTUnwrap(renderer.queue.makeCommandBuffer())
+                let encoder = try XCTUnwrap(buffer.makeRenderCommandEncoder(descriptor: pass))
+                var scene = WaxRenderer.Scene(), body = WaxRenderer.Body()
+                scene.size = SIMD4(Float(width), Float(height), 1, 0)
+                scene.middle = SIMD4(Float(width) / 2, Float(height) / 2, 20, 0.5)
+                body.place = SIMD4(Float(width) / 2, Float(height) / 2, 20, 0)
+                body.life = SIMD4(0, 1, 1, 1)
+                renderer.draw(scene, rings: [Float](repeating: 0, count: WaxRenderer.rings * WaxRenderer.wavePoints), bodies: [body, body], with: encoder)
+                encoder.endEncoding()
+                buffer.commit()
+                buffer.waitUntilCompleted()
+                XCTAssertNil(buffer.error)
+            }
+        }
+    }
 }

@@ -36,7 +36,6 @@ struct WaxView {
     @MainActor private func make(_ painter: WaxPainter) -> MTKView {
         let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
         view.colorPixelFormat = WaxRenderer.pixel
-        view.depthStencilPixelFormat = WaxRenderer.depthPixel
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         (view.layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
@@ -80,6 +79,7 @@ extension WaxView: UIViewRepresentable {
     private static var best = WaxQuality.forThisDevice
     private var quality: WaxQuality?
     private var pace = WaxPace()
+    private var surface = WaxSurface()
 
     private var body: WaxBody
     private var middle: SIMD2<Double>
@@ -116,7 +116,6 @@ extension WaxView: UIViewRepresentable {
             let new = await WaxRenderer.shared(wanted)
             guard let self, self.quality == wanted else { return }
             self.renderer = new
-            if let new { self.view?.sampleCount = new.samples }
             self.wake()
         }
     }
@@ -200,7 +199,7 @@ extension WaxView: UIViewRepresentable {
         let now = CACurrentMediaTime()
         if isStill { settle() } else { move(min(max(now - (last ?? now), 0), 0.1)) }
         last = now
-        guard let renderer, view.sampleCount == renderer.samples, view.bounds.width > 1 else { return }
+        guard let renderer, view.bounds.width > 1 else { return }
         #if os(macOS)
         let screen = view.window?.backingScaleFactor ?? 2
         #else
@@ -209,12 +208,12 @@ extension WaxView: UIViewRepresentable {
         let scale = min(screen, renderer.quality.scale) * effects.resolution
         let pixels = CGSize(width: (view.bounds.width * scale).rounded(), height: (view.bounds.height * scale).rounded())
         if view.drawableSize != pixels { view.drawableSize = pixels }
-        guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
+        guard let drawable = view.currentDrawable, let pass = surface.pass(onto: drawable.texture, for: renderer, ground: view.clearColor),
               let buffer = renderer.queue.makeCommandBuffer(), let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         let size = view.bounds.size, r = wax.radius
         let color = wax.isAudible ? wax.wax : wax.ground.mixed(with: wax.wax, 0.45)
         var scene = WaxRenderer.Scene()
-        scene.size = SIMD4(Float(size.width), Float(size.height), Float(view.drawableSize.width / size.width), Float(onTheWay))
+        scene.size = SIMD4(Float(size.width), Float(size.height), Float(CGFloat(drawable.texture.width) / size.width), Float(onTheWay))
         scene.ground = Self.vector(wax.ground)
         scene.middle = SIMD4(Float(middle.x), Float(middle.y), Float(r), effects == .off ? 0 : Float(wax.rings))
         scene.ink = Self.vector(color)

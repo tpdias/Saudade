@@ -152,3 +152,39 @@ final class WaxRenderer: @unchecked Sendable {
         }
     }
 }
+
+/// What a view draws its wax through: the smoothed picture and the depths behind the one on screen.
+/// They are measured from that one, frame by frame, so they always fit it: also in the frame in
+/// which the view changes its size, its resolution or its version of the wax.
+struct WaxSurface {
+    private var smooth: MTLTexture?
+    private var depth: MTLTexture?
+
+    mutating func pass(onto picture: MTLTexture, for renderer: WaxRenderer, ground: MTLClearColor) -> MTLRenderPassDescriptor? {
+        if smooth?.width != picture.width || smooth?.height != picture.height || smooth?.sampleCount != renderer.samples {
+            func texture(_ format: MTLPixelFormat) -> MTLTexture? {
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: picture.width, height: picture.height, mipmapped: false)
+                d.textureType = .type2DMultisample
+                d.sampleCount = renderer.samples
+                d.usage = .renderTarget
+                // Only needed while drawing; Apple's own chips then need no memory for them.
+                d.storageMode = renderer.device.supportsFamily(.apple2) ? .memoryless : .private
+                return renderer.device.makeTexture(descriptor: d)
+            }
+            smooth = texture(WaxRenderer.pixel)
+            depth = texture(WaxRenderer.depthPixel)
+        }
+        guard let smooth, let depth else { return nil }
+        let pass = MTLRenderPassDescriptor(), color = pass.colorAttachments[0]!
+        color.texture = smooth
+        color.resolveTexture = picture
+        color.loadAction = .clear
+        color.storeAction = .multisampleResolve
+        color.clearColor = ground
+        pass.depthAttachment.texture = depth
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.storeAction = .dontCare
+        pass.depthAttachment.clearDepth = 1
+        return pass
+    }
+}

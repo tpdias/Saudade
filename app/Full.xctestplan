@@ -7,6 +7,12 @@
     }
   ],
   "defaultOptions": {
+    "environmentVariableEntries": [
+      {
+        "key": "MTL_DEBUG_LAYER",
+        "value": "1"
+      }
+    ],
     "targetForVariableExpansion": {
       "containerPath": "container:LofiBossa.xcodeproj",
       "identifier": "A10000000000000000000006",
