@@ -334,6 +334,7 @@ final class SongChat {
             return
         }
         if route == nil || route?.kind == .change, ask(i, about: message) { return }
+        if let changes = OfflineChat.loudnessOnly(message) { return finish(i, reply: ChatReply(reply: "", changes: changes), keywords: responder == nil || !modelReady()) }
         let known = route != nil
         if route == nil, let responder, modelReady() { route = await responder.sort(message) }
         if route?.kind == .plan { return await plan(i, for: message) }
@@ -367,7 +368,9 @@ final class SongChat {
                         }
                         // "Take out the vinyl" is none of it, and "turn it down" is not more.
                         for k in found where k.direction == .off || k.direction == .less {
-                            for i in reply.changes.indices where reply.changes[i].action == k.action && reply.changes[i].track == k.track { reply.changes[i].direction = .off }
+                            for i in reply.changes.indices where reply.changes[i].action == k.action && reply.changes[i].track == k.track && (k.direction == .off || reply.changes[i].direction == .more) {
+                                reply.changes[i].direction = k.direction
+                            }
                         }
                         // It can also give one instrument's change to the next one in the sentence.
                         reply.changes.removeAll { OfflineChat.isMeantForAnother($0, in: message) }

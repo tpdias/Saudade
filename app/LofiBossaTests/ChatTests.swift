@@ -195,7 +195,7 @@ final class ChatTests: XCTestCase {
         responder.next = .success(ChatReply(reply: "Softened the drums.", changes: [ChatChange(action: .volume, track: .drums, direction: .less)],
                                             suggestions: ["Add rain"]))
         let chat = chat()
-        await chat.send("softer drums")
+        await chat.send("softer drums for a lazy sunday")
         let turn = chat.turns[0]
         XCTAssertEqual(turn.state, .answered)
         XCTAssertEqual(turn.reply, SongChat.summary(of: turn.outcome))
@@ -220,7 +220,7 @@ final class ChatTests: XCTestCase {
         responder.next = .success(ChatReply(reply: "Added vibes.", changes: [
             ChatChange(action: .volume, track: .drums, direction: .less), ChatChange(action: .addTrack, track: .vibes)]))
         let chat = chat()
-        await chat.send("softer drums")
+        await chat.send("softer drums for a lazy sunday")
         let turn = chat.turns[0]
         XCTAssertEqual(turn.outcome.made.map(\.action), [.volume])
         XCTAssertEqual(turn.outcome.confirmation?.changes.map(\.action), [.addTrack])
@@ -248,7 +248,7 @@ final class ChatTests: XCTestCase {
         for problem in [InterpretProblem.modelUnavailable, .tooSlow, .unsupportedLanguage, .failed] {
             responder.next = .failure(problem)
             model.setVolume(0.5, for: .piano)
-            await chat.send("louder piano")
+            await chat.send("louder piano for a party")
             let turn = chat.turns.last!
             XCTAssertTrue(turn.usedKeywords, "\(problem)")
             XCTAssertEqual(turn.outcome.made.first?.track, .piano, "\(problem)")
@@ -332,13 +332,28 @@ final class ChatTests: XCTestCase {
         await waitUntilIdle()
     }
 
+    /// The model can pick the wrong way, or less for none: the words say which.
+    func testTheWordsDecideWhichWayAKnobGoes() async {
+        await generate()
+        let chat = chat(), volume = track(.piano)!.volume, vinyl = model.currentEffects.vinyl
+        responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .volume, track: .piano, direction: .less)]))
+        await chat.send("softer piano for a lazy sunday")
+        XCTAssertEqual(track(.piano)!.volume, volume - 0.2, accuracy: 0.001, "softer, not silent")
+        responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .vinyl, direction: .more)]))
+        await chat.send("turn the vinyl down")
+        XCTAssertEqual(model.currentEffects.vinyl, max(vinyl - 0.2, 0), accuracy: 0.001)
+        responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .vinyl, direction: .less)]))
+        await chat.send("take out the vinyl")
+        XCTAssertEqual(model.currentEffects.vinyl, 0)
+    }
+
     func testUndoingAnEarlierTurnTakesBackTheLaterOnes() async {
         await generate()
         let volume = track(.piano)!.volume
         let chat = chat()
         responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .volume, track: .piano, direction: .less)]))
-        await chat.send("softer piano")
-        await chat.send("even softer piano")
+        await chat.send("softer piano for a lazy sunday")
+        await chat.send("even softer piano, so lazy")
         chat.undo(chat.turns[0].id)
         XCTAssertEqual(track(.piano)!.volume, volume)
         XCTAssertTrue(chat.turns.allSatisfy(\.isUndone))

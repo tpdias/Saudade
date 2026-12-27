@@ -38,6 +38,16 @@ enum OfflineChat {
         return named.count == 1 ? named[0] : nil
     }
 
+    /// The changes, when the words of the message say nothing but how loud instruments are: then the
+    /// language model has nothing to add, and can only get it wrong.
+    static func loudnessOnly(_ text: String) -> [ChatChange]? {
+        guard let found = changes(from: text), found.allSatisfy({ [.volume, .mute, .unmute].contains($0.action) && $0.track != nil }) else { return nil }
+        let known = Words.louder + Words.softer + Words.tooLoud + Words.tooQuiet + Words.mute + Words.unmute + Words.little + Words.lot
+        let names = Words.track.values.flatMap { $0 }
+        let rest = ChatFollowUp.Text(text)
+        return rest.isOnly(known + names, besides: (known + names).filter { !$0.contains(" ") } + ["turn", "up", "down", "schalt"]) ? found : nil
+    }
+
     /// Whether the message gives this sound change to another instrument and asks something else of
     /// this one: in "softer start on the guitar and more punch on the drums", the drums' start.
     /// Not in "softer start on the guitar and the piano", where the piano's part asks nothing else.
