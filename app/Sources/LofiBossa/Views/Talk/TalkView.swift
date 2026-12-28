@@ -81,6 +81,8 @@ struct TalkView: View {
             fieldFocused = true
             model.focusesTalkField = false
         }
+        // A container of its own, or its name takes the place of the field's and the buttons' own.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("talk")
     }
 

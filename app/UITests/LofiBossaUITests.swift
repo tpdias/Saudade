@@ -16,6 +16,8 @@ final class LofiBossaUITests: XCTestCase {
                                "-ApplePersistenceIgnoreState", "YES", "--no-splash",
                                // Or a number or a path counts as a file to open, and no window opens.
                                "-NSTreatUnknownArgumentsAsOpen", "NO"]
+        // The others start on the library, whether or not this Mac has seen the tutorial.
+        if !name.contains("Tutorial") { app.launchArguments += ["-lfb.onboarding.done", "YES"] }
         // The tutorial's tests start on their step.
         if name.contains("TutorialsFirstStep") { app.launchArguments += ["--onboarding-step", "1"] }
         if name.contains("TutorialsNoteStep") { app.launchArguments += ["--onboarding-step", "4"] }
@@ -126,6 +128,7 @@ final class LofiBossaUITests: XCTestCase {
             guard let element = issue.element else { return true }   // a mismatch inside the system's own tree
             switch element.elementType {
             case .window, .group, .splitGroup, .scrollView, .valueIndicator: return true   // containers and slider parts
+            case .helpTag: return true                           // the system's tooltip, when the pointer rests on a button
             case .other: return true                             // containers, and drawings that carry a label
             case .popUpButton, .menuButton: return issue.compactDescription == "Action is missing"   // the system's menus
             default:
