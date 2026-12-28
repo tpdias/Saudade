@@ -32,7 +32,7 @@ struct ChatReading: Equatable {
         known += W.track.values.flatMap { $0 }.filter { !OfflineIdeas.fold($0).hasPrefix("melod") && $0 != "旋律" }
         for change in changes {
             if let band = change.bandSound {
-                known += W.band + W.synth + W.natural + [band.name, band.title].flatMap { $0.split(separator: " ").map(String.init) }
+                known += W.band + W.synth + W.natural + [band.name, band.title].flatMap { OfflineIdeas.fold($0).split(separator: " ").map(String.init) }
                 continue
             }
             guard let own = words(of: change.action) else { return false }
