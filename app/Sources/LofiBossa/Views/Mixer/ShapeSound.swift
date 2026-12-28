@@ -214,7 +214,7 @@ struct SoundSlider: View {
                 }
                 .saudadeFont(.caption).foregroundStyle(Color.ink2).lineLimit(1)
                 .padding(.top, SaudadePlatform.current.isTouch ? -8 : 0)
-                .padding(.bottom, SaudadeSpace.s4)
+                .padding(.bottom, SaudadePlatform.current.isTouch ? SaudadeSpace.s12 : SaudadeSpace.s4)
                 .accessibilityHidden(true)
             }
         }
