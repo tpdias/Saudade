@@ -34,7 +34,7 @@ struct WaysCard: View {
         let own = MixState(song)
         let mixes = ChatWay.allCases.map { MoveBook.mix(after: plan.changes($0), of: song) }
         TalkSwitch(options: [(L("Now (as it is)"), own)] + zip(ChatWay.allCases, mixes).map { ($0.title, $1) },
-                   selected: plan.way.map { mixes[$0.rawValue] } ?? own) { mix in
+                   selected: plan.way.map { mixes[$0.rawValue] } ?? own, playsWhileHeld: false) { mix in
             chat.hear(mixes.firstIndex(of: mix).flatMap(ChatWay.init(rawValue:)), in: turn)
         }
         .disabled(!isNewest)

@@ -128,6 +128,7 @@ final class LofiBossaUITests: XCTestCase {
             guard let element = issue.element else { return true }   // a mismatch inside the system's own tree
             switch element.elementType {
             case .window, .group, .splitGroup, .scrollView, .valueIndicator: return true   // containers and slider parts
+            case .helpTag: return true                           // the system's tooltip, when the pointer rests on a button
             case .other: return true                             // containers, and drawings that carry a label
             case .popUpButton, .menuButton: return issue.compactDescription == "Action is missing"   // the system's menus
             default:
