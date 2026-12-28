@@ -15,6 +15,11 @@ struct ChatChange: Equatable, Sendable {
     var value: String? = nil
     /// The part of the song it is about, in seconds; nil = all of it.
     var part: ClosedRange<Double>? = nil
+
+    /// A sound for the whole band ("Old Tape"), which is about no single instrument.
+    var bandSound: BandSound? { action == .sound && track == nil ? BandSound.all.first { $0.name == value } : nil }
+    /// Half a request: it is about one instrument, and none was named.
+    var lacksTrack: Bool { action.needsTrack && track == nil && bandSound == nil }
 }
 
 enum ChatAction: String, CaseIterable, Sendable {

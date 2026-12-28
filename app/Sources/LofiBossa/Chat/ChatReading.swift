@@ -16,7 +16,7 @@ struct ChatReading: Equatable {
         // Read together, so "softer drums and bass" is about both.
         let read = OfflineChat.changes(in: clauses.map(OfflineIdeas.fold))
         for (clause, found) in zip(clauses, read) {
-            if !found.isEmpty, found.allSatisfy({ !$0.action.needsTrack || $0.track != nil || inPart && $0.action == .volume }), Self.covers(clause, found) {
+            if !found.isEmpty, found.allSatisfy({ !$0.lacksTrack || inPart && $0.action == .volume }), Self.covers(clause, found) {
                 changes += found.filter { !changes.contains($0) }
             } else { rest.append(clause) }
         }
@@ -31,6 +31,10 @@ struct ChatReading: Equatable {
         // "The melody" can be anyone's.
         known += W.track.values.flatMap { $0 }.filter { !OfflineIdeas.fold($0).hasPrefix("melod") && $0 != "旋律" }
         for change in changes {
+            if let band = change.bandSound {
+                known += W.band + W.synth + W.natural + [band.name, band.title].flatMap { $0.split(separator: " ").map(String.init) }
+                continue
+            }
             guard let own = words(of: change.action) else { return false }
             known += own
         }
@@ -72,7 +76,7 @@ struct ChatReading: Equatable {
 
     /// Words that carry a request and say nothing about it. Folded.
     private static let fillers = [
-        "turn", "up", "down", "put", "some", "give", "get", "sound", "song", "music", "track", "everything", "whole", "again", "from", "id", "would", "like", "want", "lets", "us", "my", "me", "by", "at",
+        "turn", "up", "down", "put", "some", "give", "get", "sound", "song", "music", "track", "everything", "whole", "again", "from", "id", "would", "like", "want", "lets", "us", "my", "me", "by", "at", "an",
         "schalt", "dreh", "leg", "gib", "etwas", "den", "ganze", "stuck", "musik", "spiel", "will", "mochte", "wieder", "mir",
         "pon", "sube", "baja", "haz", "toda", "todo", "cancion", "musica", "quiero", "dale", "del", "algo", "sonido",
         "mets", "met", "rends", "fais", "morceau", "musique", "chanson", "toute", "tout", "veux", "voudrais", "des", "bruit", "la", "un",
@@ -92,6 +96,7 @@ extension ChatChange {
             let word = isLess ? less : more
             return word.lowercased(with: .current)
         }
+        if let bandSound { return L("\(L("Whole band")), \(bandSound.title)") }
         var name = track?.title ?? ""
         let how: String
         switch action {

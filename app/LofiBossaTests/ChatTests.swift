@@ -463,6 +463,42 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(OfflineChat.changes(from: "钢琴更柔和"), [ChatChange(action: .volume, track: .piano, direction: .less)])
     }
 
+    func testTalkGivesTheWholeBandASound() async throws {
+        func band(_ text: String) -> String? {
+            let changes = OfflineChat.changes(from: text) ?? []
+            return changes.count == 1 && changes[0].action == .sound && changes[0].track == nil ? changes[0].value : nil
+        }
+        for (text, sound) in [("make the band sound like an old tape", "Old Tape"), ("make everyone sound like a synth", "Synth"),
+                              ("can the whole band be glass", "Glass"), ("late night band", "Late Night"),
+                              ("the band as recorded", "Natural"), ("make the band natural again", "Natural"),
+                              ("la banda como un sintetizador", "Synth"), ("die band retro", "Retro")] {
+            XCTAssertEqual(band(text), sound, text)
+        }
+        for text in ["make the keys sound like a synth", "make the piano sound like glass", "add tape", "plus de bande", "what does the band think?"] {
+            XCTAssertNil(band(text), text)
+        }
+
+        await generate()
+        let chat = chat(), before = model.project.currentSnapshot!
+        // The model would give it to one instrument.
+        responder.next = .success(ChatReply(reply: "", changes: [ChatChange(action: .sound, track: .piano, direction: .set, value: "synth")]))
+        await chat.send("make the band sound like an old tape")
+        XCTAssertNil(chat.turns[0].question, "it isn't about one instrument")
+        XCTAssertEqual(model.bandSound?.name, "Old Tape")
+        XCTAssertEqual(chat.turns[0].outcome.applied.map(\.after), ["Old Tape"])
+        XCTAssertFalse(model.isPlaying, "with the song stopped, Talk stays quiet")
+        chat.undo(chat.turns[0].id)
+        XCTAssertEqual(model.project.currentSnapshot, before)
+
+        await chat.send("make the band sound like a synth and add rain")
+        XCTAssertEqual(model.bandSound?.name, "Synth")
+        XCTAssertEqual(model.currentEffects.background.ambience, .rain)
+        // Also right after a word about one instrument.
+        await chat.send("softer piano")
+        await chat.send("make the band sound retro")
+        XCTAssertEqual(model.bandSound?.name, "Retro")
+    }
+
     func testTalkShapesAnInstrumentAndTakesItBack() async throws {
         await generate()
         let chat = chat()

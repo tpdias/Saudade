@@ -269,6 +269,16 @@ enum ChatApplier {
                 skip(effectTitle(c.action), L("Say which track"))
             }
         case .sound, .synth, .start, .fade, .punch, .shimmer, .tremble, .width, .low, .high:
+            if let band = c.bandSound {
+                guard p.currentSnapshot != nil else { return skip(L("Band Sound"), L("Write a take first")) }
+                model.endCompare()
+                let old = model.bandSound
+                guard band != old else { return skip(L("Band Sound"), L("Already \(band.title)")) }
+                model.change(to: band)
+                out.applied.append(AppliedChange(action: .sound, kind: .mix, label: L("Sound"),
+                                                 before: old?.title, after: band.title))
+                return
+            }
             guard let track = c.track else { return skip(effectTitle(c.action), L("Say which track")) }
             guard p.currentSnapshot?.hasTrack(track) == true else {
                 return skip(effectTitle(c.action), L("No \(track.inlineTitle) in this song"))
