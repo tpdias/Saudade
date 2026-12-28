@@ -57,9 +57,13 @@ struct WaysCard: View {
         .disabled(plan.way == nil)
         .accessibilityIdentifier("talk-keep-way")
         Button { chat.declinePlan(turn) } label: {
-            Text("Not Now").lineLimit(1).frame(maxWidth: .infinity, minHeight: height)
+            Text("Not Now").foregroundStyle(.ink).lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: height + 12)
+                .background(.surfaceSunk, in: .rect(cornerRadius: SaudadeRadius.tile))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.glass)
+        // Quieter than Keep: on the Mac, glass takes the accent as strongly as the prominent one.
+        .buttonStyle(.plain)
         .accessibilityIdentifier("talk-no-way")
     }
 }
