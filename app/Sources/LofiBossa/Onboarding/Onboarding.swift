@@ -448,6 +448,7 @@ final class Onboarding {
     private func quietPhrase(_ draft: ProjectDraft) -> SongSnapshot {
         var song = TutorialPhrase.song(from: draft)
         let lead = TutorialPhrase.track(for: draft.style)
+        for i in song.tracks.indices { song.tracks[i].volume *= SoundOutput.tutorialLevel }
         fullVolumes = Dictionary(uniqueKeysWithValues: song.tracks.map { ($0.id, $0.volume) })
         for i in song.tracks.indices { song.tracks[i].volume *= song.tracks[i].id == lead ? 0.9 : 0 }
         return song
@@ -476,7 +477,9 @@ final class Onboarding {
     }
 
     private func playPlaceSound() {
-        openingSound.play(feeling.place.sound.background, vinyl: feeling.style == .lofi ? OpeningSound.vinylLevel : 0)
+        var place = feeling.place.sound.background
+        place.level *= SoundOutput.tutorialLevel
+        openingSound.play(place, vinyl: feeling.style == .lofi ? OpeningSound.vinylLevel * Float(SoundOutput.tutorialLevel) : 0)
     }
 
     /// iPhone and iPad keep one model loaded: the style's starts loading now, not at Write It.

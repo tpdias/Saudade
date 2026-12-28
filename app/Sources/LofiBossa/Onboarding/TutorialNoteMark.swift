@@ -15,8 +15,7 @@ struct TutorialNoteMark: View {
         let isHeard = isHeard
         RoundedRectangle(cornerRadius: SaudadeRadius.note, style: .continuous)
             .fill(.white.opacity(isHeard ? 0.5 : 0))
-            .scaleEffect(isHeard && !reduceMotion ? 1.2 : 1)
-            .offset(y: isHeard && !reduceMotion ? -4 : 0)
+            .scaleEffect(isHeard && !reduceMotion ? 1.25 : 1)
             .animation(isHeard ? .spring(duration: 0.18, bounce: 0.5) : .easeOut(duration: 0.3), value: isHeard)
             .overlay(alignment: .top) {
                 if model.isInNoteGesture {

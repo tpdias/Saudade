@@ -56389,6 +56389,46 @@
         }
       }
     },
+    "Turn the sound on to hear your song." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalte den Ton ein, um deinen Song zu hören."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa el sonido para oír tu canción."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez le son pour entendre votre chanson."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva l’audio per sentire la tua canzone."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligue o som para ouvir sua música."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请打开声音，聆听你的歌曲。"
+          }
+        }
+      }
+    },
     "Two of the band have something to say." : {
       "localizations" : {
         "de" : {

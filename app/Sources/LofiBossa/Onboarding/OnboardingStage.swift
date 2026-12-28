@@ -308,6 +308,9 @@ private struct FeelingControls: View {
     /// Cause and effect: the choices, and the music they are.
     private var becomes: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+            #if os(macOS)
+            SoundOffLine()
+            #endif
             Text(feeling.because).saudadeFont(.body).foregroundStyle(Color.sgInk2)
             WrapLayout(spacing: 8) {
                 Button {
@@ -362,6 +365,29 @@ private struct FeelingControls: View {
     }
 }
 
+#if os(macOS)
+/// One line while the Mac's volume is at zero: this is a page to listen to.
+private struct SoundOffLine: View {
+    @State private var isSilent = false
+
+    var body: some View {
+        Group {
+            if isSilent {
+                Label("Turn the sound on to hear your song.", systemImage: "speaker.slash.fill")
+                    .saudadeFont(.label).foregroundStyle(Color.sgInk)
+                    .accessibilityIdentifier("onboarding-sound-off")
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                isSilent = SoundOutput.isSilent
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+}
+#endif
+
 /// What the choices are in music. What one of them has just changed lights up for a moment.
 private struct BecomesLine: View {
     let parts: [String]
@@ -398,7 +424,7 @@ private struct ShapeControls: View {
             Text("Drag the blob while the band writes. **Your song gets this sound.** Go on whenever you like it.")
                 .saudadeFont(.body).foregroundStyle(Color.sgInk2)
                 .fixedSize(horizontal: false, vertical: true)
-            if let pad = onboarding.pad { SoundPad(model: pad, id: onboarding.padTrack).id(ObjectIdentifier(pad)) }
+            if let pad = onboarding.pad { SoundPad(model: pad, id: onboarding.padTrack, isTried: onboarding.madeSound).id(ObjectIdentifier(pad)) }
         } buttons: {
             BandStatus(onboarding: onboarding).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, SaudadeSpace.s8)
             ShapeButtons(onboarding: onboarding)
@@ -410,17 +436,31 @@ private struct ShapeControls: View {
 private struct SoundPad: View {
     let model: ProjectViewModel
     let id: TrackID
+    /// The blob was moved.
+    let isTried: Bool
     @State private var levels: MixerLevels
+    @State private var isNudged = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(model: ProjectViewModel, id: TrackID) {
+    init(model: ProjectViewModel, id: TrackID, isTried: Bool) {
         self.model = model
         self.id = id
+        self.isTried = isTried
         _levels = State(initialValue: MixerLevels(model))
     }
 
     var body: some View {
         VStack(spacing: SaudadeSpace.s12) {
-            CharacterPad(model: model, id: id, levels: levels).frame(height: 260)
+            CharacterPad(model: model, id: id, levels: levels, isNudged: isNudged).frame(height: 260)
+                // Eight seconds without a touch: it shows, once, that it can move.
+                .task(id: isTried) {
+                    guard !isTried, !reduceMotion else { return }
+                    try? await Task.sleep(for: .seconds(8))
+                    guard !Task.isCancelled else { return }
+                    isNudged = true
+                    try? await Task.sleep(for: .milliseconds(550))
+                    isNudged = false
+                }
             HStack(spacing: SaudadeSpace.s12) {
                 Button { model.togglePlay() } label: {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").frame(width: 44, height: 44).contentShape(Circle())
@@ -429,7 +469,8 @@ private struct SoundPad: View {
                 .foregroundStyle(Color.sgInk)
                 .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("onboarding-phrase-play")
-                Text(verbatim: model.soundDescription(id)).saudadeFont(.label).foregroundStyle(Color.sgInk)
+                Text(verbatim: model.soundDescription(id)).saudadeFont(.displayS).foregroundStyle(Color.sgInk)
+                    .lineLimit(2).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
                 SurpriseButton(model: model, id: id, height: 44)
             }

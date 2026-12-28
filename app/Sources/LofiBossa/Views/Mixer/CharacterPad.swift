@@ -8,6 +8,8 @@ struct CharacterPad: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
     let levels: MixerLevels
+    /// The blob leans to one side for a moment, to show it can move; the sound stays as it is.
+    var isNudged = false
     @State private var isDragging = false
     @State private var landings = 0
     /// From the finger to the middle of the blob, so taking hold of it doesn't move it.
@@ -21,11 +23,11 @@ struct CharacterPad: View {
     var body: some View {
         GeometryReader { geo in
             let field = Field(size: geo.size)
-            let blob = field.point(place)
+            let blob = field.point(place), lean: CGFloat = isNudged && !isDragging ? (blob.x > geo.size.width / 2 ? -34 : 34) : 0
             let values = model.shownSound(id)?.values(for: id)
             MixerPaletteReader { palette, style in
                 let wax = palette.wax(id, style: style)
-                WaxView(track: id, at: blob, radius: field.radius, sound: values ?? SoundValues(),
+                WaxView(track: id, at: CGPoint(x: blob.x + lean, y: blob.y), radius: field.radius, sound: values ?? SoundValues(),
                         spots: sounds.map { WaxView.Spot(at: field.point($0.spot), radius: field.small, sound: $0.values) },
                         ground: palette.picture, wax: wax, deep: palette.shade(wax),
                         isPlaying: model.isSounding, isDragging: isDragging, landings: landings, isWriting: model.isGenerating, levels: levels)
