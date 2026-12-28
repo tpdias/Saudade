@@ -16,6 +16,8 @@ final class LofiBossaUITests: XCTestCase {
                                "-ApplePersistenceIgnoreState", "YES", "--no-splash",
                                // Or a number or a path counts as a file to open, and no window opens.
                                "-NSTreatUnknownArgumentsAsOpen", "NO"]
+        // The others start on the library, whether or not this Mac has seen the tutorial.
+        if !name.contains("Tutorial") { app.launchArguments += ["-lfb.onboarding.done", "YES"] }
         // The tutorial's tests start on their step.
         if name.contains("TutorialsFirstStep") { app.launchArguments += ["--onboarding-step", "1"] }
         if name.contains("TutorialsNoteStep") { app.launchArguments += ["--onboarding-step", "4"] }
