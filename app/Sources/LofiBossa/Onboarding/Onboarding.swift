@@ -1052,7 +1052,7 @@ final class Onboarding {
 
     func finish() {
         guard step != nil else { return }
-        if let song, song.displayedSnapshot?.hasTrack(.keys) == true { MixerInvitation.shared.offer(on: song, after: 6) }
+        if let song, song.displayedSnapshot != nil { MixerInvitation.shared.offer(on: song, after: 6) }
         let root = session?.store.root
         close()
         if let root { OnboardingProgress.clear(in: root) }

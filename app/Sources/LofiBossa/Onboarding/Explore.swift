@@ -14,7 +14,7 @@ final class Explore {
             switch self {
             case .take: L("Another take")
             case .rewrite: L("Rewrite one part")
-            case .mixer: L("Open the Mixer")
+            case .mixer: L("Give the band a new sound")
             case .ask: L("Ask the band")
             case .radio: L("Radio")
             case .share: L("Share it")
@@ -24,7 +24,7 @@ final class Explore {
             switch self {
             case .take: L("The first one stays in Versions.")
             case .rewrite: L("A new bass line; the rest stays.")
-            case .mixer: L("Every instrument has its own sound.")
+            case .mixer: L("One press in the Mixer changes them all.")
             case .ask: L("“What key is this in?”")
             case .radio: L("Music without end, written as you listen.")
             case .share: L("Audio, MIDI, or under a video.")

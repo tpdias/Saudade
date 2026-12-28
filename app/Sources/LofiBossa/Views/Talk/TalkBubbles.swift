@@ -263,6 +263,9 @@ struct LessonCard: View {
 struct TalkSwitch: View {
     let options: [(title: String, mix: MixState)]
     let selected: MixState
+    /// Off where picking changes the layout: the button would slide from under the pointer while it
+    /// is pressed, and the click would be lost.
+    var playsWhileHeld = true
     let pick: (MixState) -> Void
     @Environment(\.saudadeStyle) private var style
     /// When a press began, and what was playing until then.
@@ -302,13 +305,14 @@ struct TalkSwitch: View {
             } label: {
                 Text(options[i].title).saudadeFont(.label)
                     .foregroundStyle(isOn ? AnyShapeStyle(style.onAccent) : AnyShapeStyle(.ink))
-                    .lineLimit(1)
+                    .lineLimit(1).fixedSize()
                     .padding(.horizontal, SaudadeSpace.s8)
                     .frame(maxWidth: .infinity, minHeight: SaudadePlatform.current.isTouch ? 44 : 30)
                     .background(isOn ? AnyShapeStyle(style.accent) : AnyShapeStyle(.surfaceSunk), in: .rect(cornerRadius: SaudadeRadius.tile))
                     .contentShape(Rectangle())
             }
             .buttonStyle(HoldStyle { isPressed in
+                guard playsWhileHeld else { return }
                 if isPressed {
                     acted = false
                     pressed = (.now, selected)

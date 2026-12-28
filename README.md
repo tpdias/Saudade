@@ -24,7 +24,7 @@ No server, no account, no internet.
 | 🎹 **A piano roll** | Draw, move, stretch and shape notes by hand, with the other parts as ghost notes. |
 | 📻 **Radio** | Endless lo-fi or bossa written live while you listen. Each song is written a minute ahead and crossfades into the next, within an Eco, Balanced or Fast budget. |
 | 🎬 **Soundtrack a video** | Pick a video, match the song to its length, and export the video with the music mixed in. |
-| 🎚️ **A mixer you can play** | Drag one blob to turn a piano into felt, glass or a soft synth while the song plays, then shape the wave, tone and movement yourself. Everything is made on the device. |
+| 🎚️ **A mixer you can play** | One press gives the whole band a new sound: Late Night, Old Tape, Glass. Or drag one blob to turn a piano into felt or a soft synth while the song plays, then shape the wave, tone and movement yourself. Everything is made on the device. |
 | 💬 **Talk to your song** | Ask for a change in your own words ("softer drums", "make the piano sound like a synth", "rewrite the bass"). Apple Intelligence reads it on the device and the change is made at once, on a card with one Undo. Ask a question, or say that something is missing, and a producer and the band answer from the song’s own notes. |
 | 🧑‍🎤 **A first launch that makes something of yours** | It asks “What do you miss?” and turns your words, a picture or a place into a song the model writes on the spot. Meanwhile you shape its sound on a pad, then move one of its notes and change it by talking to it. |
 
@@ -41,8 +41,8 @@ No server, no account, no internet.
 - **Seven tracks.** Piano, guitar, bass and drums always, plus optional Keys & Pads, Lead and Vibes.
 - **Edit sections** of a lane: cut, copy, paste, duplicate, delete, move (`⌘X ⌘C ⌘V ⌘D`, `⌫`).
 - **Piano roll**: select, draw, move, resize, snap to the beat grid, zoom, follow the playhead, and drag loudness stems. Notes sound as you touch them.
-- **Mixer.** Notes and Mixer are two sides of the same song (`⌥⌘X` on the Mac, a page of its own on the iPhone): a channel per instrument with a body of wax that takes the shape of its sound (round for soft waves, spiky for sharp ones) and lives with the music, a lamp for the volume, level, pan, mute, solo and lock. Undo there steps through sound changes, one per drag, and never touches the take.
-- **Shape an instrument.** Each one has a page in the Mixer, also reached by the small wave beside its name: six ready-made sounds, and the Character pad, where a blob of wax between them blends a synth wave and the tone in as you drag it. Surprise Me goes somewhere new, Compare brings back how it sounded when you came, Hear Alone leaves out the others until you go. With the song stopped you hear a few notes of the part.
+- **Mixer.** Notes and Mixer are two sides of the same song (`⌥⌘X` on the Mac, a page of its own on the iPhone): a channel per instrument with a body of wax that takes the shape of its sound (round for soft waves, spiky for sharp ones) and lives with the music, arrows through its six sounds, a lamp for the volume, level, pan, mute, solo and lock. Above them, six sounds for the whole band, each one press and one Undo, and a Compare for all of it. Undo there steps through sound changes, one per drag, and never touches the take.
+- **Shape an instrument.** Each one has a page in the Mixer, also reached by the small wave beside its name: six ready-made sounds, and the Character pad, where a blob of wax between them blends a synth wave and the tone in as you drag it. The pad says what lies each way (Recorded to Synth and, where a test finds it true, Soft to Bright) and where you are: "Mostly Felt, a little Glass". The sliders are one press further in. Surprise Me goes somewhere new, Compare brings back how it sounded when you came, Hear Alone leaves out the others until you go. With the song stopped you hear a few notes of the part.
 - **Mix and effects.** Mute, solo, volume and instrument per track. Warmth, Grit, Echo, Reverb and Pan per track, and master Warmth, Reverb and Vinyl.
 - **Clean songs.** After the model writes, every part is tidied (chord sizes, repeats, rests, a notes-per-second cap) and the parts are arranged against each other, so they don't all play at once.
 - **Export** WAV, M4A or MIDI, for the whole song or a loop, or a video with the song mixed in.
@@ -84,7 +84,7 @@ For iPhone, iPad and iPhone Duo, choose `LofiBossaiOS`. The Simulator can't run 
 1. **The tutorial (about two and a half minutes).** It starts on first launch: say what you miss, or pick a place and a feeling, and press **Write It**. Drag the blob to shape the sound while the model writes your song (about half a minute on a Mac), then press **Hear Your Song**. Drag the highlighted note up or down, tap **Softer drums** in Talk, and it's yours. You can close the app half-way and pick it up again from the Library.
 2. **Generate New Take** (`⌘↩`). The model writes a fresh take on the Mac in about twenty seconds. Lock a track first and the new take is written around it.
 3. **Talk to your song** (`⌘T`). Type something like "rain instead" or "rewrite the bass". Each change can be undone from its card.
-4. **Mixer** (`⌥⌘X`). Open an instrument, drag the blob, or press **Surprise Me**, and hear them change in the song.
+4. **Mixer** (`⌥⌘X`). Press **Old Tape** or **Synth** and hear the whole band change, then **Compare**. Open an instrument and drag its blob, or press **Surprise Me**.
 5. **Radio** in the sidebar: endless lo-fi or bossa written live, one song ahead.
 
 The **Explore** card in the Library lists six more things to try. Replay the tutorial any time from **Credits & Settings** at the bottom of the sidebar.

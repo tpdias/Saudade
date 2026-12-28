@@ -172,4 +172,16 @@ final class ChatReadingTests: XCTestCase {
         XCTAssertLessThan(time / 10, .milliseconds(60), "\(time / 10)")
         print("READING \(time / 10)")
     }
+
+    /// Said completely by the words, so done without the model, which knows only the instruments' sounds.
+    @MainActor
+    func testASoundForTheWholeBandIsReadCompletely() {
+        for (message, sound) in [("Make the band sound like an old tape", "Old Tape"), ("make everyone sound like a synth", "Synth"), ("retro band", "Retro")] {
+            let reading = ChatReading(message)
+            XCTAssertTrue(reading.isComplete, "\(message): \(reading)")
+            XCTAssertEqual(reading.changes.map(\.bandSound?.name), [sound], message)
+        }
+        XCTAssertEqual(ChatReading("make the band sound like a synth and add rain").changes.count, 2)
+        XCTAssertFalse(ChatReading("make the band sound like a synth with more reverb").isComplete, "the reverb isn't lost")
+    }
 }

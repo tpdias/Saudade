@@ -34,7 +34,7 @@ struct WaysCard: View {
         let own = MixState(song)
         let mixes = ChatWay.allCases.map { MoveBook.mix(after: plan.changes($0), of: song) }
         TalkSwitch(options: [(L("Now (as it is)"), own)] + zip(ChatWay.allCases, mixes).map { ($0.title, $1) },
-                   selected: plan.way.map { mixes[$0.rawValue] } ?? own) { mix in
+                   selected: plan.way.map { mixes[$0.rawValue] } ?? own, playsWhileHeld: false) { mix in
             chat.hear(mixes.firstIndex(of: mix).flatMap(ChatWay.init(rawValue:)), in: turn)
         }
         .disabled(!isNewest)
@@ -57,9 +57,13 @@ struct WaysCard: View {
         .disabled(plan.way == nil)
         .accessibilityIdentifier("talk-keep-way")
         Button { chat.declinePlan(turn) } label: {
-            Text("Not Now").lineLimit(1).frame(maxWidth: .infinity, minHeight: height)
+            Text("Not Now").foregroundStyle(.ink).lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: height + 12)
+                .background(.surfaceSunk, in: .rect(cornerRadius: SaudadeRadius.tile))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.glass)
+        // Quieter than Keep: on the Mac, glass takes the accent as strongly as the prominent one.
+        .buttonStyle(.plain)
         .accessibilityIdentifier("talk-no-way")
     }
 }

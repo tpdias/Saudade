@@ -454,6 +454,7 @@ private struct StageView: View {
         return TrackRowView(
             track: trackBinding(model, id), duration: duration, window: window, grid: snapshot.beatGrid,
             metrics: metrics,
+            soundName: model.shownSound(id) == nil ? nil : model.soundName(id),
             isSelected: compact ? model.editingTrack == id : model.selectedTrack == id,
             isDimmedBySolo: model.isDimmedBySolo(id) || model.isAside(id),
             isRewriting: model.rewritingTrack == id,

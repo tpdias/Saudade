@@ -290,6 +290,20 @@ final class MixerTests: XCTestCase {
         }
     }
 
+    func testOnlyAChangedSoundTicksTheMission() async throws {
+        let model = try await song(), suite = "ExploreTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let explore = Explore(defaults: defaults)
+        explore.offer()
+        model.explore = explore
+        model.openMixer()
+        model.setVolume(0.4, for: .piano)
+        XCTAssertFalse(explore.done.contains(.mixer))
+        model.pickBandSound(BandSound.all[2])
+        XCTAssertTrue(explore.done.contains(.mixer))
+    }
+
     func testTheArrowsGoThroughTheReadyMadeSounds() async throws {
         let model = try await song(), names = ReadyMadeSound.all(for: .piano).map(\.title)
         model.openMixer()
