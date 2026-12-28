@@ -1,34 +1,79 @@
 <div align="center">
 
-<img src="app/Assets.xcassets/Characters/character-dj.dataset/character-dj.png" width="300" alt="A little clay DJ in big headphones at the turntables, with a lamp and a plant">
+<img src="app/Assets.xcassets/Characters/character-dj.dataset/character-dj.png" width="220" alt="A little clay DJ in big headphones at the turntables, with a lamp and a plant">
 
 # Saudade
 
-**Lo-fi and bossa nova, written on your device.**
+**Tell it what you miss. It writes you a song.**
 
-A music app for Mac, iPad, iPhone and iPhone Duo with a music model built in.
-Pick a mood, press Generate, and in about twenty seconds you have a four-track song you can play, remix, rewrite, edit by hand and export.
-No server, no account, no internet.
+*Saudade* is a Portuguese word for the warm ache of missing something.
+This is a lo-fi and bossa nova studio for Mac, iPad, iPhone and iPhone Duo, with its own music model inside.
+Start from a memory, a photo or a mood, and a small band writes a song you can play, reshape, talk to and edit note by note.
+It all happens on your device: no server, no account, no internet.
 
 *Built for the Swift Student Challenge 2027.*
 
+<img src="docs/screenshots/readme/song.png" alt="A bossa nova song playing on the Mac: piano, guitar, bass, drums and pads as rows of coloured notes that glow under the playhead, with the sound settings on the right">
+
 </div>
 
-## Highlights
+## A quick look
 
-| | |
-|---|---|
-| 🧠 **A real model, on the device** | A 128M-parameter [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620), fine-tuned for lo-fi and bossa and running through Core AI with a KV cache. It writes notes, not audio, so every note can be edited. |
-| 🎚 **Every take is kept** | Generate, rewrite, edit and restore all add a version. Listen to an old one from the playhead, star the good ones, and go back any time. Nothing is lost. |
-| ✍️ **Rewrite just one part** | The model writes a new bass (or a new 8 bars of guitar) that fits around everything else, which stays exactly as it was. |
-| 🎹 **A piano roll** | Draw, move, stretch and shape notes by hand, with the other parts as ghost notes. |
-| 📻 **Radio** | Endless lo-fi or bossa written live while you listen. Each song is written a minute ahead and crossfades into the next, within an Eco, Balanced or Fast budget. |
-| 🎬 **Soundtrack a video** | Pick a video, match the song to its length, and export the video with the music mixed in. |
-| 🎚️ **A mixer you can play** | One press gives the whole band a new sound: Late Night, Old Tape, Glass. Or drag one blob to turn a piano into felt or a soft synth while the song plays, then shape the wave, tone and movement yourself. Everything is made on the device. |
-| 💬 **Talk to your song** | Ask for a change in your own words ("softer drums", "make the piano sound like a synth", "rewrite the bass"). Apple Intelligence reads it on the device and the change is made at once, on a card with one Undo. Ask a question, or say that something is missing, and a producer and the band answer from the song’s own notes. |
-| 🧑‍🎤 **A first launch that makes something of yours** | It asks “What do you miss?” and turns your words, a picture or a place into a song the model writes on the spot. Meanwhile you shape its sound on a pad, then move one of its notes and change it by talking to it. |
+### It starts with what you miss
 
-## What it does
+The first launch asks one question. Your words, a picture or a place become a song the model writes on the spot, while you shape its sound. Then you move one of its notes, ask for a change, and it's yours.
+
+<img src="docs/screenshots/readme/first-launch.png" alt="The first launch asks What do you miss?, with a text field, a place for a picture, six places to pick from and two sliders for the feeling, beside a clay character daydreaming at a desk on a rainy night">
+
+### Talk to your song
+
+Ask in your own words: "softer drums", "piano like a synth", "rewrite the bass". Apple Intelligence reads it on the device, small changes are made at once, and each card has one Undo. Ask a question and the answer comes from the song's own notes.
+
+<img src="docs/screenshots/readme/talk.png" alt="The Talk tab beside a playing song. Asked for softer drums and a bit more reverb, it shows both changes on a card with Undo; asked for the guitar's chords, it lists C, Fmaj7, Dm7 and Am7">
+
+### A mixer you can play
+
+Every instrument is a body of wax that takes the shape of its sound. One press gives the whole band a new one: Late Night, Old Tape, Glass. Or open an instrument and drag its blob to blend the recorded sound into a synth while the song plays.
+
+<img src="docs/screenshots/readme/mixer.png" alt="The Mixer: a channel each for piano, guitar, bass, drums and pads, with a coloured wax blob, a lamp-shaped volume control, pan, mute, solo and lock, and six sounds for the whole band above them">
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/readme/sound-pad.png" alt="The page for Keys and Pads: a large orange blob on a pad between six smaller ones, one for each ready-made sound"></td>
+<td width="50%"><img src="docs/screenshots/readme/piano-roll.png" alt="The piano roll open on the guitar, with the other parts as faint notes behind it and loudness stems below"></td>
+</tr>
+<tr>
+<td><b>Shape an instrument.</b> Drag the blob between its six sounds, or press Surprise Me.</td>
+<td><b>Edit every note.</b> The model writes notes, not audio, so you can draw, move and stretch all of them.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/readme/radio.png" alt="The Radio on air with a bossa nova song called Salty Hammock, its notes scrolling by, and moods to choose from on the right"></td>
+<td><img src="docs/screenshots/readme/library.png" alt="The Library: the last song to pick up again, moods to start a new one from, and all the songs below"></td>
+</tr>
+<tr>
+<td><b>Leave the Radio on.</b> Endless lo-fi or bossa, written live about a minute ahead.</td>
+<td><b>Keep every take.</b> Songs save themselves, and each take, rewrite and edit is a version you can go back to.</td>
+</tr>
+</table>
+
+### In your pocket, too
+
+<table>
+<tr>
+<td width="33%"><img src="docs/screenshots/readme/iphone-song.png" alt="A song playing on the iPhone, one card of notes for each instrument"></td>
+<td width="33%"><img src="docs/screenshots/readme/iphone-mixer.png" alt="The Mixer on the iPhone, a row for each instrument with its blob, volume and pan"></td>
+<td width="33%"><img src="docs/screenshots/readme/iphone-radio.png" alt="The Radio on the iPhone, playing a lo-fi song called Grey Pages"></td>
+</tr>
+</table>
+
+## What makes it different
+
+- **A real model, on the device.** A 128M-parameter [Anticipatory Music Transformer](https://arxiv.org/abs/2306.08620), fine-tuned for lo-fi and bossa nova and running through Core AI. It writes a fresh take in about twenty seconds on a Mac.
+- **It rewrites just one part.** Ask for a new bass, or eight new bars of guitar, and it fits around everything else, which stays exactly as it was.
+- **Nothing is lost.** Listen to an old take from the playhead, star the good ones, and go back any time.
+- **It leaves the app with you.** Export WAV, M4A or MIDI, or match a song to a video and export the two together.
+
+## Everything it does
 
 - **Moods and settings.** Start from a mood (Rainy study, Beach sunset…) or set things yourself: style, length (15 s to 3 min), busyness, note length, groove, dynamics, key and tempo, and a background sound (rain, forest, ocean, vinyl…).
 - **Start from a picture or words.** Describe a moment ("rainy Sunday, a little hopeful"), add a photo, or both. Apple Intelligence reads them on the device (it looks at the photo itself) and picks the style, tempo, key, feel, background sound and mix. With both, a slider sets which counts more, and anything you ask for outright in words wins. The photo becomes the song's sleeve and cover. Without Apple Intelligence, a keyword matcher in every app language and the Vision framework's photo labels stand in.
@@ -276,10 +321,10 @@ it is added to the left-out list in `app/Quick.xctestplan`.
 .venv/bin/python -m unittest discover training/tests
 ```
 
-The quick tests (about 610) take about a minute, and all the unit tests about five. The tests run one at a time: the
+The quick tests (about 790) take about a minute, and all the unit tests about five. The tests run one at a time: the
 audio ones compete for the audio engine in parallel. The Python tests cover the reference clean-up and training helpers.
 
-- **Unit tests** (`app/LofiBossaTests`, about 690): the Swift engine checked against fixtures
+- **Unit tests** (`app/LofiBossaTests`, about 880): the Swift engine checked against fixtures
   from the Python reference, clean-up, the tutorial, note editing, project coding, the audio
   engine, and the view model (generate, versions, undo, listening to a past version, section edits and
   rewrites, piano-roll sessions) against `FakeGeneratorClient` and a temporary project folder.
