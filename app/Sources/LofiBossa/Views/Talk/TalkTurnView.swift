@@ -31,8 +31,10 @@ struct TalkTurnView: View {
             }
 
             switch turn.state {
+            case .thinking where !turn.blocks.isEmpty:
+                ForEach(turn.blocks) { block($0) }
             case .thinking:
-                ProducerBubble(text: L("Listening through…"), isThinking: true, isMoving: true)
+                ProducerBubble(text: chat.progress, isThinking: true, isMoving: true)
                     .accessibilityElement(children: .combine)
             case .failed(let why):
                 Label { Text(why) } icon: { Image(systemName: "exclamationmark.octagon") }

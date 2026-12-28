@@ -1,7 +1,7 @@
 import XCTest
 @testable import LofiBossa
 
-/// Whole conversations with Talk and the real on-device model: 62 messages in the app's seven
+/// Whole conversations with Talk and the real on-device model: 65 messages in the app's seven
 /// languages. At least 90% must do what was asked, and "put it back" and "too much" always.
 /// Not in the Quick plan: it needs Apple Intelligence and takes about a minute.
 @MainActor
@@ -25,6 +25,7 @@ final class ChatConversationTests: XCTestCase {
         ("en, places", [("make the ending calmer", .part(.volume, nil)), ("mute the guitar in the first half", .part(.mute, .guitar)), ("the part at 0:20 is too busy", .asks), ("more reverb at the end", .asks), ("put it back", .back)]),
         ("en, limits", [("add a saxophone", .answers), ("can you add vocals?", .answers), ("how do I export this?", .answers), ("add a drum fill before the chorus", .answers), ("is this song good?", .answers), ("bass", .asks)]),
         ("en, wishes", [("make it feel like a rainy night in Lisbon", .offers), ("something is missing", .offers), ("what key is this in?", .answers), ("louder guitar and add rain", .more(.volume, .guitar)), ("I had a rough day", .answers), ("turn the vinyl down", .less(.vinyl, nil))]),
+        ("en, halves", [("softer drums and make the guitar sound far away", .less(.volume, .drums)), ("add rain, and give the piano a dreamier sound", .more(.reverb, .piano)), ("softer drums and bass", .less(.volume, .bass))]),
         ("de", [("Schlagzeug leiser", .less(.volume, .drums)), ("noch etwas mehr", .less(.volume, .drums)), ("zu viel", .tooMuch), ("wie vorher", .back), ("am Ende ruhiger", .part(.volume, nil)), ("füg ein Saxophon hinzu", .answers)]),
         ("es", [("batería más suave", .less(.volume, .drums)), ("un poco más", .less(.volume, .drums)), ("demasiado", .tooMuch), ("como estaba", .back), ("el final más tranquilo", .part(.volume, nil)), ("añade una trompeta", .answers)]),
         ("fr", [("batterie plus douce", .less(.volume, .drums)), ("encore un peu", .less(.volume, .drums)), ("c'est trop", .tooMuch), ("comme avant", .back), ("la fin plus calme", .part(.volume, nil)), ("ajoute un violon", .answers)]),
@@ -52,7 +53,7 @@ final class ChatConversationTests: XCTestCase {
 
     func testConversations() async throws {
         try XCTSkipUnless(SongIdeaModel.unavailableReason == nil, "needs Apple Intelligence")
-        var right = 0, all = 0, wrong: [String] = []
+        var right = 0, all = 0, wrong: [String] = [], times: [(Duration, String)] = []
         for conversation in conversations {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-talk-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: folder) }
@@ -66,7 +67,9 @@ final class ChatConversationTests: XCTestCase {
             defer { model.teardown() }
             let chat = SongChat(model: model, responder: ModelChatResponder(), taste: TalkTaste(defaults: nil))
             for step in conversation.steps {
+                let clock = ContinuousClock.now
                 await chat.send(step.say)
+                times.append((clock.duration(to: .now), step.say))
                 let turn = try XCTUnwrap(chat.turns.last)
                 all += 1
                 if isRight(turn, step.want) { right += 1; continue }
@@ -77,6 +80,8 @@ final class ChatConversationTests: XCTestCase {
                 }
             }
         }
+        let slow = times.filter { $0.0 > .milliseconds(200) }.sorted { $0.0 > $1.0 }
+        print("TALK TIMES \(times.count - slow.count) at once; " + slow.map { "\($0.0.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) \($0.1)" }.joined(separator: "; "))
         print("TALK CHECK \(right)/\(all)\n" + wrong.joined(separator: "\n"))
         XCTAssertGreaterThanOrEqual(Double(right) / Double(all), 0.9, wrong.joined(separator: "\n"))
     }

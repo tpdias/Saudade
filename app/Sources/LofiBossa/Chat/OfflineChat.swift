@@ -11,13 +11,31 @@ enum OfflineChat {
     static func changes(from text: String, about last: TrackID? = nil) -> [ChatChange]? {
         var all: [ChatChange] = []
         let last = TrackID.allCases.contains { has(Words.track[$0] ?? [], in: OfflineIdeas.fold(text)) } ? nil : last
-        for clause in clauses(of: OfflineIdeas.fold(text)) {
-            for var change in changes(inClause: clause) {
+        for found in changes(in: clauses(of: OfflineIdeas.fold(text))) {
+            for var change in found {
                 if change.track == nil, change.action.needsTrack { change.track = last }
                 if !all.contains(change) { all.append(change) }
             }
         }
         return all.isEmpty ? nil : Array(all.prefix(4))
+    }
+
+    /// What each clause asks for. One that only names instruments ("softer drums and bass", "the
+    /// drums and the bass softer") shares the request beside it.
+    static func changes(in clauses: [String]) -> [[ChatChange]] {
+        var out = clauses.map { changes(inClause: $0) }
+        let names = clauses.indices.map { i -> [TrackID] in
+            guard out[i].isEmpty else { return [] }
+            let named = TrackID.allCases.filter { has(Words.track[$0] ?? [], in: clauses[i]) }
+            return !named.isEmpty && ChatFollowUp.Text(clauses[i]).isMadeOf([], stems: named.flatMap { Words.track[$0] ?? [] }) ? named : []
+        }
+        for i in clauses.indices where !names[i].isEmpty {
+            func shared(_ j: Int) -> [ChatChange] { out.indices.contains(j) && names[j].isEmpty ? out[j].filter { $0.track != nil } : [] }
+            // The one before it, or the first after it: "drums, bass and piano softer".
+            let before = (0..<i).last { names[$0].isEmpty }.map(shared) ?? [], after = (i..<clauses.count).first { names[$0].isEmpty }.map(shared) ?? []
+            out[i] = (before.isEmpty ? after : before).flatMap { change in names[i].map { var c = change; c.track = $0; return c } }
+        }
+        return out
     }
 
     /// The instrument, when the message is just its name ("the bass?").
@@ -38,16 +56,6 @@ enum OfflineChat {
         return named.count == 1 ? named[0] : nil
     }
 
-    /// The changes, when the words of the message say nothing but how loud instruments are: then the
-    /// language model has nothing to add, and can only get it wrong.
-    static func loudnessOnly(_ text: String) -> [ChatChange]? {
-        guard let found = changes(from: text), found.allSatisfy({ [.volume, .mute, .unmute].contains($0.action) && $0.track != nil }) else { return nil }
-        let known = Words.louder + Words.softer + Words.tooLoud + Words.tooQuiet + Words.mute + Words.unmute + Words.little + Words.lot
-        let names = Words.track.values.flatMap { $0 }
-        let rest = ChatFollowUp.Text(text)
-        return rest.isOnly(known + names, besides: (known + names).filter { !$0.contains(" ") } + ["turn", "up", "down", "schalt"]) ? found : nil
-    }
-
     /// Whether the message gives this sound change to another instrument and asks something else of
     /// this one: in "softer start on the guitar and more punch on the drums", the drums' start.
     /// Not in "softer start on the guitar and the piano", where the piano's part asks nothing else.
@@ -62,11 +70,11 @@ enum OfflineChat {
     }
 
     /// "softer drums and add rain" → ["softer drums", "add rain"], so each track goes with its verb.
-    static func clauses(of folded: String) -> [String] {
-        var text = " " + folded.replacingOccurrences(of: "柔和", with: "柔") + " "   // "soft", with an "and" in it
+    static func clauses(of message: String) -> [String] {
+        var text = " " + message.replacingOccurrences(of: "柔和", with: "柔") + " "   // "soft", with an "and" in it
         for joiner in [",", ";", "，", "、", "。", " and ", " then ", " und ", " dann ", " y ", " luego ", " et ", " puis ",
                        " e ", " poi ", " depois ", "和", "然后", "再"] {
-            text = text.replacingOccurrences(of: joiner, with: "|")
+            text = text.replacingOccurrences(of: joiner, with: "|", options: .caseInsensitive)
         }
         return text.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
@@ -92,7 +100,7 @@ enum OfflineChat {
         var refused = " " + c + " "
         for name in tracks.flatMap({ Words.track[$0] ?? [] }) { refused = refused.replacingOccurrences(of: " no " + OfflineIdeas.fold(name), with: " ") }
         if c.hasPrefix("no ") { refused = c }
-        let no = Words.no.contains { ["no", "sin", "sem"].contains($0) ? isWhole($0, in: refused) : has([$0], in: refused) }
+        let no = (Words.no + Words.remove).contains { ["no", "sin", "sem"].contains($0) ? isWhole($0, in: refused) : has([$0], in: refused) }
         func change(_ action: ChatAction, _ direction: ChatDirection, value: String? = nil, track t: TrackID? = track) -> ChatChange {
             ChatChange(action: action, track: t, direction: direction, amount: amount, value: value)
         }
@@ -188,8 +196,9 @@ enum OfflineChat {
     static func has(_ words: [String], in folded: String) -> Bool {
         words.contains { word in
             let w = OfflineIdeas.fold(word)
-            if isHan(w) { return folded.contains(w) }
-            return folded.range(of: "\\b\(NSRegularExpression.escapedPattern(for: w))", options: .regularExpression) != nil
+            // Most words aren't there at all: a plain look first, it is many times quicker.
+            guard folded.contains(w) else { return false }
+            return isHan(w) || folded.range(of: "\\b\(NSRegularExpression.escapedPattern(for: w))", options: .regularExpression) != nil
         }
     }
 
@@ -204,8 +213,7 @@ enum OfflineChat {
 
     /// The word itself, not one that starts like it ("bright", not "brighter").
     static func isWhole(_ w: String, in folded: String) -> Bool {
-        isHan(w) ? folded.contains(w)
-            : folded.range(of: "\\b\(NSRegularExpression.escapedPattern(for: w))\\b", options: .regularExpression) != nil
+        folded.contains(w) && (isHan(w) || folded.range(of: "\\b\(NSRegularExpression.escapedPattern(for: w))\\b", options: .regularExpression) != nil)
     }
 
     /// Word starts match, so "slow" also finds "slower".

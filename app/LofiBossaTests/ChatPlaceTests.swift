@@ -177,15 +177,6 @@ final class ChatPlaceTests: XCTestCase {
         XCTAssertEqual(OfflineChat.changes(from: "turn it into a beach song"), nil)
     }
 
-    func testPlainLoudnessNeedsNoModel() {
-        for message in ["softer drums", "make the drums a bit softer", "batterie plus douce", "Schlagzeug leiser bitte", "mute the guitar", "turn the bass up", "钢琴大声一点", "louder piano and softer drums"] {
-            XCTAssertNotNil(OfflineChat.loudnessOnly(message), message)
-        }
-        for message in ["softer drums with more swing", "drums way too loud and the keys kinda harsh", "louder piano and add rain", "softer", "softer drums but dreamy"] {
-            XCTAssertNil(OfflineChat.loudnessOnly(message), message)
-        }
-    }
-
     /// Already at its loudest: said, not shown as "100 → 100".
     func testAKnobAtItsEndIsNoChange() async {
         model.setVolume(1, for: .piano)

@@ -37,7 +37,7 @@ extension SongChat {
 
     /// The turn's changes that can take this step, by position.
     func steps(_ nudge: ChatNudge, of turn: Turn) -> [Int] {
-        guard turn.canUndo, let model, model.mixBlocker == nil, let song = model.project.currentSnapshot else { return [] }
+        guard turn.canUndo, turn.state == .answered, let model, model.mixBlocker == nil, let song = model.project.currentSnapshot else { return [] }
         return turn.outcome.applied.indices.filter { i in
             let change = turn.outcome.applied[i]
             if change.asked != nil {

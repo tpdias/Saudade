@@ -107,6 +107,8 @@ final class SongChat {
         let id = UUID()
         let message: String
         var state: State = .thinking
+        /// What is still being worked out: the part of the message the words alone didn't cover.
+        var waiting: String?
         var reply = ""
         /// An answer to a question, or to how the person is doing: nothing in the song changed.
         var said: [ChatBlock] = []
@@ -260,6 +262,9 @@ final class SongChat {
 
     var isThinking: Bool { turns.last?.state == .thinking }
 
+    /// What Talk is doing while a turn thinks, in a few words.
+    private(set) var progress = ""
+
     /// Shown once at the top when the model can't be used: why simple matching is used instead.
     var keywordNote: String? {
         responder == nil || !modelReady() ? (SongIdeaModel.unavailableReason ?? L("Simple matching is used.")) : nil
@@ -292,7 +297,7 @@ final class SongChat {
     static let maxLength = 300
 
     func send(_ text: String) async {
-        let message = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxLength))
+        var message = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxLength))
         guard !message.isEmpty, !isThinking, let model else { return }
         endMeeting()
         let move = turns.last?.offered.first { $0.title == message }
@@ -302,6 +307,7 @@ final class SongChat {
         model.markTalkChange(nil)
         turns[i].version = model.project.currentVersionID
         model.hearInTalk(nil)
+        progress = L("Listening through…")
         defer { save() }
 
         if let move { return finish(i, reply: ChatReply(reply: "", changes: move.changes), keywords: false) }
@@ -340,11 +346,30 @@ final class SongChat {
             turns[i].said = answer.blocks
             return
         }
-        if route == nil || route?.kind == .change, ask(i, about: message) { return }
-        if let changes = OfflineChat.loudnessOnly(message) { return finish(i, reply: ChatReply(reply: "", changes: changes), keywords: responder == nil || !modelReady()) }
+        if route == nil || route?.kind == .change {
+            // What the words say completely is done now; the model only gets what is left.
+            let reading = ChatReading(message)
+            if reading.isComplete { return finish(i, reply: ChatReply(reply: "", changes: reading.changes), keywords: responder == nil || !modelReady()) }
+            if !reading.changes.isEmpty, responder != nil, modelReady() {
+                finish(i, reply: ChatReply(reply: "", changes: reading.changes), keywords: false)
+                message = reading.rest.joined(separator: ", ")
+                route = ChatSort.byWords(message)
+                turns[i].suggestions = []
+                turns[i].offered = []
+                turns[i].waiting = message
+                turns[i].state = .thinking
+                // Shown before the model takes the processor.
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+            if ask(i, about: message) { turns[i].waiting = nil; return }
+        }
+        defer { turns[i].waiting = nil }
         let known = route != nil
+        progress = OfflineChat.track(in: message).map { L("Finding it: \($0.inlineTitle)…") } ?? L("Finding the right change…")
+        // The rest of a request that names an instrument is a request: nothing to sort.
+        if route == nil, turns[i].waiting != nil, OfflineChat.track(in: message) != nil { route = ChatRoute(kind: .change) }
         if route == nil, let responder, modelReady() { route = await responder.sort(message) }
-        if route?.kind == .plan { return await plan(i, for: message) }
+        if route?.kind == .plan { progress = L("Looking for ideas…"); return await plan(i, for: message) }
         if let route, route.kind == .question || route.kind == .mood {
             let answer = ChatAnswers.answer(to: route, about: model)
             turns[i].isPrivate = route.kind == .mood
@@ -395,7 +420,7 @@ final class SongChat {
                     }
                 }
             } catch {
-                if SongIdeaModel.problem(for: error) == .declined {
+                if SongIdeaModel.problem(for: error) == .declined, turns[i].outcome.applied.isEmpty {
                     turns[i].state = .failed(L("Couldn’t help with that. Try asking about the music."))
                     return
                 }
@@ -406,12 +431,50 @@ final class SongChat {
             reply = Self.offlineReply(to: message)
             keywords = true
         }
+        // The part done already was taken back meanwhile: the rest goes with it.
+        if turns[i].isUndone { turns[i].state = .answered; return }
         // Sorted as a change, but there is none in it: a wish after all.
-        if !known, route != nil, reply.changes.isEmpty, reply.question == nil { return await plan(i, for: message) }
+        if !known, route != nil, reply.changes.isEmpty, reply.question == nil, turns[i].waiting == nil || !ChatTheme.named(in: message).isEmpty { return await plan(i, for: message) }
         // The model can say one thing twice, which would move the knob twice.
         var seen = Set<String>()
         reply.changes.removeAll { !seen.insert("\($0.action) \($0.track?.rawValue ?? "")").inserted }
+        // Nor what is done already.
+        let done = Set(turns[i].outcome.applied.map { "\($0.action) \($0.track?.rawValue ?? "")" })
+        reply.changes.removeAll { done.contains("\($0.action) \($0.track?.rawValue ?? "")") }
+        if let left = turns[i].waiting, reply.changes.isEmpty, reply.question == nil {
+            turns[i].outcome.applied.append(AppliedChange(action: .undo, kind: .skipped, label: left, after: L("Not understood")))
+            turns[i].state = .answered
+            return
+        }
         finish(i, reply: reply, keywords: keywords)
+    }
+
+    // MARK: While typing
+
+    /// What a message would do, when its words alone say it: "Drums, softer". Empty when unsure,
+    /// so what is shown is always what happens.
+    func understood(_ text: String) -> [ChatChange] {
+        let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard message.count > 2, message.count <= Self.maxLength, !isThinking, let model, let song = model.project.currentSnapshot, model.mixBlocker == nil,
+              turns.last?.question == nil, !BandMeeting.isAsked(message), !ChatHelp.opensExport(message),
+              ChatFollowUp.byWords(message, after: context(acting(before: turns.count))) == nil, ChatLimit.asked(in: message) == nil else { return [] }
+        if let route = ChatSort.byWords(message), route.kind != .change { return [] }
+        func fits(_ changes: [ChatChange]) -> [ChatChange] {
+            changes.allSatisfy { $0.track == nil || $0.action == .addTrack || song.hasTrack($0.track!) } ? changes : []
+        }
+        let named = ChatPlace.named(in: message), selected = model.sectionSelection
+        if let named {
+            let reading = ChatReading(named.rest, inPart: true), ears = SongEars(song, key: model.displayedKey, tempo: model.displayedTempo)
+            guard reading.isComplete, reading.changes.allSatisfy(\.worksInAPart),
+                  let part = named.place.range(bars: ears.bars, length: song.lengthSeconds, selection: selected?.range) else { return [] }
+            return fits(reading.changes.map { var c = $0; c.part = part; return c })
+        }
+        let reading = ChatReading(message)
+        guard reading.isComplete else { return [] }
+        if let selected, reading.changes.allSatisfy({ $0.worksInAPart && $0.track == selected.track }) {
+            return fits(reading.changes.map { var c = $0; c.part = selected.range; return c })
+        }
+        return fits(reading.changes)
     }
 
     private func says(_ i: Int, _ answer: ChatAnswers.Answer) {
@@ -428,6 +491,21 @@ final class SongChat {
     private func changePart(_ i: Int, with message: String, after acted: Int?) -> Bool {
         guard let model, let song = model.project.currentSnapshot, !ChatSort.isQuestion(message), ChatLimit.asked(in: message) == nil else { return false }
         let named = ChatPlace.named(in: message), selected = model.sectionSelection
+        // "Softer drums, add rain, and the guitar softer at the end": the end is the guitar's, since
+        // rain can't be added to a part. What the others ask for is done to the whole song first.
+        let clauses = OfflineChat.clauses(of: message)
+        if let named, named.place != .here, clauses.count > 1 {
+            let here = clauses.filter { ChatPlace.named(in: $0) != nil }, others = ChatReading(clauses.filter { ChatPlace.named(in: $0) == nil }.joined(separator: ", "))
+            if !here.isEmpty, here.count < clauses.count, others.isComplete, !others.changes.allSatisfy(\.worksInAPart) {
+                finish(i, reply: ChatReply(reply: "", changes: others.changes), keywords: false)
+                turns[i].suggestions = []
+                turns[i].offered = []
+                if !changePart(i, with: here.joined(separator: ", "), after: acted) {
+                    turns[i].outcome.applied.append(AppliedChange(action: .undo, kind: .skipped, label: here.joined(separator: ", "), after: L("Not understood")))
+                }
+                return true
+            }
+        }
         let text = named?.rest ?? message
         var changes = OfflineChat.changes(from: text) ?? []
         if changes.contains(where: \.hasNoPlace) { return false }
@@ -725,14 +803,17 @@ final class SongChat {
         let outcome = model.hearTalkChange { ChatApplier.apply(reply.changes.filter { $0.action != .undo }, to: model) }
         var turn = turns[i]
         turn.usedKeywords = keywords
-        turn.outcome = outcome
+        // The second half of a message joins the first: one card, one Undo.
+        let isFirst = turn.outcome.applied.isEmpty
+        turn.outcome = isFirst ? outcome : turn.outcome.joined(by: outcome)
         turn.tookBack = undid
         turn.question = reply.question
         turn.choices = reply.choices
-        turn.restorePoint = outcome.made.isEmpty ? nil : before
+        if turn.restorePoint == nil { turn.restorePoint = outcome.made.isEmpty ? nil : before }
         turn.suggestions = reply.suggestions.isEmpty && reply.changes.isEmpty && reply.question == nil
             ? starterSuggestions : Array(reply.suggestions.prefix(3))
         turn.state = .answered
+        turn.waiting = nil
 
         let changesLeft = reply.changes.contains { $0.action != .undo }
         if wantsUndo, !changesLeft {
@@ -742,13 +823,13 @@ final class SongChat {
         } else {
             // Written from what really happened: the model's own words can name a change it
             // didn't make (a rewrite read back as "Softened the bass").
-            turn.reply = (undid ? L("Took back the last change.") + " " : "") + Self.summary(of: outcome)
+            turn.reply = (undid ? L("Took back the last change.") + " " : "") + Self.summary(of: turn.outcome)
         }
         if outcome.made.contains(where: { $0.asked != nil }) { turn.madeVersion = model.project.currentVersionID }
         model.markTalkChange(outcome)
         if turn.suggestions.isEmpty, outcome.confirmation == nil, !outcome.applied.isEmpty, model.mixBlocker == nil, let song = model.project.currentSnapshot {
-            turn.offered = MoveBook.next(after: outcome.realChanges, for: model, offered: offeredMoves, taste: taste)
-            turn.suggestions = [MoveBook.sameFor(outcome.realChanges, before: turns[..<i].suffix(2).flatMap(\.outcome.realChanges), in: song)].compactMap { $0 } + turn.offered.map(\.title)
+            turn.offered = MoveBook.next(after: turn.outcome.realChanges, for: model, offered: offeredMoves, taste: taste)
+            turn.suggestions = [MoveBook.sameFor(turn.outcome.realChanges, before: turns[..<i].suffix(2).flatMap(\.outcome.realChanges), in: song)].compactMap { $0 } + turn.offered.map(\.title)
         }
         turns[i] = turn
         learn(from: i)

@@ -89,6 +89,33 @@ final class TalkRenderTests: XCTestCase {
         try await draw("mark-stage", ProjectStageView(model: model, showInspector: .constant(false)).environment(AppSession(store: model.store, generator: FakeGeneratorClient())).saudadeStyle(.lofi), width: 900, height: 620)
     }
 
+    func testWhileTypingAndWhileWorking() async throws {
+        for (i, message) in ["softer drums", "bass a bit quieter at the end", "louder guitar, softer bass and add rain"].enumerated() {
+            let changes = model.chat.understood(message)
+            XCTAssertFalse(changes.isEmpty, message)
+            try await draw("typing-\(i)", TalkUnderstoodLine(model: model, changes: changes).saudadeStyle(.lofi), width: 240, height: 60)
+        }
+        let never = NeverResponder()
+        model.chat = SongChat(model: model, responder: never, modelReady: { true })
+        let task = Task { await model.chat.send("softer drums, add rain, and the guitar dreamier") }
+        for _ in 0..<500 where !never.wasAsked { try await Task.sleep(for: .milliseconds(5)) }
+        try await draw("working-240", width: 240, height: 420)
+        try await draw("working-390-dark", width: 390, height: 420, dark: true)
+        never.isDone = true
+        await task.value
+    }
+
+    private final class NeverResponder: ChatResponding {
+        var wasAsked = false, isDone = false
+        func reply(to message: String, song: String, earlier: [String]) async throws -> ChatReply {
+            wasAsked = true
+            while !isDone { try await Task.sleep(for: .milliseconds(5)) }
+            return ChatReply(reply: "")
+        }
+        func sort(_ message: String) async -> ChatRoute? { ChatRoute(kind: .change) }
+        func prewarm() {}
+    }
+
     func testAPlanAndACard() async throws {
         await model.chat.send("something is missing")
         try await draw("plan-240", width: 240)
