@@ -30,6 +30,7 @@ struct OnboardingStage: View {
                 .frame(maxWidth: plan.isSideBySide ? 420 : 560)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .environment(\.stageIsShort, !plan.isSideBySide && geo.size.height < StagePlan.shortHeight)
         }
         .background(style.stage.ignoresSafeArea())
         .saudadeStyle(style)
@@ -38,6 +39,11 @@ struct OnboardingStage: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
+}
+
+extension EnvironmentValues {
+    /// Little height, as on a closed Duo: the page's parts sit closer, so nothing has to be scrolled to.
+    @Entry var stageIsShort = false
 }
 
 /// Where the stage's picture and controls go.
@@ -50,6 +56,8 @@ struct StagePlan: Equatable {
 
     /// What the controls need to be usable.
     static let controlsHeight: CGFloat = 260
+    /// Below this the picture is only a strip.
+    static let shortHeight: CGFloat = 720
 
     init(isSideBySide: Bool, picture: CGFloat, gap: CGFloat = 0) {
         self.isSideBySide = isSideBySide
@@ -84,7 +92,7 @@ struct StagePlan: Equatable {
         }
         isSideBySide = false
         // It goes first when room is short: for large text, then the keyboard.
-        picture = hasLargeText || size.height < 440 ? 0 : size.height < 720 ? 88 : size.height * (size.height > 1000 ? 0.42 : 0.22)
+        picture = hasLargeText || size.height < 440 ? 0 : size.height < Self.shortHeight ? 88 : size.height * (size.height > 1000 ? 0.42 : 0.22)
     }
 }
 
@@ -163,11 +171,12 @@ struct StagePage<Content: View, Buttons: View>: View {
     @ViewBuilder let content: Content
     @ViewBuilder let buttons: Buttons
     @AccessibilityFocusState private var focused: Bool
+    @Environment(\.stageIsShort) private var isShort
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                VStack(alignment: .leading, spacing: isShort ? SaudadeSpace.s8 : SaudadeSpace.s12) {
                     StageProgress(step: step)
                     Text(title)
                         .saudadeFont(.displayL)
@@ -179,7 +188,7 @@ struct StagePage<Content: View, Buttons: View>: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, SaudadeSpace.s20)
-                .padding(.vertical, SaudadeSpace.s16)
+                .padding(.vertical, isShort ? SaudadeSpace.s8 : SaudadeSpace.s16)
             }
             .scrollBounceBehavior(.basedOnSize)
             #if os(iOS)
@@ -308,6 +317,9 @@ private struct FeelingControls: View {
     /// Cause and effect: the choices, and the music they are.
     private var becomes: some View {
         VStack(alignment: .leading, spacing: SaudadeSpace.s4) {
+            #if os(macOS)
+            SoundOffLine()
+            #endif
             Text(feeling.because).saudadeFont(.body).foregroundStyle(Color.sgInk2)
             WrapLayout(spacing: 8) {
                 Button {
@@ -362,6 +374,29 @@ private struct FeelingControls: View {
     }
 }
 
+#if os(macOS)
+/// One line while the Mac's volume is at zero: this is a page to listen to.
+private struct SoundOffLine: View {
+    @State private var isSilent = false
+
+    var body: some View {
+        Group {
+            if isSilent {
+                Label("Turn the sound on to hear your song.", systemImage: "speaker.slash.fill")
+                    .saudadeFont(.label).foregroundStyle(Color.sgInk)
+                    .accessibilityIdentifier("onboarding-sound-off")
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                isSilent = SoundOutput.isSilent
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+}
+#endif
+
 /// What the choices are in music. What one of them has just changed lights up for a moment.
 private struct BecomesLine: View {
     let parts: [String]
@@ -398,7 +433,7 @@ private struct ShapeControls: View {
             Text("Drag the blob while the band writes. **Your song gets this sound.** Go on whenever you like it.")
                 .saudadeFont(.body).foregroundStyle(Color.sgInk2)
                 .fixedSize(horizontal: false, vertical: true)
-            if let pad = onboarding.pad { SoundPad(model: pad, id: onboarding.padTrack).id(ObjectIdentifier(pad)) }
+            if let pad = onboarding.pad { SoundPad(model: pad, id: onboarding.padTrack, isTried: onboarding.madeSound).id(ObjectIdentifier(pad)) }
         } buttons: {
             BandStatus(onboarding: onboarding).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, SaudadeSpace.s8)
             ShapeButtons(onboarding: onboarding)
@@ -410,17 +445,32 @@ private struct ShapeControls: View {
 private struct SoundPad: View {
     let model: ProjectViewModel
     let id: TrackID
+    /// The blob was moved.
+    let isTried: Bool
     @State private var levels: MixerLevels
+    @State private var isNudged = false
+    @Environment(\.stageIsShort) private var isShort
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(model: ProjectViewModel, id: TrackID) {
+    init(model: ProjectViewModel, id: TrackID, isTried: Bool) {
         self.model = model
         self.id = id
+        self.isTried = isTried
         _levels = State(initialValue: MixerLevels(model))
     }
 
     var body: some View {
         VStack(spacing: SaudadeSpace.s12) {
-            CharacterPad(model: model, id: id, levels: levels).frame(height: 260)
+            CharacterPad(model: model, id: id, levels: levels, isNudged: isNudged).frame(height: isShort ? 220 : 260)
+                // Eight seconds without a touch: it shows, once, that it can move.
+                .task(id: isTried) {
+                    guard !isTried, !reduceMotion else { return }
+                    try? await Task.sleep(for: .seconds(8))
+                    guard !Task.isCancelled else { return }
+                    isNudged = true
+                    try? await Task.sleep(for: .milliseconds(550))
+                    isNudged = false
+                }
             HStack(spacing: SaudadeSpace.s12) {
                 Button { model.togglePlay() } label: {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill").frame(width: 44, height: 44).contentShape(Circle())
@@ -429,7 +479,8 @@ private struct SoundPad: View {
                 .foregroundStyle(Color.sgInk)
                 .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("onboarding-phrase-play")
-                Text(verbatim: model.soundDescription(id)).saudadeFont(.label).foregroundStyle(Color.sgInk)
+                Text(verbatim: model.soundDescription(id)).saudadeFont(.displayS).foregroundStyle(Color.sgInk)
+                    .lineLimit(2).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
                 SurpriseButton(model: model, id: id, height: 44)
             }

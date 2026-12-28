@@ -13,7 +13,8 @@ struct PhraseRoll: View {
     @FocusState private var focused: Bool
     @Environment(\.saudadeStyle) private var style
 
-    static let height: CGFloat = 220
+    @Environment(\.stageIsShort) private var isShort
+
     static let noteHeight: CGFloat = 10
 
     private var notes: [Note] { model.displayedSnapshot?.track(track).notes ?? [] }
@@ -45,7 +46,7 @@ struct PhraseRoll: View {
                 }
             }
         }
-        .frame(height: Self.height)
+        .frame(height: isShort ? 180 : 220)
         .background(Color.white.opacity(0.06), in: .rect(cornerRadius: 16, style: .continuous))
         .onAppear {
             let all = notes.filter(shows).map(\.pitch)
