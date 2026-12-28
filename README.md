@@ -321,10 +321,10 @@ it is added to the left-out list in `app/Quick.xctestplan`.
 .venv/bin/python -m unittest discover training/tests
 ```
 
-The quick tests (about 610) take about a minute, and all the unit tests about five. The tests run one at a time: the
+The quick tests (about 790) take about a minute, and all the unit tests about five. The tests run one at a time: the
 audio ones compete for the audio engine in parallel. The Python tests cover the reference clean-up and training helpers.
 
-- **Unit tests** (`app/LofiBossaTests`, about 690): the Swift engine checked against fixtures
+- **Unit tests** (`app/LofiBossaTests`, about 880): the Swift engine checked against fixtures
   from the Python reference, clean-up, the tutorial, note editing, project coding, the audio
   engine, and the view model (generate, versions, undo, listening to a past version, section edits and
   rewrites, piano-roll sessions) against `FakeGeneratorClient` and a temporary project folder.
