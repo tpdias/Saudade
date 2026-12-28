@@ -1,7 +1,7 @@
 import XCTest
 @testable import LofiBossa
 
-/// Whole conversations with Talk and the real on-device model: 65 messages in the app's seven
+/// Whole conversations with Talk and the real on-device model: 66 messages in the app's seven
 /// languages. At least 90% must do what was asked, and "put it back" and "too much" always.
 /// Not in the Quick plan: it needs Apple Intelligence and takes about a minute.
 @MainActor
@@ -24,7 +24,7 @@ final class ChatConversationTests: XCTestCase {
         ("en, follow-ups", [("make the drums softer", .less(.volume, .drums)), ("a bit more", .less(.volume, .drums)), ("no, too much", .tooMuch), ("do the same to the bass", .less(.volume, .bass)), ("put it back", .back)]),
         ("en, places", [("make the ending calmer", .part(.volume, nil)), ("mute the guitar in the first half", .part(.mute, .guitar)), ("the part at 0:20 is too busy", .asks), ("more reverb at the end", .asks), ("put it back", .back)]),
         ("en, limits", [("add a saxophone", .answers), ("can you add vocals?", .answers), ("how do I export this?", .answers), ("add a drum fill before the chorus", .answers), ("is this song good?", .answers), ("bass", .asks)]),
-        ("en, wishes", [("make it feel like a rainy night in Lisbon", .offers), ("something is missing", .offers), ("what key is this in?", .answers), ("louder guitar and add rain", .more(.volume, .guitar)), ("I had a rough day", .answers), ("turn the vinyl down", .less(.vinyl, nil))]),
+        ("en, wishes", [("make it feel like a rainy night in Lisbon", .offers), ("something is missing", .offers), ("give it a dreamy feeling", .offers), ("what key is this in?", .answers), ("louder guitar and add rain", .more(.volume, .guitar)), ("I had a rough day", .answers), ("turn the vinyl down", .less(.vinyl, nil))]),
         ("en, halves", [("softer drums and make the guitar sound far away", .less(.volume, .drums)), ("add rain, and give the piano a dreamier sound", .more(.reverb, .piano)), ("softer drums and bass", .less(.volume, .bass))]),
         ("de", [("Schlagzeug leiser", .less(.volume, .drums)), ("noch etwas mehr", .less(.volume, .drums)), ("zu viel", .tooMuch), ("wie vorher", .back), ("am Ende ruhiger", .part(.volume, nil)), ("füg ein Saxophon hinzu", .answers)]),
         ("es", [("batería más suave", .less(.volume, .drums)), ("un poco más", .less(.volume, .drums)), ("demasiado", .tooMuch), ("como estaba", .back), ("el final más tranquilo", .part(.volume, nil)), ("añade una trompeta", .answers)]),

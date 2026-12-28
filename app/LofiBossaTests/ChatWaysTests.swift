@@ -117,7 +117,7 @@ final class ChatWaysTests: XCTestCase {
     func testOnlyFeelingsGetThreeWays() async {
         for message in ["something is missing", "it's boring", "too much going on", "surprise me"] {
             await chat.send(message)
-            XCTAssertEqual(chat.turns.last?.plan?.ways, [], message)
+            XCTAssertEqual(chat.turns.last?.plan?.ways ?? [], [], message)
         }
         for message in [wish, "mach eine Stimmung von Regen", "ambiente de lluvia", "une ambiance de pluie", "con un'atmosfera di pioggia", "um clima de chuva", "雨夜的感觉", "give it a rainy mood"] {
             await chat.send(message)

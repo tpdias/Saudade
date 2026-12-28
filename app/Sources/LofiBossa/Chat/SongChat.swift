@@ -936,7 +936,7 @@ final class SongChat {
         guard let model else { return }
         var themes = ChatTheme.named(in: wish)
         if themes.isEmpty, let responder, modelReady(), let theme = await responder.theme(of: wish) { themes = [theme] }
-        if MoveBook.isFeeling(wish), let model, let ways = MoveBook.ways(to: wish, themes, for: model, offered: offeredMoves, taste: taste) {
+        if MoveBook.isFeeling(wish), let ways = MoveBook.ways(to: wish, themes, for: model, offered: offeredMoves, taste: taste) {
             turns[i].reply = L("Three ways to get there. Switch while the song plays.")
             turns[i].said = [.says(.producer, turns[i].reply)]
             turns[i].plan = ways
