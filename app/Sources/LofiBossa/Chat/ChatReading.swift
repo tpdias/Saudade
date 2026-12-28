@@ -32,7 +32,7 @@ struct ChatReading: Equatable {
         known += W.track.values.flatMap { $0 }.filter { !OfflineIdeas.fold($0).hasPrefix("melod") && $0 != "旋律" }
         for change in changes {
             if let band = change.bandSound {
-                known += W.band + W.synth + W.natural + [band.name, band.title].flatMap { OfflineIdeas.fold($0).split(separator: " ").map(String.init) }
+                known += W.band + W.synth + W.natural + [band.name, band.title].flatMap { $0.split(separator: " ").map(String.init) }
                 continue
             }
             guard let own = words(of: change.action) else { return false }
@@ -76,7 +76,7 @@ struct ChatReading: Equatable {
 
     /// Words that carry a request and say nothing about it. Folded.
     private static let fillers = [
-        "turn", "up", "down", "put", "some", "give", "get", "sound", "song", "music", "track", "everything", "whole", "again", "from", "id", "would", "like", "want", "lets", "us", "my", "me", "by", "at",
+        "turn", "up", "down", "put", "some", "give", "get", "sound", "song", "music", "track", "everything", "whole", "again", "from", "id", "would", "like", "want", "lets", "us", "my", "me", "by", "at", "an",
         "schalt", "dreh", "leg", "gib", "etwas", "den", "ganze", "stuck", "musik", "spiel", "will", "mochte", "wieder", "mir",
         "pon", "sube", "baja", "haz", "toda", "todo", "cancion", "musica", "quiero", "dale", "del", "algo", "sonido",
         "mets", "met", "rends", "fais", "morceau", "musique", "chanson", "toute", "tout", "veux", "voudrais", "des", "bruit", "la", "un",
