@@ -19,6 +19,8 @@ enum ChatFollowUp: Equatable, Sendable {
         var hasChange = false
         /// The moves of a plan that waits for an answer.
         var plan: [ChatMove] = []
+        /// They are three ways to one wish, not moves to tick.
+        var hasWays = false
         /// A question that waits for a tap ("Add the lead?").
         var isAsked = false
     }
@@ -37,7 +39,12 @@ enum ChatFollowUp: Equatable, Sendable {
             if text.isOnly(Words.yes) { return .yes }
             if text.isOnly(Words.no) { return .no }
         }
-        if !context.plan.isEmpty, let pick = pick(text, from: context.plan) { return pick }
+        if context.hasWays {
+            // "Bold", "the second one": one of the three ways.
+            if let way = ChatWay.allCases.first(where: { text.isOnly([$0.title], besides: Words.choose + Words.only) }) { return .pick([way.rawValue], keep: true) }
+            let three = ChatWay.allCases.map { ChatMove(id: $0.title, title: $0.title, changes: [], themes: []) }
+            if case .pick(let steps, keep: true)? = pick(text, from: three), steps.count == 1 { return .pick(steps, keep: true) }
+        } else if !context.plan.isEmpty, let pick = pick(text, from: context.plan) { return pick }
 
         let named = TrackID.allCases.filter { OfflineChat.has(OfflineChat.Words.track[$0] ?? [], in: text.folded) }
         // What names a change of its own is that change ("a bit more reverb", "undo and add rain").

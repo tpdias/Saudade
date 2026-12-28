@@ -55,6 +55,10 @@ enum ChatSort {
         return nil
     }
 
+    /// The words of a feeling for the song, and those that ask for advice.
+    static var feeling: [String] { Words.wish }
+    static var advice: [String] { Words.advice }
+
     static func isQuestion(_ message: String) -> Bool { startsWith(Words.question, OfflineIdeas.fold(message)) }
 
     /// What a question is about, for one the model sorted too.

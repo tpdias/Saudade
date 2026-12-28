@@ -283,7 +283,12 @@ struct TalkSwitch: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: SaudadeSpace.s4) { buttons }
-            VStack(spacing: SaudadeSpace.s4) { buttons }
+            // Four that don't fit in a row are two and two.
+            if options.count == 4 {
+                LazyVGrid(columns: [GridItem(spacing: SaudadeSpace.s4), GridItem()], spacing: SaudadeSpace.s4) { buttons }
+            } else {
+                VStack(spacing: SaudadeSpace.s4) { buttons }
+            }
         }
     }
 

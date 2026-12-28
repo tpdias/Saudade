@@ -131,7 +131,7 @@ private struct TalkWaitingRow: View {
     }
 }
 
-private struct TalkChangeRow: View {
+struct TalkChangeRow: View {
     @Bindable var model: ProjectViewModel
     let change: AppliedChange
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
