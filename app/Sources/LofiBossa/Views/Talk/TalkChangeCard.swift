@@ -131,7 +131,7 @@ private struct TalkWaitingRow: View {
     }
 }
 
-private struct TalkChangeRow: View {
+struct TalkChangeRow: View {
     @Bindable var model: ProjectViewModel
     let change: AppliedChange
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -185,6 +185,8 @@ private struct TalkChangeRow: View {
     }
 
     private var value: String {
+        // Two names side by side leave no room for the label.
+        if change.action == .sound, change.kind == .mix, let after = change.after { return after }
         if change.kind == .writing {
             if let track = change.track {
                 if model.rewritingTrack == track { return L("Writing") }

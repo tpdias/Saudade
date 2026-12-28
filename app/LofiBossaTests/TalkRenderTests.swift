@@ -105,6 +105,16 @@ final class TalkRenderTests: XCTestCase {
         await task.value
     }
 
+    func testThreeWays() async throws {
+        await model.chat.send("make it feel like Lisbon at night")
+        try await draw("ways-now-320", width: 320, height: 460)
+        model.chat.hear(.further, in: model.chat.turns.last!.id)
+        try await draw("ways-240", width: 240, height: 640)
+        try await draw("ways-320", width: 320, height: 520)
+        try await draw("ways-390-dark", width: 390, height: 520, dark: true)
+        model.pause()
+    }
+
     private final class NeverResponder: ChatResponding {
         var wasAsked = false, isDone = false
         func reply(to message: String, song: String, earlier: [String]) async throws -> ChatReply {

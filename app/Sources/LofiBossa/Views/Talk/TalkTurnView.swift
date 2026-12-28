@@ -64,7 +64,8 @@ struct TalkTurnView: View {
         case .lesson(let term):
             LessonCard(model: model, term: term).padding(.leading, TalkFace.inset)
         case .plan:
-            if let plan = turn.plan { PlanCard(model: model, turn: turn.id, plan: plan, isNewest: isLast) }
+            if let plan = turn.plan, !plan.ways.isEmpty { WaysCard(model: model, turn: turn.id, plan: plan, isNewest: isLast) }
+            else if let plan = turn.plan { PlanCard(model: model, turn: turn.id, plan: plan, isNewest: isLast) }
         case .changes:
             TalkChangeCard(model: model, turn: turn, isNewest: isLast)
         case .nextTakeNote:

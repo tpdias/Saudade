@@ -135,9 +135,9 @@ enum MoveBook {
         return out
     }
 
-    /// The three that fit the wish best. At most one writes new notes, and it comes last: the others
+    /// The three (or `limit`) that fit the wish best. At most one writes new notes, and it comes last: the others
     /// are heard while it is written. Moves offered before come back only when little else is left.
-    static func pick(_ moves: [ChatMove], for themes: [ChatTheme], offered: Set<String> = [], taste: TalkTaste? = nil) -> [ChatMove] {
+    static func pick(_ moves: [ChatMove], for themes: [ChatTheme], offered: Set<String> = [], taste: TalkTaste? = nil, limit: Int = 3) -> [ChatMove] {
         func score(_ move: ChatMove) -> Double {
             var points = move.isHeard ? 1.0 : 0
             for (i, theme) in themes.prefix(2).enumerated() where move.themes.contains(theme) { points += i == 0 ? 3 : 2 }
@@ -149,7 +149,7 @@ enum MoveBook {
         let fitting = themes.isEmpty ? moves.filter { $0.id != "no drums" } : moves
         let ranked = fitting.enumerated().sorted { (-score($0.element), $0.offset) < (-score($1.element), $1.offset) }.map(\.element)
         var out: [ChatMove] = []
-        for move in ranked where out.count < 3 {
+        for move in ranked where out.count < limit {
             if move.writes, out.contains(where: \.writes) { continue }
             // Not two moves on the same thing ("Softer drums" and "Drop the drums").
             if out.contains(where: { $0.touches.intersection(move.touches).isEmpty == false }) { continue }
@@ -160,9 +160,11 @@ enum MoveBook {
     }
 
     /// The song's mix after these moves, to hear before anything is changed. New notes can't be.
-    static func mix(after moves: [ChatMove], of song: SongSnapshot) -> MixState {
+    static func mix(after moves: [ChatMove], of song: SongSnapshot) -> MixState { mix(after: moves.flatMap(\.changes), of: song) }
+
+    static func mix(after changes: [ChatChange], of song: SongSnapshot) -> MixState {
         var song = song
-        for c in moves.flatMap(\.changes) {
+        for c in changes {
             if let id = c.track {
                 guard let i = song.tracks.firstIndex(where: { $0.id == id }) else { continue }
                 switch c.action {
@@ -170,6 +172,8 @@ enum MoveBook {
                 case .mute: song.tracks[i].isMuted = true
                 case .reverb: song.tracks[i].effects.reverb = ChatApplier.step(song.tracks[i].effects.reverb, c)
                 case .echo: song.tracks[i].effects.echo = ChatApplier.step(song.tracks[i].effects.echo, c)
+                case .sound:
+                    if case .readyMade(let sound)? = ChatApplier.sound(c.value ?? "", for: id) { song.tracks[i].sound = TrackSound(sound) }
                 default: break
                 }
             } else {
@@ -210,7 +214,13 @@ struct ChatPlan: Equatable, Sendable {
     var themes: [ChatTheme] = []
     var skipped: Set<String> = []
     var state: State = .offered
+    /// The same wish taken three ways (`ChatWay`), instead of moves to tick; empty for a plan.
+    var ways: [[ChatChange]] = []
+    /// The way being heard; nil for the song as it is.
+    var way: ChatWay?
 
+    /// What it does when it is said yes to.
+    var changes: [ChatChange] { ways.isEmpty ? chosen.flatMap(\.changes) : way.map { ways[$0.rawValue] } ?? [] }
     var chosen: [ChatMove] { moves.filter { !skipped.contains($0.id) } }
 }
 

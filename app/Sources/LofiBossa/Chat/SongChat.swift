@@ -646,7 +646,7 @@ final class SongChat {
     private func context(_ turn: Int?) -> ChatFollowUp.Context {
         guard let turn = turn.map({ turns[$0] }) else { return .init() }
         return .init(tracks: Set(turn.outcome.realChanges.compactMap(\.track)), hasChange: !turn.outcome.realChanges.isEmpty,
-                     plan: turn.plan?.state == .offered ? turn.plan!.moves : [], isAsked: turn.outcome.confirmation != nil)
+                     plan: turn.plan?.state == .offered ? turn.plan!.moves : [], hasWays: turn.plan?.ways.isEmpty == false, isAsked: turn.outcome.confirmation != nil)
     }
 
     /// Answers a remark about an earlier turn; false when it turns out not to be one.
@@ -672,6 +672,10 @@ final class SongChat {
         case .yes:
             guard let acted else { return false }
             let id = turns[acted].id
+            if let plan = turns[acted].plan, plan.state == .offered, plan.changes.isEmpty, !plan.ways.isEmpty {
+                says(L("Which one?"), chips: ChatWay.allCases.map(\.title))
+                return true
+            }
             if turns[acted].outcome.confirmation != nil { confirm(id) } else { doPlan(id) }
             says(Self.summary(of: turns[acted].outcome))
         case .no:
@@ -681,6 +685,13 @@ final class SongChat {
             says(L("Nothing changed."))
         case .pick(let steps, let keep):
             guard let acted, let plan = turns[acted].plan, plan.state == .offered else { return false }
+            if !plan.ways.isEmpty {
+                guard keep, steps.count == 1, let way = ChatWay(rawValue: steps[0]) else { return false }
+                turns[acted].plan?.way = way
+                doPlan(turns[acted].id)
+                says(Self.summary(of: turns[acted].outcome))
+                return true
+            }
             pick(steps, keep: keep, of: plan, from: acted, in: i)
         case .more, .tooMuch, .same:
             guard let acted else { return false }
@@ -925,6 +936,13 @@ final class SongChat {
         guard let model else { return }
         var themes = ChatTheme.named(in: wish)
         if themes.isEmpty, let responder, modelReady(), let theme = await responder.theme(of: wish) { themes = [theme] }
+        if MoveBook.isFeeling(wish), let ways = MoveBook.ways(to: wish, themes, for: model, offered: offeredMoves, taste: taste) {
+            turns[i].reply = L("Three ways to get there. Switch while the song plays.")
+            turns[i].said = [.says(.producer, turns[i].reply)]
+            turns[i].plan = ways
+            turns[i].state = .answered
+            return
+        }
         offerPlan(i, for: themes)
     }
 
@@ -945,14 +963,23 @@ final class SongChat {
         if let model, model.talkMix != nil, let song = model.displayedSnapshot { model.hearInTalk(MoveBook.mix(after: plan.chosen, of: song)) }
     }
 
-    /// Does the ticked moves, as one change with one Undo.
+    /// Plays the song one of the three ways, or as it is; nothing is changed.
+    func hear(_ way: ChatWay?, in id: Turn.ID) {
+        guard let model, let song = model.displayedSnapshot, let i = turns.firstIndex(where: { $0.id == id }), let plan = turns[i].plan,
+              plan.state == .offered, !plan.ways.isEmpty else { return }
+        turns[i].plan?.way = way
+        let own = MixState(song)
+        model.listen(toMix: way.map { MoveBook.mix(after: plan.changes($0), of: song) } ?? own, own: own)
+    }
+
+    /// Does the ticked moves, or the way being heard, as one change with one Undo.
     func doPlan(_ id: Turn.ID) {
         guard let model, let i = turns.firstIndex(where: { $0.id == id }), let plan = turns[i].plan, plan.state == .offered,
-              !plan.chosen.isEmpty else { return }
+              !plan.changes.isEmpty else { return }
         model.hearInTalk(nil)
         let before = model.chatRestorePoint
         // Ticking the steps and tapping is the go-ahead, so nothing asks again.
-        let outcome = model.hearTalkChange { ChatApplier.apply(plan.chosen.flatMap(\.changes), to: model, confirmed: true) }
+        let outcome = model.hearTalkChange { ChatApplier.apply(plan.changes, to: model, confirmed: true) }
         turns[i].plan?.state = .done
         turns[i].outcome = outcome
         turns[i].restorePoint = outcome.made.isEmpty ? nil : before
