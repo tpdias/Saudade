@@ -201,7 +201,7 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(turn.reply, SongChat.summary(of: turn.outcome))
         XCTAssertTrue(turn.reply.contains(turn.outcome.made[0].label))
         XCTAssertFalse(turn.usedKeywords)
-        XCTAssertEqual(turn.suggestions, ["Add rain"])
+        XCTAssertEqual(turn.suggestions, ["Add rain"], "the app's own go first")
         XCTAssertTrue(turn.canUndo)
         XCTAssertTrue(responder.song?.contains("drums volume") == true)
     }

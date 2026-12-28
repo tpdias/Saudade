@@ -49,6 +49,12 @@ struct ChatOutcome: Equatable {
     /// This turn started (or lined up) a new take or Extend.
     var startedTake = false
 
+    /// This and what came of the rest of the same message.
+    func joined(by next: ChatOutcome) -> ChatOutcome {
+        ChatOutcome(applied: applied + next.applied, confirmation: next.confirmation ?? confirmation, wantsUndo: wantsUndo || next.wantsUndo,
+                    rewrites: rewrites.union(next.rewrites), startedTake: startedTake || next.startedTake)
+    }
+
     var made: [AppliedChange] { applied.filter { $0.kind != .skipped } }
     /// The changes that made a difference: a knob already at its end reads "0 → 0" and isn't one.
     var realChanges: [AppliedChange] { made.filter { $0.before == nil || $0.before != $0.after } }
@@ -125,13 +131,38 @@ enum ChatApplier {
         guard tracks.contains(where: { !NoteEditing.notes(song.track($0).notes, in: part).isEmpty }) else { return add(.skipped, L("Nothing plays there")) }
         guard !model.isGeneratorBusy else { return add(.skipped, L("Busy. Try again in a moment")) }
         if c.action == .mute {
-            let done = model.changePart(part, of: tracks, title: label) { NoteEditing.removing($0, range: part) }
+            let done = model.changePart(part, of: tracks, title: label) { NoteEditing.removing($0.notes, range: part) }
             return add(done ? .mix : .skipped, done ? L("Silent") : L("No change"))
         }
-        let isLouder = c.direction == .more
+        let done = model.changePart(part, of: tracks, title: label) { NoteEditing.scaling($0.notes, range: part, by: factor(c)) }
+        add(done ? .mix : .skipped, done ? words(forPart: c) : L("No change"))
+    }
+
+    private static func factor(_ c: ChatChange) -> Double {
         let step: Double = switch c.amount { case .little: 0.15; case .some: 0.3; case .lot: 0.5 }
-        let done = model.changePart(part, of: tracks, title: label) { NoteEditing.scaling($0, range: part, by: isLouder ? 1 + step : 1 - step) }
-        add(done ? .mix : .skipped, done ? (isLouder ? L("Louder") : L("Softer")) : L("No change"))
+        return c.direction == .more ? 1 + step : 1 - step
+    }
+
+    private static func words(forPart c: ChatChange) -> String {
+        switch (c.direction == .more, c.amount) {
+        case (true, .little): L("A little louder")
+        case (true, .some): L("Louder")
+        case (true, .lot): L("Much louder")
+        case (false, .little): L("A little softer")
+        case (false, .some): L("Softer")
+        case (false, .lot): L("Much softer")
+        }
+    }
+
+    /// A part made softer or louder again by another amount, from the notes as they were before.
+    static func remake(_ change: inout AppliedChange, _ amount: ChatAmount, from old: SongSnapshot, in model: ProjectViewModel) -> Bool {
+        guard var c = change.asked, let part = c.part, let song = model.project.currentSnapshot else { return false }
+        c.amount = amount
+        let tracks = c.track.map { [$0] } ?? song.tracks.filter { !$0.isMuted }.map(\.id)
+        guard model.changePart(part, of: tracks, title: change.label, { NoteEditing.scaling(old.track($0.id).notes, range: part, by: factor(c)) }) else { return false }
+        change.asked = c
+        change.after = words(forPart: c)
+        return true
     }
 
     // MARK: One change

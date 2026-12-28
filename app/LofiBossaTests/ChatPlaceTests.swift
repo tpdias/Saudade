@@ -73,7 +73,6 @@ final class ChatPlaceTests: XCTestCase {
         XCTAssertEqual(after.count, before.count)
         XCTAssertLessThan(after.map(\.velocity).reduce(0, +), before.map(\.velocity).reduce(0, +))
         XCTAssertNil(chat.turns.last?.mixBefore, "the mix is the same: nothing to compare")
-        XCTAssertNil(ChatKnob(chat.turns.last!.outcome.applied[0]), "no slider for the whole track's volume")
         chat.undo(chat.turns.last!.id)
         XCTAssertEqual(plain(song.track(.drums).notes), plain(old.track(.drums).notes))
     }
@@ -176,15 +175,6 @@ final class ChatPlaceTests: XCTestCase {
         XCTAssertEqual(OfflineChat.changes(from: "turn the drums down"), [ChatChange(action: .volume, track: .drums, direction: .less)])
         XCTAssertEqual(OfflineChat.changes(from: "turn the bass up"), [ChatChange(action: .volume, track: .bass, direction: .more)])
         XCTAssertEqual(OfflineChat.changes(from: "turn it into a beach song"), nil)
-    }
-
-    func testPlainLoudnessNeedsNoModel() {
-        for message in ["softer drums", "make the drums a bit softer", "batterie plus douce", "Schlagzeug leiser bitte", "mute the guitar", "turn the bass up", "钢琴大声一点", "louder piano and softer drums"] {
-            XCTAssertNotNil(OfflineChat.loudnessOnly(message), message)
-        }
-        for message in ["softer drums with more swing", "drums way too loud and the keys kinda harsh", "louder piano and add rain", "softer", "softer drums but dreamy"] {
-            XCTAssertNil(OfflineChat.loudnessOnly(message), message)
-        }
     }
 
     /// Already at its loudest: said, not shown as "100 → 100".

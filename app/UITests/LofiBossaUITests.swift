@@ -165,6 +165,31 @@ final class LofiBossaUITests: XCTestCase {
         try audit("talk")
     }
 
+    /// A wish is heard three ways; one is kept, and taken back.
+    func testKeepingOneOfThreeWays() throws {
+        makeProjectWithSong()
+        openInspectorTab("Talk")
+        let field = app.descendants(matching: .any)["talk-field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Talk did not open")
+        field.click()
+        field.typeText("softer drums")
+        XCTAssertTrue(app.descendants(matching: .any)["talk-understood"].waitForExistence(timeout: 5), "nothing understood while typing")
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText("make it feel like Lisbon at night\r")
+        let keep = app.buttons["talk-keep-way"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 10), "no three ways")
+        XCTAssertFalse(keep.isEnabled, "nothing is picked yet")
+        app.buttons["Bold"].firstMatch.click()
+        keepPicture("three ways, bold")
+        XCTAssertTrue(keep.isEnabled)
+        keep.click()
+        let undo = app.buttons["talk-undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "no card after keeping one")
+        XCTAssertFalse(keep.exists)
+        undo.click()
+        XCTAssertTrue(app.staticTexts["Undone"].firstMatch.waitForExistence(timeout: 5), "not taken back")
+    }
+
     func testAccessibilityAuditOfVersions() throws {
         makeProjectWithSong()
         openInspectorTab("Versions")

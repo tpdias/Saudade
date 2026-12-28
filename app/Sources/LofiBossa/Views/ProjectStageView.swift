@@ -477,6 +477,7 @@ private struct StageView: View {
             onRemove: TrackID.optional.contains(id) && model.canChangeTracks ? { model.removeTrack(id) } : nil,
             onNudgePlayhead: { model.nudgePlayhead(by: Double($0) * beat) },
             sectionSelection: model.sectionSelection?.track == id ? model.sectionSelection?.range : nil,
+            talkMark: model.talkMark?.tracks.contains(id) == true ? model.talkMark : nil,
             sectionsEnabled: model.canEditSections,
             canPasteSection: model.canPasteSection,
             sectionBarBelow: index == 0,

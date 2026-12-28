@@ -5,8 +5,8 @@ import SwiftUI
 struct TalkChangeCard: View {
     @Bindable var model: ProjectViewModel
     let turn: SongChat.Turn
-    /// The newest card's Undo is a button; older ones are a quieter text button, so they don't
-    /// read as disabled copies of it.
+    /// The newest card has its buttons; older ones a quieter text Undo, so they don't read as
+    /// disabled copies of it.
     let isNewest: Bool
     @Environment(\.saudadeStyle) private var style
 
@@ -16,11 +16,11 @@ struct TalkChangeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(turn.outcome.applied) { change in
-                if isNewest, turn.canUndo, let knob = ChatKnob(change), knob.isInSong(model) {
-                    TalkKnobRow(model: model, turn: turn.id, change: change, knob: knob)
-                } else {
-                    TalkChangeRow(model: model, change: change)
-                }
+                TalkChangeRow(model: model, change: change)
+                Divider().overlay(Color.hairline)
+            }
+            if turn.state == .thinking, let waiting = turn.waiting {
+                TalkWaitingRow(text: waiting)
                 Divider().overlay(Color.hairline)
             }
             if let confirm = turn.outcome.confirmation {
@@ -36,12 +36,12 @@ struct TalkChangeCard: View {
                 }
                 .padding(.vertical, SaudadeSpace.s12)
             }
-            if isNewest, let before = turn.mixBefore, let song = model.displayedSnapshot {
+            if isNewest, turn.state == .answered, let before = turn.mixBefore, let song = model.displayedSnapshot {
                 let own = MixState(song)
                 TalkSwitch(options: [(L("Before"), before), (L("After"), own)], selected: model.talkMix ?? own) { model.listen(toMix: $0, own: own) }
                     .padding(.top, SaudadeSpace.s8)
             }
-            if !made.isEmpty { footer }
+            if isNewest, turn.canUndo { buttons } else if !made.isEmpty { footer }
         }
         .padding(.horizontal, SaudadeSpace.s12)
         .saudadeGlass(in: .rect(cornerRadius: 18))
@@ -50,32 +50,55 @@ struct TalkChangeCard: View {
         .accessibilityLabel(accessibilitySummary)
     }
 
+    /// Less, More and Undo, all in words. Below each other when the words don't fit side by side.
+    private var buttons: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SaudadeSpace.s8) { buttonList }
+            VStack(spacing: SaudadeSpace.s8) { buttonList }
+        }
+        .padding(.vertical, SaudadeSpace.s8)
+    }
+
+    @ViewBuilder private var buttonList: some View {
+        if chat.canAdjust(turn) {
+            wide(L("Less (change)")) { chat.adjust(turn.id, .less) }
+                .disabled(!chat.canAdjust(turn, .less))
+                .accessibilityLabel(L("Less of this change"))
+                .accessibilityIdentifier("talk-less")
+            wide(L("More (change)")) { chat.adjust(turn.id, .more) }
+                .disabled(!chat.canAdjust(turn, .more))
+                .accessibilityLabel(L("More of this change"))
+                .accessibilityIdentifier("talk-more")
+        }
+        wide(L("Undo")) { chat.undo(turn.id) }
+            .accessibilityLabel(L("Undo these changes"))
+            .accessibilityIdentifier("talk-undo")
+    }
+
+    private func wide(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).saudadeFont(.label).lineLimit(1).fixedSize()
+                .frame(maxWidth: .infinity, minHeight: StageMetrics.current.isTouch ? 32 : 20)
+        }
+        .buttonStyle(.glass)
+    }
+
     private var footer: some View {
         HStack {
             Text(turn.isUndone ? L("Undone") : made.count == 1 ? L("1 change") : L("\(made.count) changes"))
                 .saudadeFont(.caption).foregroundStyle(.ink2)
             Spacer()
             if turn.canUndo {
-                undoButton
+                Button("Undo") { chat.undo(turn.id) }
+                    .buttonStyle(.borderless)
+                    .saudadeFont(.label)
+                    .foregroundStyle(style.accent)
+                    .help("Takes back these changes, and every change asked for after them")
                     .accessibilityLabel(L("Undo these changes"))
                     .accessibilityIdentifier("talk-undo")
             }
         }
         .padding(.vertical, SaudadeSpace.s8)
-    }
-
-    @ViewBuilder private var undoButton: some View {
-        if isNewest {
-            Button("Undo") { chat.undo(turn.id) }
-                .buttonStyle(.glassProminent)
-                .controlSize(.small)
-        } else {
-            Button("Undo") { chat.undo(turn.id) }
-                .buttonStyle(.borderless)
-                .saudadeFont(.label)
-                .foregroundStyle(style.accent)
-                .help("Takes back these changes, and every change asked for after them")
-        }
     }
 
     private var accessibilitySummary: String {
@@ -87,7 +110,28 @@ struct TalkChangeCard: View {
     }
 }
 
-private struct TalkChangeRow: View {
+/// The part of the message that is still being worked out.
+private struct TalkWaitingRow: View {
+    let text: String
+    private var track: TrackID? { OfflineChat.track(in: text) }
+
+    var body: some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            Group {
+                if let track { TrackShapeCue(track: track, size: 9) } else { ProgressView().controlSize(.mini) }
+            }
+            .frame(width: 14)
+            Text(text).saudadeFont(.label).foregroundStyle(.ink2).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("Finding…").saudadeFont(.caption).foregroundStyle(.ink2).fixedSize()
+        }
+        .frame(minHeight: 32)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("talk-waiting")
+    }
+}
+
+struct TalkChangeRow: View {
     @Bindable var model: ProjectViewModel
     let change: AppliedChange
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -141,6 +185,8 @@ private struct TalkChangeRow: View {
     }
 
     private var value: String {
+        // Two names side by side leave no room for the label.
+        if change.action == .sound, change.kind == .mix, let after = change.after { return after }
         if change.kind == .writing {
             if let track = change.track {
                 if model.rewritingTrack == track { return L("Writing") }
@@ -176,24 +222,6 @@ private struct TalkChangeRow: View {
         case .addTrack, .removeTrack: "plus.square.on.square"
         case .rename: "pencil"
         case .undo: "arrow.uturn.backward"
-        }
-    }
-}
-
-/// A change that is one knob: its slider, right in the chat, with a tick where it was.
-private struct TalkKnobRow: View {
-    let model: ProjectViewModel
-    let turn: SongChat.Turn.ID
-    let change: AppliedChange
-    let knob: ChatKnob
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SaudadeSpace.s8) {
-            if let track = change.track { TrackShapeCue(track: track, size: 9) }
-            ValueSlider(title: LocalizedStringKey(stringLiteral: change.label),
-                        value: Binding { knob.value(in: model) } set: { model.chat.tune(change.id, in: turn, to: $0) },
-                        defaultValue: change.before.flatMap(Double.init).map { $0 / 100 }, showsRule: false,
-                        accessibilityIdentifier: "talk-knob")
         }
     }
 }

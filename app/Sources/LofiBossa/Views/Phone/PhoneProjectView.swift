@@ -81,6 +81,13 @@ struct PhoneProjectView: View {
                     reader.scrollTo(track, anchor: UnitPoint(x: 0.5, y: 0.25))
                 }
             }
+            // What Talk changed in a part of the song: its track, above the sheet too.
+            .onChange(of: model.talkMark) { _, mark in
+                guard let track = trackIDs.first(where: { mark?.tracks.contains($0) == true }) else { return }
+                withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
+                    reader.scrollTo(track, anchor: UnitPoint(x: 0.5, y: 0.25))
+                }
+            }
             .onChange(of: model.chat.meeting) { _, now in
                 guard now == nil else { return }
                 withAnimation(SaudadeMotion.animation(SaudadeMotion.moveAnimation, reduceMotion: reduceMotion)) {
@@ -215,8 +222,8 @@ struct PhoneProjectView: View {
             }
         }
         .padding(.horizontal, SaudadeSpace.s16)
-        // In a Band Meeting the last lanes can rise above the sheet too.
-        .padding(.bottom, model.chat.meeting == nil ? SaudadeSpace.s16 : height / 2)
+        // While Talk or a Band Meeting is open the last lanes can rise above the sheet too.
+        .padding(.bottom, model.chat.meeting == nil && sheet != .talk ? SaudadeSpace.s16 : height / 2)
     }
 
     // MARK: Toolbar

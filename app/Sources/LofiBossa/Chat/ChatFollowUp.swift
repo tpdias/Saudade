@@ -19,6 +19,8 @@ enum ChatFollowUp: Equatable, Sendable {
         var hasChange = false
         /// The moves of a plan that waits for an answer.
         var plan: [ChatMove] = []
+        /// They are three ways to one wish, not moves to tick.
+        var hasWays = false
         /// A question that waits for a tap ("Add the lead?").
         var isAsked = false
     }
@@ -37,7 +39,12 @@ enum ChatFollowUp: Equatable, Sendable {
             if text.isOnly(Words.yes) { return .yes }
             if text.isOnly(Words.no) { return .no }
         }
-        if !context.plan.isEmpty, let pick = pick(text, from: context.plan) { return pick }
+        if context.hasWays {
+            // "Bold", "the second one": one of the three ways.
+            if let way = ChatWay.allCases.first(where: { text.isOnly([$0.title], besides: Words.choose + Words.only) }) { return .pick([way.rawValue], keep: true) }
+            let three = ChatWay.allCases.map { ChatMove(id: $0.title, title: $0.title, changes: [], themes: []) }
+            if case .pick(let steps, keep: true)? = pick(text, from: three), steps.count == 1 { return .pick(steps, keep: true) }
+        } else if !context.plan.isEmpty, let pick = pick(text, from: context.plan) { return pick }
 
         let named = TrackID.allCases.filter { OfflineChat.has(OfflineChat.Words.track[$0] ?? [], in: text.folded) }
         // What names a change of its own is that change ("a bit more reverb", "undo and add rain").
@@ -106,7 +113,10 @@ enum ChatFollowUp: Equatable, Sendable {
         }
         /// One of these and nothing else but small words, and `besides` (which match by their start).
         func isOnly(_ phrases: [String], besides stems: [String] = []) -> Bool {
-            guard has(phrases) else { return false }
+            has(phrases) && isMadeOf(phrases, stems: stems)
+        }
+        /// Nothing but these phrases, words that start like `stems`, and small words.
+        func isMadeOf(_ phrases: [String], stems: [String]) -> Bool {
             var left = spaced
             for phrase in phrases.sorted(by: { $0.count > $1.count }) { left = left.replacingOccurrences(of: Self.find(phrase), with: " ") }
             let stems = stems.map(OfflineIdeas.fold)
@@ -205,7 +215,7 @@ extension ChatFollowUp {
                 if let (steps, now) = knob {
                     let way: Double = steps.to - steps.origin == 0 ? (steps.to > steps.from ? 1 : -1) : steps.to > steps.origin ? 1 : -1
                     let size = max(abs(steps.to - steps.from) * (little ? 0.5 : 1), change.action.smallestStep)
-                    out.append(set(change.action, change.track, to: now + way * size))
+                    out.append(change.action.set(change.track, to: now + way * size))
                 } else if change.action == .rewrite {
                     out.append(ChatChange(action: .rewrite, track: change.track, direction: .set))
                 } else if change.action == .background, model.currentEffects.background.isOn {
@@ -214,13 +224,13 @@ extension ChatFollowUp {
             case .tooMuch:
                 guard let (steps, now) = knob else { continue }
                 let half = (steps.origin + now) / 2
-                out.append(set(change.action, change.track, to: abs(now - steps.origin) <= change.action.smallestStep ? steps.origin : half))
+                out.append(change.action.set(change.track, to: abs(now - steps.origin) <= change.action.smallestStep ? steps.origin : half))
             case .same(let tracks):
                 guard change.track != nil || [.warmth, .reverb, .busyness, .noteLength].contains(change.action) else { continue }
                 for track in tracks where track != change.track {
                     if let (steps, now) = knob {
                         let old = ChatApplier.value(of: change.action, on: track, in: model) ?? 0
-                        out.append(set(change.action, track, to: old + now - steps.origin))
+                        out.append(change.action.set(track, to: old + now - steps.origin))
                     } else if [.mute, .unmute, .rewrite].contains(change.action) {
                         out.append(ChatChange(action: change.action, track: track, direction: .set))
                     } else if change.action == .sound {
@@ -232,15 +242,4 @@ extension ChatFollowUp {
         }
         return out.isEmpty ? nil : out
     }
-
-    private static func set(_ action: ChatAction, _ track: TrackID?, to value: Double) -> ChatChange {
-        // The applier reads 0...1, BPM and decibels as they are.
-        let low = action.soundControl?.range.lowerBound ?? 0
-        let text = action == .tempo ? "\(Int(value.rounded()))" : String(format: "%.2f", max(value, low))
-        return ChatChange(action: action, track: track, direction: .set, value: text)
-    }
-}
-
-private extension ChatAction {
-    var smallestStep: Double { self == .tempo ? 2 : (soundControl?.range.upperBound ?? 1) > 1 ? 1 : 0.05 }
 }

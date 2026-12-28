@@ -136,20 +136,4 @@ final class ChatPlanTests: XCTestCase {
         XCTAssertEqual(model.project, before)
         XCTAssertFalse(chat.turns[0].blocks.contains(.plan))
     }
-
-    func testASliderInTheChatMovesTheSameKnobAndIsUndoneWithIt() async throws {
-        let chat = SongChat(model: model, responder: nil)
-        model.chat = chat
-        let before = model.displayedSnapshot!.track(.drums).volume
-        await chat.send("softer drums")
-        let change = try XCTUnwrap(chat.turns[0].outcome.applied.first)
-        XCTAssertNotNil(ChatKnob(change))
-        chat.tune(change.id, in: chat.turns[0].id, to: 0.33)
-        XCTAssertEqual(model.displayedSnapshot!.track(.drums).volume, 0.33)
-        XCTAssertEqual(chat.turns[0].outcome.applied[0].after, "33")
-        chat.undo(chat.turns[0].id)
-        XCTAssertEqual(model.displayedSnapshot!.track(.drums).volume, before)
-        await chat.send("add rain")
-        XCTAssertNil(ChatKnob(chat.turns[1].outcome.applied[0]))
-    }
 }
