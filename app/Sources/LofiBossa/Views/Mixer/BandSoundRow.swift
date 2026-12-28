@@ -9,16 +9,23 @@ struct BandSoundRow: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: SaudadeSpace.s12) {
-                title
+                title.fixedSize()
                 sounds.frame(maxWidth: 760)
                 Spacer(minLength: 0)
-                compare
+                compare.fixedSize()
             }
             VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-                HStack {
-                    title
-                    Spacer(minLength: SaudadeSpace.s8)
-                    compare
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        title.fixedSize()
+                        Spacer(minLength: SaudadeSpace.s8)
+                        compare.fixedSize()
+                    }
+                    // The largest text: under each other, and never wider than the page.
+                    VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
+                        title.minimumScaleFactor(0.5)
+                        compare
+                    }
                 }
                 .frame(minHeight: height)
                 ScrollView(.horizontal) { sounds }
@@ -32,7 +39,7 @@ struct BandSoundRow: View {
     }
 
     private var title: some View {
-        Text("Whole Band").saudadeFont(.displayS).foregroundStyle(Color.sgInk).lineLimit(1).fixedSize()
+        Text("Whole Band").saudadeFont(.displayS).foregroundStyle(Color.sgInk).lineLimit(1)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -55,7 +62,7 @@ struct BandSoundRow: View {
     /// With an instrument's page beside the channels (the open Duo), Compare is that page's.
     @ViewBuilder private var compare: some View {
         if model.mixerTrack == nil {
-            CompareButton(model: model, height: height, help: "Hear the band as it was when you opened the Mixer").fixedSize()
+            CompareButton(model: model, height: height, help: "Hear the band as it was when you opened the Mixer")
         }
     }
 }
