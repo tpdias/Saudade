@@ -30,6 +30,7 @@ struct OnboardingStage: View {
                 .frame(maxWidth: plan.isSideBySide ? 420 : 560)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .environment(\.stageIsShort, !plan.isSideBySide && geo.size.height < StagePlan.shortHeight)
         }
         .background(style.stage.ignoresSafeArea())
         .saudadeStyle(style)
@@ -38,6 +39,11 @@ struct OnboardingStage: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
+}
+
+extension EnvironmentValues {
+    /// Little height, as on a closed Duo: the page's parts sit closer, so nothing has to be scrolled to.
+    @Entry var stageIsShort = false
 }
 
 /// Where the stage's picture and controls go.
@@ -50,6 +56,8 @@ struct StagePlan: Equatable {
 
     /// What the controls need to be usable.
     static let controlsHeight: CGFloat = 260
+    /// Below this the picture is only a strip.
+    static let shortHeight: CGFloat = 720
 
     init(isSideBySide: Bool, picture: CGFloat, gap: CGFloat = 0) {
         self.isSideBySide = isSideBySide
@@ -84,7 +92,7 @@ struct StagePlan: Equatable {
         }
         isSideBySide = false
         // It goes first when room is short: for large text, then the keyboard.
-        picture = hasLargeText || size.height < 440 ? 0 : size.height < 720 ? 88 : size.height * (size.height > 1000 ? 0.42 : 0.22)
+        picture = hasLargeText || size.height < 440 ? 0 : size.height < Self.shortHeight ? 88 : size.height * (size.height > 1000 ? 0.42 : 0.22)
     }
 }
 
@@ -163,11 +171,12 @@ struct StagePage<Content: View, Buttons: View>: View {
     @ViewBuilder let content: Content
     @ViewBuilder let buttons: Buttons
     @AccessibilityFocusState private var focused: Bool
+    @Environment(\.stageIsShort) private var isShort
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: SaudadeSpace.s12) {
+                VStack(alignment: .leading, spacing: isShort ? SaudadeSpace.s8 : SaudadeSpace.s12) {
                     StageProgress(step: step)
                     Text(title)
                         .saudadeFont(.displayL)
@@ -179,7 +188,7 @@ struct StagePage<Content: View, Buttons: View>: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, SaudadeSpace.s20)
-                .padding(.vertical, SaudadeSpace.s16)
+                .padding(.vertical, isShort ? SaudadeSpace.s8 : SaudadeSpace.s16)
             }
             .scrollBounceBehavior(.basedOnSize)
             #if os(iOS)
@@ -440,6 +449,7 @@ private struct SoundPad: View {
     let isTried: Bool
     @State private var levels: MixerLevels
     @State private var isNudged = false
+    @Environment(\.stageIsShort) private var isShort
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: ProjectViewModel, id: TrackID, isTried: Bool) {
@@ -451,7 +461,7 @@ private struct SoundPad: View {
 
     var body: some View {
         VStack(spacing: SaudadeSpace.s12) {
-            CharacterPad(model: model, id: id, levels: levels, isNudged: isNudged).frame(height: 260)
+            CharacterPad(model: model, id: id, levels: levels, isNudged: isNudged).frame(height: isShort ? 220 : 260)
                 // Eight seconds without a touch: it shows, once, that it can move.
                 .task(id: isTried) {
                     guard !isTried, !reduceMotion else { return }
