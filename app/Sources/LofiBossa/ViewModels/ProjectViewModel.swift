@@ -1041,6 +1041,7 @@ final class ProjectViewModel {
     func setSound(_ sound: TrackSound?, for id: TrackID) {
         endCompare()   // a change is heard at once
         mutateCurrentTrack(id) { $0.sound = sound }
+        soundFound()
     }
     /// nil = follow the song's busyness. Takes effect on the next generate or rewrite.
     func setTrackBusyness(_ value: Double?, for id: TrackID) { mutateCurrentTrack(id) { $0.busyness = value } }
@@ -1140,7 +1141,6 @@ final class ProjectViewModel {
         mixOnOpening = mixState
         isMixerOpen = true
         MixerInvitation.shared.answer()
-        Explore.shared.tick(.mixer)
     }
 
     func closeMixer() {
@@ -1408,14 +1408,23 @@ final class ProjectViewModel {
     /// Gives every instrument its sound of this kind, in place of any set before; levels and
     /// effects stay. One step of undo. A stopped song plays, so it is heard at once.
     func pickBandSound(_ band: BandSound) {
+        guard mixBlocker == nil, displayedSnapshot != nil else { return }
+        change(to: band)
+        stopPhrase()
+        if !isPlaying { play() }
+    }
+    func change(to band: BandSound) {
         guard mixBlocker == nil, let ids = displayedSnapshot?.trackIDs else { return }
         endCompare()
         endMixGesture()
         mutateCurrentTracks(Set(ids)) { $0.sound = band.sound(for: $0.id) }
         endMixGesture()
-        stopPhrase()
-        if !isPlaying { play() }
+        soundFound()
     }
+    /// The Explore card's mission: a sound changed in the Mixer, not only the Mixer opened.
+    private func soundFound() { if isMixerOpen { explore.tick(.mixer) } }
+    /// (A test has its own.)
+    @ObservationIgnored var explore = Explore.shared
 
     /// Moves the instrument on its Character pad; what was set by hand stays. Between
     /// `beginMixGesture` and `endMixGesture` it is one step of undo. Near a ready-made sound it

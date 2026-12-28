@@ -406,6 +406,11 @@ final class SongChat {
                         }
                         // It can also give one instrument's change to the next one in the sentence.
                         reply.changes.removeAll { OfflineChat.isMeantForAnother($0, in: message) }
+                        // For the whole band, the words again: the model names one instrument, or none.
+                        if let band = found.first(where: { $0.bandSound != nil }) {
+                            reply.changes.removeAll { $0.action.isKindOfSound }
+                            reply.changes.append(band)
+                        }
                         // The small model sometimes drops part of a request ("…and add rain"):
                         // what the keywords clearly found and the model left out is added.
                         let missed = found.filter { k in
@@ -590,7 +595,7 @@ final class SongChat {
             turns[i].question = L("What should change? \(track.title):")
             turns[i].choices = [L("Louder"), L("Softer"), L("New notes")]
             turns[i].about = track
-        } else if let changes, changes.allSatisfy({ $0.action.needsTrack && $0.track == nil }) {
+        } else if let changes, changes.allSatisfy(\.lacksTrack) {
             turns[i].question = L("Which instrument?")
             turns[i].choices = song.tracks.filter { !$0.isMuted }.map(\.id.title)
             turns[i].pending = changes

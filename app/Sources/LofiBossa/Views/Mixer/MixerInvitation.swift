@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// After the tutorial, its song points at the Mixer once: it has one instrument with a sound of
-/// its own to find there. Gone for good when the Mixer is opened, from anywhere, or it is closed.
+/// After the tutorial, its song points at the Mixer once. Gone for good when the Mixer is opened, from anywhere, or it is closed.
 @MainActor @Observable
 final class MixerInvitation {
     /// Unit tests run inside the Mac app: they must not answer it in the player's own settings.
@@ -77,8 +76,8 @@ private struct MixerInvitationModifier: ViewModifier {
                     HStack(spacing: SaudadeSpace.s12) {
                         Image(systemName: "slider.vertical.3").font(.system(size: 18, weight: .semibold)).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Shape the sound").saudadeFont(.headline)
-                            Text("Open the Mixer and try the keys.").saudadeFont(.caption)
+                            Text("Give the band a new sound").saudadeFont(.headline)
+                            Text("One press in the Mixer changes them all.").saudadeFont(.caption)
                         }
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)

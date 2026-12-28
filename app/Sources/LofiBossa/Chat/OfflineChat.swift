@@ -13,7 +13,7 @@ enum OfflineChat {
         let last = TrackID.allCases.contains { has(Words.track[$0] ?? [], in: OfflineIdeas.fold(text)) } ? nil : last
         for found in changes(in: clauses(of: OfflineIdeas.fold(text))) {
             for var change in found {
-                if change.track == nil, change.action.needsTrack { change.track = last }
+                if change.lacksTrack { change.track = last }
                 if !all.contains(change) { all.append(change) }
             }
         }
@@ -109,6 +109,13 @@ enum OfflineChat {
         if has(Words.undo, in: c) { return [change(.undo, .set, track: nil)] }
         if has(Words.newTake, in: c) { return [change(.newTake, .set, track: nil)] }
 
+        // The whole band's sound: "make the band sound like an old tape". "Synth" names the keys only
+        // when they are meant.
+        if !no, !less, Words.band.contains(where: { isWhole(OfflineIdeas.fold($0), in: c) }),
+           tracks.allSatisfy({ $0 == .keys && !has(Words.track[.keys] ?? [], in: named) }), let band = bandSound(in: c) {
+            return [change(.sound, .set, value: band.name, track: nil)]
+        }
+
         // An instrument's own sound first: "a softer start" isn't softer, "rings longer" isn't longer.
         // What was read is taken out of the clause.
         var c = c
@@ -193,6 +200,12 @@ enum OfflineChat {
         return out
     }
 
+    /// The band sound a clause names, in English or the app's language.
+    private static func bandSound(in c: String) -> BandSound? {
+        BandSound.all.first { [$0.name, $0.title].contains { isWhole(OfflineIdeas.fold($0), in: c) } }
+            ?? (has(Words.synth, in: c) ? BandSound.all.first { $0.name == "Synth" } : has(Words.natural, in: c) ? BandSound.all[0] : nil)
+    }
+
     static func has(_ words: [String], in folded: String) -> Bool {
         words.contains { word in
             let w = OfflineIdeas.fold(word)
@@ -227,6 +240,8 @@ enum OfflineChat {
             .lead: ["lead", "主奏", "melody", "melodie", "melodía", "melodia", "mélodie", "旋律", "主音"],
             .vibes: ["vibes", "vibraphone", "vibrafon", "vibráfono", "vibrafono", "vibrafone", "颤音琴"],
         ]
+        /// Whole words: "bande" is French for tape.
+        static let band = ["band", "everyone", "everybody", "everything", "banda", "groupe", "乐队"]
         static let synth = ["synth", "sintetizador", "sintetizzatore", "合成器"]
         static let more = ["more", "mehr", "mas", "plus", "piu", "mais", "更多", "多一点", "加"]
         static let natural = ["natural", "as recorded", "original sound", "naturlich", "naturel", "naturale", "原声", "自然"]
