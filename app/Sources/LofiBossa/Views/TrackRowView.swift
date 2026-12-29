@@ -35,7 +35,7 @@ struct TrackRowView: View {
     var writingBlocker: String? = nil
     /// This track's place in the rewrite line (1 = next), nil = not waiting.
     var rewriteSlot: Int? = nil
-    var compact = false                       // true while the piano roll is open
+    var compact = false                       // true while the piano roll or the Mixer is open
     /// Why the mix, or this track's notes, can't be changed right now (nil = they can).
     var mixBlocker: String? = nil
     var editBlocker: String? = nil
@@ -44,6 +44,8 @@ struct TrackRowView: View {
     var onSelect: () -> Void = {}
     /// Makes this the selected track (the one the Track menu acts on).
     var onFocusTrack: () -> Void = {}
+    /// What a click on the tag does; nil: selects the track.
+    var onTapTag: (() -> Void)? = nil
     /// Opens the instrument's page in the Mixer.
     var onShapeSound: () -> Void = {}
     var onRewrite: () -> Void = {}
@@ -128,7 +130,7 @@ struct TrackRowView: View {
         }
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
-        .onTapGesture(perform: onFocusTrack)
+        .onTapGesture(perform: onTapTag ?? onFocusTrack)
         .saudadeFocusContainer(tagFocused)
         .focusable()
         .focused($tagFocused)

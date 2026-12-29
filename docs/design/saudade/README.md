@@ -11,7 +11,8 @@ Saudade is a record sleeve you can play. Each song gets a sleeve, a liner-note l
 
 ## The Mixer
 
-- **Notes and Mixer are two sides of one song.** Same place, same transport. The stage's ground stays dark; a channel keeps its instrument's colour, shape and glyph.
+- **The song stays in sight.** The Mixer opens in a tray under the song's rows, made low, on the same transport. Mute, solo and lock are in the rows and nowhere else; an instrument's page opens in the same tray, with its row marked. On iPhone the Mixer is a page of its own.
+- **Made of what the app is made of.** Thin rails with a white thumb, as in the inspector; levels stacked from the notes' own bars; columns parted by hairlines, not boxes; the wax straight on the ground.
 - **Sound before level.** The first thing in the Mixer is a sound for the whole band, one press each; then, in each channel, its blob and its sound. Volume, pan, mute, solo and lock come after.
 - **Heard at once.** Choosing a sound plays it, also from a stopped song. Opening the Mixer plays nothing.
 - **Simple first.** An instrument's page opens on ready-made sounds and the Character pad. "Shape It Yourself" is one press further, closed until asked for, in five sections: Wave, Tone, Shape, Movement, Space.

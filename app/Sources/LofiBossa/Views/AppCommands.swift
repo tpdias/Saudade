@@ -150,7 +150,7 @@ struct AppCommands: Commands {
         }
     }
     private func canZoom(_ command: TimelineZoomCommand) -> Bool {
-        guard let model, model.displayedSnapshot != nil, !model.isMixerOpen else { return false }
+        guard let model, model.displayedSnapshot != nil, !model.isMixerOpen || SaudadePlatform.current != .phone else { return false }
         if model.isPianoRollOpen { return true }
         return command == .in ? model.canZoomTimelineIn : model.canZoomTimelineOut
     }

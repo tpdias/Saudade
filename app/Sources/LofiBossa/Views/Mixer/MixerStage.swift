@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// The Mixer on the Mac and the iPad, in the place of the notes: a channel per instrument, then the
-/// song's. More channels than fit scroll sideways.
-struct MixerStage: View {
+/// The Mixer on the Mac and the iPad, in a tray under the song's rows (which have Mute, Solo and
+/// Lock): a column per instrument, then the song's. More than fit scroll sideways.
+struct MixerTray: View {
     @Bindable var model: ProjectViewModel
     let snapshot: SongSnapshot
     let metrics: StageMetrics
     @State private var levels: MixerLevels
-    @Environment(\.saudadeStyle) private var style
 
     init(model: ProjectViewModel, snapshot: SongSnapshot, metrics: StageMetrics) {
         self.model = model
@@ -16,37 +15,70 @@ struct MixerStage: View {
         _levels = State(initialValue: MixerLevels(model))
     }
 
-    static let widths: ClosedRange<CGFloat> = 136...190
-    static let songWidth: CGFloat = 112
-    private let gap = SaudadeSpace.s12
+    private static let columnMin: CGFloat = 136
+    /// What a column needs besides its wax and its fader.
+    private var fixedHeight: CGFloat { metrics.isTouch ? 160 : 116 }
+
+    /// How high the song's rows are above the tray: all of them, lower when it is tight. When even
+    /// that is too much they scroll in `visible`.
+    static func lanes(_ count: Int, in height: CGFloat, metrics: StageMetrics) -> (lane: CGFloat, visible: CGFloat) {
+        let tray: CGFloat = metrics.isTouch ? 380 : 300, least: CGFloat = metrics.isTouch ? 44 : 30
+        let room = max(height - tray, 2.5 * least), count = CGFloat(max(count, 1))
+        let lane = min(max((room / count).rounded(.down), least), metrics.laneCompact)
+        return (lane, min(lane * count, room))
+    }
 
     var body: some View {
-        GeometryReader { geo in
-            let count = CGFloat(snapshot.tracks.count)
-            let room = geo.size.width - 2 * SaudadeSpace.s16 - Self.songWidth - gap * count
-            let width = min(max(room / max(count, 1), Self.widths.lowerBound), Self.widths.upperBound)
-            VStack(spacing: 0) {
-                BandSoundRow(model: model, height: metrics.isTouch ? 44 : 30)
-                    .padding(.horizontal, SaudadeSpace.s16)
-                    .padding(.top, SaudadeSpace.s12)
+        VStack(spacing: 0) {
+            BandSoundRow(model: model, height: metrics.isTouch ? 44 : 28)
+                .padding(.horizontal, SaudadeSpace.s12)
+                .padding(.vertical, SaudadeSpace.s8)
+            TrayLine()
+            GeometryReader { geo in
+                let song = min(max(geo.size.width * 0.13, 112), 160)
+                let width = max((geo.size.width - song) / CGFloat(max(snapshot.tracks.count, 1)), Self.columnMin)
+                // The wax over the fader in a narrow column, if it is high enough; else beside it.
+                let isStacked = width < 220 && geo.size.height - fixedHeight > 230
                 ScrollView(.horizontal) {
-                    HStack(spacing: gap) {
+                    HStack(spacing: 0) {
                         ForEach(snapshot.trackIDs) { id in
-                            MixerChannel(model: model, id: id, metrics: metrics, levels: levels).frame(width: width)
+                            MixerChannel(model: model, id: id, metrics: metrics, levels: levels, isStacked: isStacked,
+                                         meterWidth: isStacked ? 48 : min(max(width * 0.18, 22), 56)).frame(width: width)
+                                .overlay(alignment: .trailing) { TrayLine(axis: .vertical) }
                         }
-                        SongChannel(model: model, levels: levels).frame(width: Self.songWidth)
+                        SongChannel(model: model, levels: levels, metrics: metrics).frame(width: song)
                     }
-                    .padding(.horizontal, SaudadeSpace.s16)
-                    .padding(.vertical, SaudadeSpace.s12)
-                    .frame(minWidth: geo.size.width, maxHeight: .infinity)
+                    .frame(height: geo.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
         }
-        .background(style.ground)
+        .modifier(MixerTrayGround())
         .modifier(MixerMetering(model: model))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Mixer")
+    }
+}
+
+/// The ground under the song's rows, a step lighter than theirs, with a line between the two.
+struct MixerTrayGround: ViewModifier {
+    func body(content: Content) -> some View {
+        MixerPaletteReader { palette, _ in
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(palette.tray.color)
+                .overlay(alignment: .top) { Rectangle().fill(Color.sgLineStrong).frame(height: SaudadeStroke.hairline) }
+        }
+    }
+}
+
+/// Between the parts of the tray, like between the song's rows.
+struct TrayLine: View {
+    var axis = Axis.horizontal
+    var body: some View {
+        Rectangle().fill(Color.sgLine)
+            .frame(width: axis == .vertical ? SaudadeStroke.hairline : nil, height: axis == .horizontal ? SaudadeStroke.hairline : nil)
+            .allowsHitTesting(false)
     }
 }
 
@@ -73,107 +105,143 @@ extension ProjectViewModel {
     func mixGesture(_ began: Bool) { if began { beginMixGesture() } else { endMixGesture() } }
 }
 
-/// One instrument. Its sound comes first: the body of wax, with the ready-made sounds a press away
-/// on either side, and the way to its page. Below it a lamp for the volume beside its level, pan,
-/// Mute, Solo and Lock.
+/// One instrument: the wax its sound looks like, with the ready-made sounds a press away on either
+/// side; its volume beside its level; pan; and the sound's name, which opens its page.
 private struct MixerChannel: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
     let metrics: StageMetrics
     let levels: MixerLevels
+    /// The wax over the fader, not beside it.
+    let isStacked: Bool
+    let meterWidth: CGFloat
+    private var isSelected: Bool { model.selectedTrack == id }
 
     var body: some View {
         let track = trackBinding(model, id), value = track.wrappedValue
         let isAudible = model.isAudible(value)
-        VStack(spacing: SaudadeSpace.s8) {
-            Button { model.selectTrack(id) } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        TrackShapeCue(track: id, size: metrics.shapeCue, tint: id.sgNoteColor)
-                        name(Text(id.title).foregroundStyle(Color.sgInk), .displayS)
-                    }
-                    name(Text(verbatim: localizedName(value.instrument)).foregroundStyle(Color.sgInk2), .caption)
-                }
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+        let layout = isStacked ? AnyLayout(VStackLayout(spacing: SaudadeSpace.s8)) : AnyLayout(HStackLayout(spacing: 0))
+        VStack(spacing: 0) {
+            header(value)
+            layout {
+                sound(isAudible: isAudible)
+                fader(track, isAudible: isAudible)
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(model.selectedTrack == id ? [.isHeader, .isSelected] : .isHeader)
-            sound(isAudible: isAudible)
-            Group {
-                HStack(spacing: SaudadeSpace.s8) {
-                    LavaLampFader(title: L("\(id.title) Volume"), track: id, volume: shownVolume(model, track), isAudible: isAudible,
-                                  isPlaying: model.isPlaying, levels: levels, onGesture: model.mixGesture)
-                        .frame(width: 72)
-                        .help("Volume: drag up or down; Shift for fine steps; double-click resets")
-                    LevelLadder(track: id, axis: .vertical, isPlaying: model.isPlaying, levels: levels)
-                        .frame(width: 14)
-                        .padding(.vertical, 6)
-                }
-                .frame(minHeight: 90, maxHeight: 150)
-                VStack(spacing: 0) {
-                    HStack {
-                        Text("Pan").foregroundStyle(Color.sgInk2)
-                        Spacer(minLength: 4)
-                        Text(verbatim: PanTrack.words(value.effects.pan)).foregroundStyle(Color.sgInk).monospacedDigit()
-                    }
-                    .saudadeFont(.caption).lineLimit(1)
-                    .accessibilityHidden(true)
-                    PanTrack(title: L("\(id.title) Pan"), track: id, pan: track.effects.pan, onGesture: model.mixGesture)
-                        .frame(height: metrics.isTouch ? 44 : 28)
-                }
-                HStack(spacing: metrics.isTouch ? 0 : SaudadeSpace.s8) {
-                    key("Mute \(id.title)", .mute, track.isMuted)
-                    key("Solo \(id.title)", .solo, track.isSoloed)
-                    key("Lock \(id.title)", .lock, track.isLocked)
-                }
-            }
-            .disabled(model.mixBlocker != nil)
+            .frame(maxHeight: .infinity)
+            pan(track)
+            TrayLine()
+            soundName
         }
-        .padding(SaudadeSpace.s12)
-        .modifier(MixerCard(isSelected: model.selectedTrack == id))
+        .disabled(model.mixBlocker != nil)
+        .background { if isSelected { MixerPaletteReader { palette, _ in palette.selected.color } } }
+        .overlay(alignment: .top) { if isSelected { SelectedEdge() } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mixer-\(id.rawValue)")
     }
 
-    /// The body with its sound's name under it. The arrows go through the ready-made sounds; the
-    /// picture itself opens the page, like the button below.
-    private func sound(isAudible: Bool) -> some View {
-        VStack(spacing: SaudadeSpace.s8) {
-            Button { model.openInstrument(id) } label: {
-                TrackBody(model: model, id: id, isAudible: isAudible, levels: levels)
-                    .frame(minHeight: 80, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(WaxPressStyle())
-            .help("Shape this instrument's sound")
-            .accessibilityHidden(true)   // the Shape button does the same
-            .overlay {
-                HStack(spacing: 0) {
-                    step(-1, "chevron.left", "Previous sound for \(id.title)")
-                    Spacer(minLength: 0)
-                    step(1, "chevron.right", "Next sound for \(id.title)")
+    private func header(_ track: Track) -> some View {
+        Button { model.selectTrack(id) } label: {
+            HStack(spacing: 4) {
+                // A narrow column gives up the drawing before the name; the shape stays.
+                ViewThatFits(in: .horizontal) {
+                    name { TrackGlyph(id: id, size: metrics.isTouch ? 22 : 18, onStage: true) }
+                    name { TrackShapeCue(track: id, size: 10, tint: id.sgNoteColor) }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: "\(Int((model.shownVolume(id) * 100).rounded()))").saudadeFont(.readout).foregroundStyle(Color.sgInk2)
+                    .accessibilityHidden(true)   // the fader says it
             }
-            name(Text(verbatim: model.soundName(id)).foregroundStyle(Color.sgInk).minimumScaleFactor(0.75), .label, alignment: .center)
-                .lineLimit(1)
-                .accessibilityHidden(true)
-            Button { model.openInstrument(id) } label: { MixerButtonLabel(title: "Shape It") }
-                .buttonStyle(MixerButtonStyle(height: metrics.isTouch ? 44 : 30))
-                .help("Shape this instrument's sound")
-                .accessibilityLabel(L("Shape the sound of \(id.title)"))
-                .accessibilityValue(model.soundName(id))
-                .accessibilityIdentifier("shape-\(id.rawValue)")
+            .padding(.horizontal, SaudadeSpace.s12)
+            .frame(minHeight: metrics.isTouch ? 44 : 36)
+            .contentShape(Rectangle())
         }
-        .disabled(model.mixBlocker != nil)
+        .buttonStyle(.plain)
+        .help(Text(verbatim: localizedName(track.instrument)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(id.title)
+        .accessibilityValue(localizedName(track.instrument))
+        .accessibilityAddTraits(isSelected ? [.isHeader, .isSelected] : .isHeader)
+    }
+
+    private func name(@ViewBuilder _ mark: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            mark()
+            Text(id.title).saudadeFont(.headline).foregroundStyle(Color.sgInk).lineLimit(1).minimumScaleFactor(0.75)
+        }
+    }
+
+    /// The arrows go through the ready-made sounds; the wax itself opens the page, like the name below.
+    private func sound(isAudible: Bool) -> some View {
+        let layout = isStacked ? AnyLayout(ZStackLayout()) : AnyLayout(VStackLayout(spacing: 0))
+        return layout {
+            wax(isAudible: isAudible)
+            // Over the edges of the wax, or under it where it needs the width.
+            HStack(spacing: 0) {
+                step(-1, "chevron.left", "Previous sound for \(id.title)")
+                if isStacked { Spacer(minLength: 0) }
+                step(1, "chevron.right", "Next sound for \(id.title)")
+            }
+            .frame(maxHeight: isStacked ? .infinity : metrics.isTouch ? 44 : 26)
+        }
+        .padding(.top, SaudadeStroke.playhead)
+    }
+
+    private func wax(isAudible: Bool) -> some View {
+        Button { model.openInstrument(id) } label: {
+            TrackBody(model: model, id: id, isAudible: isAudible, levels: levels, ground: isSelected ? \.selected : \.tray,
+                      sides: isStacked ? (metrics.isTouch ? 32 : 20) : 0)
+                .frame(maxWidth: .infinity, minHeight: 56, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(WaxPressStyle())
+        .help("Shape this instrument's sound")
+        .accessibilityHidden(true)   // the name below does the same
+    }
+
+    private func fader(_ track: Binding<Track>, isAudible: Bool) -> some View {
+        HStack(spacing: SaudadeSpace.s8) {
+            VolumeRail(title: L("\(id.title) Volume"), track: id, volume: shownVolume(model, track), axis: .vertical,
+                       isAudible: isAudible, onGesture: model.mixGesture)
+                .frame(width: metrics.isTouch ? 44 : 24)
+                .help("Volume: drag up or down; Shift for fine steps; double-click resets")
+            LevelLadder(track: id, axis: .vertical, isPlaying: model.isPlaying, levels: levels)
+                .frame(width: meterWidth)
+                .padding(.vertical, 6)
+        }
+        .padding(.trailing, isStacked ? 0 : SaudadeSpace.s12)
+        .frame(minHeight: 72, maxHeight: 260)
+    }
+
+    private func pan(_ track: Binding<Track>) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Pan").foregroundStyle(Color.sgInk2)
+                Spacer(minLength: 4)
+                Text(verbatim: PanTrack.words(track.wrappedValue.effects.pan)).foregroundStyle(Color.sgInk).monospacedDigit()
+            }
+            .saudadeFont(.caption).lineLimit(1)
+            .accessibilityHidden(true)
+            PanTrack(title: L("\(id.title) Pan"), track: id, pan: track.effects.pan, onGesture: model.mixGesture)
+                .frame(height: metrics.isTouch ? 44 : 24)
+        }
+        .padding(.horizontal, SaudadeSpace.s12)
+        .padding(.top, SaudadeSpace.s8)
+        .padding(.bottom, metrics.isTouch ? 0 : 6)
+    }
+
+    private var soundName: some View {
+        Button { model.openInstrument(id) } label: { TrayRowLabel(title: "Sound", value: model.soundName(id)) }
+            .buttonStyle(TrayRowStyle(height: metrics.isTouch ? 44 : 34))
+            .help("Shape this instrument's sound")
+            .accessibilityLabel(L("Shape the sound of \(id.title)"))
+            .accessibilityValue(model.soundName(id))
+            .accessibilityIdentifier("shape-\(id.rawValue)")
     }
 
     private func step(_ way: Int, _ symbol: String, _ title: LocalizedStringKey) -> some View {
         Button { model.stepSound(way, for: id) } label: {
-            Image(systemName: symbol).font(.system(size: metrics.isTouch ? 15 : 12, weight: .bold))
-                .frame(width: metrics.isTouch ? 44 : 30)
+            Image(systemName: symbol).font(.system(size: metrics.isTouch ? 15 : 11, weight: .bold))
+                .frame(width: metrics.isTouch ? 44 : 26)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
@@ -183,19 +251,63 @@ private struct MixerChannel: View {
         .accessibilityValue(model.soundName(id))
         .accessibilityIdentifier("\(way < 0 ? "previous" : "next")-sound-\(id.rawValue)")
     }
+}
 
-    /// A name shrunk to fit keeps its line's height, so the lamps of all channels stay level.
-    private func name(_ text: some View, _ font: SaudadeTextStyle, alignment: Alignment = .leading) -> some View {
-        Text(verbatim: " ").saudadeFont(font).hidden().accessibilityHidden(true)
-            .frame(maxWidth: .infinity, alignment: alignment)
-            .overlay(alignment: alignment) { text.saudadeFont(font) }
+/// Over the selected column, as at the side of the selected row.
+private struct SelectedEdge: View {
+    @Environment(\.saudadeStyle) private var style
+    var body: some View { Rectangle().fill(style.stageGlow).frame(height: SaudadeStroke.playhead).allowsHitTesting(false) }
+}
+
+/// The last row of a column: what it is, what it is set to, and that it leads on.
+private struct TrayRowLabel: View {
+    let title: LocalizedStringKey
+    var value: String?
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).foregroundStyle(value == nil ? Color.sgInk : .sgInk2)
+            Spacer(minLength: 4)
+            if let value { Text(verbatim: value).foregroundStyle(Color.sgInk).minimumScaleFactor(0.75) }
+            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.sgInk2)
+        }
+        .saudadeFont(.label).lineLimit(1)
     }
+}
 
-    private func key(_ title: LocalizedStringKey, _ kind: StageKeyToggleStyle.Kind, _ isOn: Binding<Bool>) -> some View {
-        Toggle(title, isOn: isOn)
-            .toggleStyle(StageKeyToggleStyle(kind: kind, size: metrics.isTouch ? metrics.key : CGSize(width: 30, height: 24)))
-            .help(Text(title))
-            .frame(maxWidth: metrics.isTouch ? .infinity : nil)
+/// A row of the tray as a button. Picked: the wash, and a check at its end.
+struct TrayRowStyle: ButtonStyle {
+    var height: CGFloat
+    var isOn = false
+
+    func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration, height: height, isOn: isOn) }
+
+    private struct StyledBody: View {
+        let configuration: ButtonStyleConfiguration
+        let height: CGFloat
+        let isOn: Bool
+        @Environment(\.saudadeStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isFocused) private var isFocused
+        @State private var hovered = false
+
+        var body: some View {
+            HStack(spacing: 6) {
+                configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+                if isOn { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(style.stageGlow) }
+            }
+            .foregroundStyle(Color.sgInk)
+            .padding(.horizontal, SaudadeSpace.s12)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background {
+                if isOn { style.wash }
+                Color.sgInk.opacity(configuration.isPressed ? 0.12 : hovered ? 0.06 : 0)
+            }
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.4)
+            .saudadeFocusRing(isFocused, in: Rectangle(), onStage: true)
+            .focusEffectDisabled()
+            .onHover { hovered = $0 }
+        }
     }
 }
 
@@ -247,29 +359,31 @@ struct WaxPressStyle: ButtonStyle {
 private struct SongChannel: View {
     let model: ProjectViewModel
     let levels: MixerLevels
+    let metrics: StageMetrics
 
     var body: some View {
-        VStack(spacing: SaudadeSpace.s8) {
-            Text("Song").saudadeFont(.displayS).foregroundStyle(Color.sgInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(spacing: 0) {
+            Text("Song").saudadeFont(.headline).foregroundStyle(Color.sgInk)
+                .frame(maxWidth: .infinity, minHeight: metrics.isTouch ? 44 : 36, alignment: .leading)
+                .padding(.horizontal, SaudadeSpace.s12)
                 .accessibilityAddTraits(.isHeader)
-            HStack(spacing: SaudadeSpace.s8) {
+            HStack(spacing: 6) {
                 ForEach(0..<2, id: \.self) { _ in
-                    LevelLadder(track: nil, axis: .vertical, isPlaying: model.isPlaying, levels: levels).frame(width: 18)
+                    LevelLadder(track: nil, axis: .vertical, isPlaying: model.isPlaying, levels: levels).frame(maxWidth: 36)
                 }
             }
-            .frame(minHeight: 90, maxHeight: .infinity)
-            .padding(.vertical, 6)
+            .frame(maxHeight: .infinity)
+            .padding(.horizontal, SaudadeSpace.s12)
+            .padding(.vertical, SaudadeSpace.s8)
+            TrayLine()
             Button {
                 model.showSongMix()
                 NotificationCenter.default.post(name: .lfbShowInspector, object: nil)
-            } label: { MixerButtonLabel(title: "Song Mix") }
-                .buttonStyle(MixerButtonStyle(height: SaudadePlatform.current.isTouch ? 44 : 30))
+            } label: { TrayRowLabel(title: "Song Mix") }
+                .buttonStyle(TrayRowStyle(height: metrics.isTouch ? 44 : 34))
                 .help("Warmth, vinyl, tape and the rest of the whole song's sound")
                 .accessibilityIdentifier("song-mix")
         }
-        .padding(SaudadeSpace.s12)
-        .modifier(MixerCard())
         .accessibilityElement(children: .contain)
     }
 }
@@ -284,7 +398,7 @@ struct MixerButtonLabel: View {
     }
 }
 
-/// The full-width buttons in the Mixer: a rounded rectangle on the card.
+/// The full-width buttons in the Mixer: outlined, like the keys of a track.
 struct MixerButtonStyle: ButtonStyle {
     var height: CGFloat
     /// Picked: filled with the style's glow.
@@ -302,12 +416,13 @@ struct MixerButtonStyle: ButtonStyle {
         @State private var hovered = false
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: SaudadeRadius.tile, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: SaudadePlatform.current.isTouch ? SaudadeRadius.tile : SaudadeRadius.control, style: .continuous)
             configuration.label
                 .foregroundStyle(isOn ? style.onStageGlow : Color.sgInk)
                 .padding(.horizontal, SaudadeSpace.s8)
                 .frame(maxWidth: .infinity, minHeight: height)
-                .background(shape.fill(isOn ? style.stageGlow : Color.sgInk.opacity(configuration.isPressed ? 0.18 : hovered ? 0.13 : 0.08)))
+                .background(shape.fill(isOn ? style.stageGlow : Color.sgInk.opacity(configuration.isPressed ? 0.12 : hovered ? 0.06 : 0)))
+                .overlay { if !isOn { shape.strokeBorder(Color.sgLineStrong, lineWidth: SaudadeStroke.control).allowsHitTesting(false) } }
                 .contentShape(shape)
                 .opacity(isEnabled ? 1 : 0.4)
                 .saudadeFocusRing(isFocused, in: shape, onStage: true)

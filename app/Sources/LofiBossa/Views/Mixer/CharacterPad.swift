@@ -2,14 +2,15 @@ import SwiftUI
 
 /// The Character pad: one body of wax between the ready-made sounds, which are small ones. Where it
 /// is, is how the instrument sounds, and how it sounds is what it looks like (see `WaxBody`). A drag
-/// takes it along, a press elsewhere calls it over, and near a ready-made sound it lands on it. Dark
-/// by day too.
+/// takes it along, a press elsewhere calls it over, and near a ready-made sound it lands on it.
 struct CharacterPad: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
     let levels: MixerLevels
     /// The blob leans to one side for a moment, to show it can move; the sound stays as it is.
     var isNudged = false
+    /// 0 where it fills a column of the tray.
+    var cornerRadius = SaudadeRadius.tile
     @State private var isDragging = false
     @State private var landings = 0
     /// From the finger to the middle of the blob, so taking hold of it doesn't move it.
@@ -29,13 +30,13 @@ struct CharacterPad: View {
                 let wax = palette.wax(id, style: style)
                 WaxView(track: id, at: CGPoint(x: blob.x + lean, y: blob.y), radius: field.radius, sound: values ?? SoundValues(),
                         spots: sounds.map { WaxView.Spot(at: field.point($0.spot), radius: field.small, sound: $0.values) },
-                        ground: palette.picture, wax: wax, deep: palette.shade(wax),
+                        ground: palette.stage, wax: wax, deep: palette.shade(wax),
                         isPlaying: model.isSounding, isDragging: isDragging, landings: landings, isWriting: model.isGenerating, levels: levels)
                     .allowsHitTesting(false)
             }
             .overlay { names(in: field, blob: blob) }
             .overlay { directions }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .contentShape(Rectangle())
             .modifier(PadPress { press, at in
                 switch press {
@@ -89,8 +90,6 @@ struct CharacterPad: View {
             }
         }
         .accessibilityIdentifier("character-pad")
-        // A lamp glows best in the dark: by day the wax colors would be inks.
-        .environment(\.colorScheme, .dark)
     }
 
     private func move(to at: CGPoint, in field: Field) {

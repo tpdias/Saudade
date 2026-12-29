@@ -1116,7 +1116,7 @@ final class ProjectViewModel {
 
     // MARK: The Mixer
 
-    /// The Mixer shows in the notes' place. It and the piano roll are never open together.
+    /// The Mixer shows under the song's rows, or on the iPhone in their place. It and the piano roll are never open together.
     private(set) var isMixerOpen = false
     /// The Mixer asked for the song's own mix: the Sound tab scrolls to it and turns this off.
     var wantsSongMix = false

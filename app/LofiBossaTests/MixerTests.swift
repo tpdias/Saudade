@@ -130,6 +130,21 @@ final class MixerTests: XCTestCase {
         XCTAssertFalse(model.canUndo)
     }
 
+    func testTheSongsRowsLeaveRoomForTheMixer() {
+        let roomy = MixerTray.lanes(4, in: 660, metrics: .mac)
+        XCTAssertEqual(roomy.lane, StageMetrics.mac.laneCompact)
+        XCTAssertEqual(roomy.visible, 4 * roomy.lane)
+        // Tight: lower rows, all still there.
+        let tight = MixerTray.lanes(7, in: 520, metrics: .mac)
+        XCTAssertLessThan(tight.lane, roomy.lane)
+        XCTAssertEqual(tight.visible, 7 * tight.lane)
+        XCTAssertGreaterThanOrEqual(520 - tight.visible, 300)
+        // Too many for that: they scroll, and never get lower than their keys.
+        let full = MixerTray.lanes(7, in: 440, metrics: .mac)
+        XCTAssertGreaterThan(full.lane, StageMetrics.mac.key.height)
+        XCTAssertLessThan(full.visible, 7 * full.lane)
+    }
+
     func testTheMeterRunsOver48Decibels() {
         XCTAssertEqual(MixerLevels.along(meter: 1), 1)
         XCTAssertEqual(MixerLevels.along(meter: 0.063), 0.5, accuracy: 0.01)

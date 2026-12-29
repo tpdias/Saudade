@@ -35,9 +35,8 @@ struct ShapeItYourself: View {
     let id: TrackID
     let levels: MixerLevels
     let pictureHeight: CGFloat
-    /// The sliders beside the picture instead of under it, in this many columns.
+    /// The sliders beside the picture instead of under it.
     var isWide = false
-    var columns = 1
     /// Save Sound beside Reset, where no heading above has it.
     var showsSave = false
     @State private var section = SoundSection.wave
@@ -49,8 +48,7 @@ struct ShapeItYourself: View {
             layout {
                 ShapePicture(model: model, id: id, section: section, levels: levels).frame(height: pictureHeight)
                 VStack(alignment: .leading, spacing: SaudadeSpace.s8) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SaudadeSpace.s16, alignment: .top), count: columns),
-                              alignment: .leading, spacing: 0) { rows }
+                    VStack(alignment: .leading, spacing: 0) { rows }
                     HStack(spacing: SaudadeSpace.s8) {
                         Button { model.resetSection(section, of: id) } label: { Text("Reset") }
                             .buttonStyle(MixerButtonStyle(height: SaudadePlatform.current.isTouch ? 44 : 32))
@@ -309,7 +307,7 @@ struct ShapePicture: View {
                         }
                     }
                 }
-                .background(palette.picture.color)
+                .background(palette.stage.color)
             }
             .contentShape(Rectangle())
             .modifier(PadPress { press, at in
@@ -329,8 +327,7 @@ struct ShapePicture: View {
                 }
             })
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .environment(\.colorScheme, .dark)   // like the Character pad
+        .clipShape(RoundedRectangle(cornerRadius: SaudadeRadius.control, style: .continuous))
         .help("Drag the picture to shape the sound")
         .accessibilityRepresentation { places }
         .accessibilityIdentifier("shape-picture")
@@ -461,7 +458,7 @@ struct ShapePicture: View {
                              with: .color(wax.color.opacity(0.22)))
                 }
             }
-            ctx.stroke(curve { _ in h / 2 }, with: .color(.white.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
+            ctx.stroke(curve { _ in h / 2 }, with: .color(.sgInk.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
             let bands = [ToneBand(0, gain: v[.low], hz: SoundControl.lowPlace.hertz(at: v[.lowPlace])),
                          ToneBand(1, gain: v[.middle], hz: SoundControl.middlePlace.hertz(at: v[.middlePlace])),
                          ToneBand(2, gain: v[.high], hz: SoundControl.highPlace.hertz(at: v[.highPlace]))]
@@ -487,9 +484,9 @@ struct ShapePicture: View {
             // From where you sit: left and right, near and far.
             for i in 1...4 {
                 let r = CGFloat(i) * h * 0.27
-                ctx.stroke(Path(ellipseIn: CGRect(x: w / 2 - r * 1.6, y: h - r, width: r * 3.2, height: 2 * r)), with: .color(.white.opacity(0.1)), lineWidth: 1.5)
+                ctx.stroke(Path(ellipseIn: CGRect(x: w / 2 - r * 1.6, y: h - r, width: r * 3.2, height: 2 * r)), with: .color(.sgInk.opacity(0.1)), lineWidth: 1.5)
             }
-            ctx.fill(Path(ellipseIn: CGRect(x: w / 2 - 8, y: h - 20, width: 16, height: 16)), with: .color(.white.opacity(0.6)))
+            ctx.fill(Path(ellipseIn: CGRect(x: w / 2 - 8, y: h - 20, width: 16, height: 16)), with: .color(.sgInk.opacity(0.6)))
             let at = CGPoint(x: Self.along((e.pan + 1) / 2, w), y: Self.along(1 - e.reverb, h))
             for echo in stride(from: 3, through: 1, by: -1) where e.echo > 0.02 {
                 let r = 16 + CGFloat(echo) * 14
@@ -523,18 +520,19 @@ struct MySounds: View {
     let id: TrackID
     let columns: Int
     let height: CGFloat
+    var isList = false
     @State private var renamed: SavedSound?
     @State private var deleted: SavedSound?
     @State private var name = ""
 
     var body: some View {
         let saved = model.store.savedSounds(for: id), picked = model.savedSound(id)
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SaudadeSpace.s8), count: columns), spacing: SaudadeSpace.s8) {
+        SoundChoices(columns: columns, isList: isList) {
             ForEach(saved) { sound in
                 Button { model.pick(sound) } label: {
-                    Text(verbatim: sound.name).saudadeFont(.label).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                    Text(verbatim: sound.name).saudadeFont(.label).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(isList ? .leading : .center)
                 }
-                .buttonStyle(MixerButtonStyle(height: height, isOn: sound.id == picked?.id))
+                .modifier(SoundChoiceStyle(height: height, isOn: sound.id == picked?.id, isList: isList))
                 .disabled(model.mixBlocker != nil)
                 .accessibilityAddTraits(sound.id == picked?.id ? .isSelected : [])
                 .contextMenu {
@@ -562,6 +560,7 @@ struct SaveSoundButton: View {
     let model: ProjectViewModel
     let id: TrackID
     let height: CGFloat
+    var maxWidth: CGFloat = 160
     @State private var naming = false
     @State private var name = ""
 
@@ -570,7 +569,7 @@ struct SaveSoundButton: View {
             Text("Save Sound…").saudadeFont(.label).lineLimit(1).minimumScaleFactor(0.7)
         }
         .buttonStyle(MixerButtonStyle(height: height))
-        .frame(maxWidth: 160)
+        .frame(maxWidth: maxWidth)
         .disabled(!model.canSaveSound(id))
         .help("Keeps this sound for this instrument in any song")
         .accessibilityHint("Keeps this sound for this instrument in any song")
