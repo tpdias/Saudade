@@ -513,24 +513,36 @@ struct TrackBody: View {
                         sound: model.shownSound(id)?.values(for: id) ?? SoundValues(),
                         ground: palette[keyPath: ground], wax: wax, deep: palette.shade(wax), isPlaying: model.isPlaying, isAudible: isAudible,
                         isSmall: true, isWriting: model.isGenerating, rings: 0.4, levels: levels)
-                    // The waves that go out sink into the ground before they reach the edge.
-                    .overlay {
-                        let ground = palette[keyPath: ground].color, clear = ground.opacity(0), edge = min(geo.size.width * 0.2, 28)
-                        HStack(spacing: 0) {
-                            LinearGradient(colors: [ground, clear], startPoint: .leading, endPoint: .trailing).frame(width: edge)
-                            Spacer(minLength: 0)
-                            LinearGradient(colors: [clear, ground], startPoint: .leading, endPoint: .trailing).frame(width: edge)
-                        }
-                        VStack(spacing: 0) {
-                            LinearGradient(colors: [ground, clear], startPoint: .top, endPoint: .bottom).frame(height: edge)
-                            Spacer(minLength: 0)
-                            LinearGradient(colors: [clear, ground], startPoint: .top, endPoint: .bottom).frame(height: edge)
-                        }
-                    }
+                    .modifier(RingsSink(into: palette[keyPath: ground].color, edge: min(geo.size.width * 0.2, 28)))
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The waves that go out from the wax sink into its ground before they reach the edge.
+struct RingsSink: ViewModifier {
+    let ground: Color
+    let edge: CGFloat
+    init(into ground: Color, edge: CGFloat) {
+        self.ground = ground
+        self.edge = edge
+    }
+    func body(content: Content) -> some View {
+        content.overlay {
+            let clear = ground.opacity(0)
+            HStack(spacing: 0) {
+                LinearGradient(colors: [ground, clear], startPoint: .leading, endPoint: .trailing).frame(width: edge)
+                Spacer(minLength: 0)
+                LinearGradient(colors: [clear, ground], startPoint: .leading, endPoint: .trailing).frame(width: edge)
+            }
+            VStack(spacing: 0) {
+                LinearGradient(colors: [ground, clear], startPoint: .top, endPoint: .bottom).frame(height: edge)
+                Spacer(minLength: 0)
+                LinearGradient(colors: [clear, ground], startPoint: .top, endPoint: .bottom).frame(height: edge)
+            }
+        }
     }
 }
 

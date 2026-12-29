@@ -32,6 +32,8 @@ struct CharacterPad: View {
                         spots: sounds.map { WaxView.Spot(at: field.point($0.spot), radius: field.small, sound: $0.values) },
                         ground: palette.stage, wax: wax, deep: palette.shade(wax),
                         isPlaying: model.isSounding, isDragging: isDragging, landings: landings, isWriting: model.isGenerating, levels: levels)
+                    // In a card of the same ground nothing else says where the pad ends.
+                    .modifier(RingsSink(into: palette.stage.color, edge: cornerRadius > 0 ? 20 : 0))
                     .allowsHitTesting(false)
             }
             .overlay { names(in: field, blob: blob) }

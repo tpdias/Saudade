@@ -46,7 +46,7 @@ struct DuoPanel: View {
         VStack(spacing: SaudadeSpace.s4) {
             HStack(spacing: SaudadeSpace.s8) {
                 TrackShapeCue(track: id)
-                Text(id.title).saudadeFont(.displayS).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+                Text(id.title).saudadeFont(.headline).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                 InstrumentChoice(track: trackBinding(model, id), height: SaudadeSize.Phone.hit)
                 Spacer(minLength: 0)
                 if model.isShapingSound {
