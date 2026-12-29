@@ -145,6 +145,20 @@ final class MixerTests: XCTestCase {
         XCTAssertLessThan(full.visible, 7 * full.lane)
     }
 
+    func testTheMixerFitsAnIPadOnItsSide() {
+        // An 11-inch iPad with the inspector open: all five rows show, high enough for a finger.
+        let rows = MixerTray.lanes(5, in: 569, metrics: .pad)
+        XCTAssertGreaterThanOrEqual(rows.lane, 44)
+        XCTAssertEqual(rows.visible, 5 * rows.lane)
+        // Wax, arrows, fader and level stay inside the narrowest column, and the level can be read.
+        for isTouch in [false, true] {
+            let column = MixerTray.columnMin(isStacked: false, isTouch: isTouch)
+            let meter = MixerTray.meterWidth(column: column, isStacked: false, isTouch: isTouch)
+            XCTAssertGreaterThanOrEqual(meter, 14)
+            XCTAssertLessThanOrEqual(MixerTray.besideMeter(isTouch: isTouch) + meter, column)
+        }
+    }
+
     func testTheMeterRunsOver48Decibels() {
         XCTAssertEqual(MixerLevels.along(meter: 1), 1)
         XCTAssertEqual(MixerLevels.along(meter: 0.063), 0.5, accuracy: 0.01)

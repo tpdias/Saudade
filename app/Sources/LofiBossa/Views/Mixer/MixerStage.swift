@@ -15,14 +15,22 @@ struct MixerTray: View {
         _levels = State(initialValue: MixerLevels(model))
     }
 
-    private static let columnMin: CGFloat = 136
+    /// The narrowest a column gets: beside the wax and its two arrows, the fader needs more on touch.
+    static func columnMin(isStacked: Bool, isTouch: Bool) -> CGFloat { isTouch && !isStacked ? 152 : 136 }
+    /// What the arrows, the fader and the margins take in a column with the wax beside the fader.
+    static func besideMeter(isTouch: Bool) -> CGFloat {
+        2 * MixerChannel.arrow(isTouch) + MixerChannel.rail(isTouch) + MixerChannel.railGap(isTouch) + SaudadeSpace.s12
+    }
+    static func meterWidth(column: CGFloat, isStacked: Bool, isTouch: Bool) -> CGFloat {
+        isStacked ? 48 : min(max(column * 0.18, 22), column - besideMeter(isTouch: isTouch), 56)
+    }
     /// What a column needs besides its wax and its fader.
     private var fixedHeight: CGFloat { metrics.isTouch ? 160 : 116 }
 
     /// How high the song's rows are above the tray: all of them, lower when it is tight. When even
     /// that is too much they scroll in `visible`.
     static func lanes(_ count: Int, in height: CGFloat, metrics: StageMetrics) -> (lane: CGFloat, visible: CGFloat) {
-        let tray: CGFloat = metrics.isTouch ? 380 : 300, least: CGFloat = metrics.isTouch ? 44 : 30
+        let tray: CGFloat = metrics.isTouch ? 340 : 300, least: CGFloat = metrics.isTouch ? 44 : 30
         let room = max(height - tray, 2.5 * least), count = CGFloat(max(count, 1))
         let lane = min(max((room / count).rounded(.down), least), metrics.laneCompact)
         return (lane, min(lane * count, room))
@@ -36,14 +44,15 @@ struct MixerTray: View {
             TrayLine()
             GeometryReader { geo in
                 let song = min(max(geo.size.width * 0.13, 112), 160)
-                let width = max((geo.size.width - song) / CGFloat(max(snapshot.tracks.count, 1)), Self.columnMin)
+                let share = (geo.size.width - song) / CGFloat(max(snapshot.tracks.count, 1))
                 // The wax over the fader in a narrow column, if it is high enough; else beside it.
-                let isStacked = width < 220 && geo.size.height - fixedHeight > 230
+                let isStacked = share < 220 && geo.size.height - fixedHeight > 230
+                let width = max(share, Self.columnMin(isStacked: isStacked, isTouch: metrics.isTouch))
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
                         ForEach(snapshot.trackIDs) { id in
                             MixerChannel(model: model, id: id, metrics: metrics, levels: levels, isStacked: isStacked,
-                                         meterWidth: isStacked ? 48 : min(max(width * 0.18, 22), 56)).frame(width: width)
+                                         meterWidth: Self.meterWidth(column: width, isStacked: isStacked, isTouch: metrics.isTouch)).frame(width: width)
                                 .overlay(alignment: .trailing) { TrayLine(axis: .vertical) }
                         }
                         SongChannel(model: model, levels: levels, metrics: metrics).frame(width: song)
@@ -107,7 +116,7 @@ extension ProjectViewModel {
 
 /// One instrument: the wax its sound looks like, with the ready-made sounds a press away on either
 /// side; its volume beside its level; pan; and the sound's name, which opens its page.
-private struct MixerChannel: View {
+struct MixerChannel: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
     let metrics: StageMetrics
@@ -116,6 +125,11 @@ private struct MixerChannel: View {
     let isStacked: Bool
     let meterWidth: CGFloat
     private var isSelected: Bool { model.selectedTrack == id }
+
+    static func arrow(_ isTouch: Bool) -> CGFloat { isTouch ? 44 : 26 }
+    static func rail(_ isTouch: Bool) -> CGFloat { isTouch ? 44 : 24 }
+    /// On touch the level comes in over the rail's empty side, which is only there for the finger.
+    static func railGap(_ isTouch: Bool) -> CGFloat { isTouch ? -6 : SaudadeSpace.s8 }
 
     var body: some View {
         let track = trackBinding(model, id), value = track.wrappedValue
@@ -199,13 +213,14 @@ private struct MixerChannel: View {
     }
 
     private func fader(_ track: Binding<Track>, isAudible: Bool) -> some View {
-        HStack(spacing: SaudadeSpace.s8) {
+        HStack(spacing: isStacked ? SaudadeSpace.s8 : Self.railGap(metrics.isTouch)) {
             VolumeRail(title: L("\(id.title) Volume"), track: id, volume: shownVolume(model, track), axis: .vertical,
                        isAudible: isAudible, onGesture: model.mixGesture)
-                .frame(width: metrics.isTouch ? 44 : 24)
+                .frame(width: Self.rail(metrics.isTouch))
                 .help("Volume: drag up or down; Shift for fine steps; double-click resets")
             LevelLadder(track: id, axis: .vertical, isPlaying: model.isPlaying, levels: levels)
                 .frame(width: meterWidth)
+                .allowsHitTesting(false)
                 .padding(.vertical, 6)
         }
         .padding(.trailing, isStacked ? 0 : SaudadeSpace.s12)
@@ -241,7 +256,7 @@ private struct MixerChannel: View {
     private func step(_ way: Int, _ symbol: String, _ title: LocalizedStringKey) -> some View {
         Button { model.stepSound(way, for: id) } label: {
             Image(systemName: symbol).font(.system(size: metrics.isTouch ? 15 : 11, weight: .bold))
-                .frame(width: metrics.isTouch ? 44 : 26)
+                .frame(width: Self.arrow(metrics.isTouch))
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
