@@ -39,7 +39,7 @@ struct BandSoundRow: View {
     }
 
     private var title: some View {
-        Text("Whole Band").saudadeFont(.displayS).foregroundStyle(Color.sgInk).lineLimit(1)
+        Text("Whole Band").saudadeFont(.headline).foregroundStyle(Color.sgInk).lineLimit(1)
             .accessibilityAddTraits(.isHeader)
     }
 

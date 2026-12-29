@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Project screen on the Mac (README "Project screen"): StyleBand, ruler, track rows (or
-/// compact rows and the piano roll), transport. The band carries the title, so the window
+/// compact rows and the piano roll or the Mixer), transport. The band carries the title, so the window
 /// toolbar hides its own and floats over the band. The iPad shows the same `ProjectScreen`.
 struct ProjectStageView: View {
     @Bindable var model: ProjectViewModel
@@ -117,11 +117,7 @@ struct ProjectScreen: View {
             }
             banner
             Group {
-                if let snapshot, let id = model.mixerTrack {
-                    InstrumentStage(model: model, snapshot: snapshot, id: id, metrics: metrics)
-                } else if let snapshot, model.isMixerOpen {
-                    MixerStage(model: model, snapshot: snapshot, metrics: metrics)
-                } else if let snapshot {
+                if let snapshot {
                     StageView(model: model, snapshot: snapshot, metrics: metrics)
                 } else {
                     EmptyStage(model: model, metrics: metrics)
@@ -334,7 +330,7 @@ private struct StageView: View {
     let snapshot: SongSnapshot
     let metrics: StageMetrics
     @State private var dragStart: Double?
-    @State private var stageWidth: CGFloat = 1000
+    @State private var stageSize = CGSize(width: 1000, height: 600)
     @FocusState private var stageFocused: Bool
     @Environment(\.saudadeStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -343,6 +339,16 @@ private struct StageView: View {
     private var laneX: CGFloat { metrics.tagWidth + 1 }
     private var window: TimelineWindow { model.timeline }
     private var rulerHeight: CGFloat { SaudadeTextStyle.showsRuler(at: dynamicTypeSize) ? metrics.ruler : 8 }
+
+    /// The rows above the Mixer: how high each is, and all that show.
+    private var mixerLanes: (lane: CGFloat, visible: CGFloat) {
+        MixerTray.lanes(snapshot.tracks.count, in: stageSize.height - rulerHeight, metrics: metrics)
+    }
+    /// The playhead ends with the rows, above the piano roll or the Mixer.
+    private var overlayHeight: CGFloat? {
+        if model.isMixerOpen { return rulerHeight + mixerLanes.visible }
+        return model.isPianoRollOpen ? rulerHeight + CGFloat(snapshot.tracks.count) * metrics.laneCompact : nil
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -357,6 +363,21 @@ private struct StageView: View {
                     if let track = model.editingTrack {
                         PianoRollView(model: model, track: track).chromeAppearance()
                     }
+                } else if model.isMixerOpen {
+                    let lanes = mixerLanes
+                    ScrollView(.vertical) {
+                        VStack(spacing: 0) {
+                            ForEach(snapshot.trackIDs) { id in row(id, compact: true, index: 0, laneHeight: lanes.lane) }
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: lanes.visible)
+                    .timelineZoomGestures(model: model, laneX: laneX)
+                    if let id = model.mixerTrack {
+                        InstrumentTray(model: model, id: id, metrics: metrics)
+                    } else {
+                        MixerTray(model: model, snapshot: snapshot, metrics: metrics)
+                    }
                 } else {
                     Group {
                         if snapshot.tracks.count > 4 {
@@ -369,12 +390,10 @@ private struct StageView: View {
                 }
             }
             overlay
-                .frame(height: model.isPianoRollOpen
-                       ? rulerHeight + CGFloat(snapshot.tracks.count) * metrics.laneCompact : nil,
-                       alignment: .top)
+                .frame(height: overlayHeight, alignment: .top)
         }
         .background(style.ground)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { stageWidth = $0 }
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { stageSize = $0 }
         // Section shortcuts. Handled here, not as Edit-menu key equivalents, because Cut/Copy/Paste
         // there belong to the text fields and must keep working in them.
         .saudadeFocusContainer(stageFocused)
@@ -431,7 +450,7 @@ private struct StageView: View {
             }
             return .handled
         }
-        guard model.canEditSections else { return .ignored }
+        guard model.canEditSections, !model.isMixerOpen else { return .ignored }
         if model.sectionSelection != nil {
             switch press.key {
             case .escape: model.clearSectionSelection(); return .handled
@@ -449,13 +468,15 @@ private struct StageView: View {
         }
     }
 
-    private func row(_ id: TrackID, compact: Bool, index: Int) -> some View {
+    private func row(_ id: TrackID, compact: Bool, index: Int, laneHeight: CGFloat? = nil) -> some View {
         let beat = snapshot.beatGrid?.beat ?? 0.5
+        var metrics = metrics
+        if let laneHeight { metrics.laneCompact = laneHeight }
         return TrackRowView(
             track: trackBinding(model, id), duration: duration, window: window, grid: snapshot.beatGrid,
             metrics: metrics,
             soundName: model.shownSound(id) == nil ? nil : model.soundName(id),
-            isSelected: compact ? model.editingTrack == id : model.selectedTrack == id,
+            isSelected: model.isPianoRollOpen ? model.editingTrack == id : model.selectedTrack == id,
             isDimmedBySolo: model.isDimmedBySolo(id) || model.isAside(id),
             isRewriting: model.rewritingTrack == id,
             rewritingRange: model.rewritingTrack == id ? model.rewritingRange : nil,
@@ -471,6 +492,8 @@ private struct StageView: View {
             onSeek: { model.clearSectionSelection(); model.seek(to: $0) },   // a click anywhere else deselects
             onSelect: { model.openEditor(for: id) },
             onFocusTrack: { model.selectTrack(id) },
+            // With an instrument's page open, a click on another goes to its page.
+            onTapTag: model.mixerTrack == nil ? nil : { model.openInstrument(id) },
             onShapeSound: { model.openInstrument(id) },
             onRewrite: { model.rewrite(id) },
             onCancelRewrite: { if model.rewritingTrack == id { model.cancelRewrite() } else { model.dequeueRewrite(id) } },
@@ -482,7 +505,7 @@ private struct StageView: View {
             sectionsEnabled: model.canEditSections,
             canPasteSection: model.canPasteSection,
             sectionBarBelow: index == 0,
-            showsSectionLabels: !metrics.isTouch && stageWidth >= 1000,
+            showsSectionLabels: !metrics.isTouch && stageSize.width >= 1000,
             onSelectSection: { model.selectSection(track: id, from: $0, to: $1) },
             onMoveSection: { model.moveSection(by: $0) },
             onSectionAction: { action in
