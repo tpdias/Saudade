@@ -12,13 +12,13 @@ Saudade is a record sleeve you can play. Each song gets a sleeve, a liner-note l
 ## The Mixer
 
 - **The song stays in sight.** The Mixer opens in a tray under the song's rows, made low, on the same transport. Mute, solo and lock are in the rows and nowhere else; an instrument's page opens in the same tray, with its row marked. On iPhone the Mixer is a page of its own.
-- **Made of what the app is made of.** Thin rails with a white thumb, as in the inspector; levels stacked from the notes' own bars; columns parted by hairlines, not boxes; the wax straight on the ground.
+- **Made of what the app is made of.** Thin rails with a white thumb, as in the inspector; levels stacked from the notes' own bars; columns parted by hairlines, not boxes; the clay straight on the ground.
 - **Sound before level.** The first thing in the Mixer is a sound for the whole band, one press each; then, in each channel, its blob and its sound. Volume, pan, mute, solo and lock come after.
 - **Heard at once.** Choosing a sound plays it, also from a stopped song. Opening the Mixer plays nothing.
 - **Simple first.** An instrument's page opens on ready-made sounds and the Character pad. "Shape It Yourself" is one press further, closed until asked for, in five sections: Wave, Tone, Shape, Movement, Space.
 - **Words before numbers.** The pad's edges say what lies each way, and only where a test finds it true. A sound between two is named after them ("Felt + Glass"), one changed by hand keeps its name ("Felt, Edited").
 - **The picture is a control.** What can be dragged also has a slider that does the same, for keyboards and VoiceOver.
-- **The wax is the sound.** One body of wax per instrument, lit by a window: no painted highlights, bubbles or glows. Each control shows on it: sharp waves grow spikes, lows make it heavy, thickness folds it, width stretches it. Its surface and the rings around it are the instrument's own live wave. At rest it only breathes, and with Reduce Motion it is still.
+- **The clay is the sound.** One ball of hand-shaped clay per instrument, made of the same stuff as the characters: matte, with a fine grain, shallow thumb dents and one soft light. No reflections, painted highlights, bubbles or glows. Each control shows on it: sharp waves grow spikes, lows make it heavy, thickness folds it, width stretches it. Its surface and the rings around it are the instrument's own live wave. At rest it only breathes, and with Reduce Motion it is still.
 - **As heavy as the device can bear.** Three versions (`WaxQuality`): the chip decides the best one; heat, Low Power Mode, a song being written or slow frames bring it down.
 - **Set by hand is marked.** A dot beside a control says the pad no longer moves it; pressing the dot gives it back.
 - **Ready-made sounds are rounded rectangles,** never capsules: they are buttons, not tags.

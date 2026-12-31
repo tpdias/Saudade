@@ -171,7 +171,7 @@ One rule: **every action is answered within a tenth of a second by sound or move
 | --- | --- | --- | --- |
 | Change the place | Scene crossfades | Rain, sea or fire fades in | Light tap |
 | Move a slider | "Because you said…" updates | – | Tick at each notch |
-| Drag the blob | The wax changes shape | The phrase changes | Tap on landing on a ready-made sound |
+| Drag the blob | The clay changes shape | The phrase changes | Tap on landing on a ready-made sound |
 | Song ready | Button changes, producer nods | Soft chime in the key | Success |
 | Song arrives, note moved, Talk change | Confetti | Chime in the key | Success |
 | Something is slow or fails | What is happening and what to do | – | – |
@@ -179,7 +179,7 @@ One rule: **every action is answered within a tenth of a second by sound or move
 - Progress is a line of five segments, with the step's name for VoiceOver.
 - Confetti stays for things the person did, never for pressing Next. That is already the rule.
 - No glows or floating bubbles, following the Mixer decision. Detail comes from the sound.
-- Reduce Motion: crossfades only, and the wax holds still.
+- Reduce Motion: crossfades only, and the clay holds still.
 
 ## 7. On every device
 

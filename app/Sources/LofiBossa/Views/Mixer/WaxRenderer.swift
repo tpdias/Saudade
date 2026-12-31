@@ -1,7 +1,7 @@
 import Metal
 import simd
 
-/// Draws bodies of wax: a ball whose surface the sound pushes in and out, lit by a window. The
+/// Draws the bodies: balls of hand-shaped clay whose surface the sound pushes in and out. The
 /// shader is compiled when the first pad opens, as the project has no Metal build step.
 final class WaxRenderer: @unchecked Sendable {
     static let wavePoints = 48
@@ -153,9 +153,9 @@ final class WaxRenderer: @unchecked Sendable {
     }
 }
 
-/// What a view draws its wax through: the smoothed picture and the depths behind the one on screen.
+/// What a view draws its clay through: the smoothed picture and the depths behind the one on screen.
 /// They are measured from that one, frame by frame, so they always fit it: also in the frame in
-/// which the view changes its size, its resolution or its version of the wax.
+/// which the view changes its size, its resolution or its version of the clay.
 struct WaxSurface {
     private var smooth: MTLTexture?
     private var depth: MTLTexture?

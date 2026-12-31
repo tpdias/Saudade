@@ -15,16 +15,16 @@ struct MixerTray: View {
         _levels = State(initialValue: MixerLevels(model))
     }
 
-    /// The narrowest a column gets: beside the wax and its two arrows, the fader needs more on touch.
+    /// The narrowest a column gets: beside the clay and its two arrows, the fader needs more on touch.
     static func columnMin(isStacked: Bool, isTouch: Bool) -> CGFloat { isTouch && !isStacked ? 152 : 136 }
-    /// What the arrows, the fader and the margins take in a column with the wax beside the fader.
+    /// What the arrows, the fader and the margins take in a column with the clay beside the fader.
     static func besideMeter(isTouch: Bool) -> CGFloat {
         2 * MixerChannel.arrow(isTouch) + MixerChannel.rail(isTouch) + MixerChannel.railGap(isTouch) + SaudadeSpace.s12
     }
     static func meterWidth(column: CGFloat, isStacked: Bool, isTouch: Bool) -> CGFloat {
         isStacked ? 48 : min(max(column * 0.18, 22), column - besideMeter(isTouch: isTouch), 56)
     }
-    /// What a column needs besides its wax and its fader.
+    /// What a column needs besides its clay and its fader.
     private var fixedHeight: CGFloat { metrics.isTouch ? 160 : 116 }
 
     /// How high the song's rows are above the tray: all of them, lower when it is tight. When even
@@ -45,7 +45,7 @@ struct MixerTray: View {
             GeometryReader { geo in
                 let song = min(max(geo.size.width * 0.13, 112), 160)
                 let share = (geo.size.width - song) / CGFloat(max(snapshot.tracks.count, 1))
-                // The wax over the fader in a narrow column, if it is high enough; else beside it.
+                // The clay over the fader in a narrow column, if it is high enough; else beside it.
                 let isStacked = share < 220 && geo.size.height - fixedHeight > 230
                 let width = max(share, Self.columnMin(isStacked: isStacked, isTouch: metrics.isTouch))
                 ScrollView(.horizontal) {
@@ -114,14 +114,14 @@ extension ProjectViewModel {
     func mixGesture(_ began: Bool) { if began { beginMixGesture() } else { endMixGesture() } }
 }
 
-/// One instrument: the wax its sound looks like, with the ready-made sounds a press away on either
+/// One instrument: the clay its sound looks like, with the ready-made sounds a press away on either
 /// side; its volume beside its level; pan; and the sound's name, which opens its page.
 struct MixerChannel: View {
     @Bindable var model: ProjectViewModel
     let id: TrackID
     let metrics: StageMetrics
     let levels: MixerLevels
-    /// The wax over the fader, not beside it.
+    /// The clay over the fader, not beside it.
     let isStacked: Bool
     let meterWidth: CGFloat
     private var isSelected: Bool { model.selectedTrack == id }
@@ -184,12 +184,12 @@ struct MixerChannel: View {
         }
     }
 
-    /// The arrows go through the ready-made sounds; the wax itself opens the page, like the name below.
+    /// The arrows go through the ready-made sounds; the clay itself opens the page, like the name below.
     private func sound(isAudible: Bool) -> some View {
         let layout = isStacked ? AnyLayout(ZStackLayout()) : AnyLayout(VStackLayout(spacing: 0))
         return layout {
             wax(isAudible: isAudible)
-            // Over the edges of the wax, or under it where it needs the width.
+            // Over the edges of the clay, or under it where it needs the width.
             HStack(spacing: 0) {
                 step(-1, "chevron.left", "Previous sound for \(id.title)")
                 if isStacked { Spacer(minLength: 0) }
@@ -326,7 +326,7 @@ struct TrayRowStyle: ButtonStyle {
     }
 }
 
-/// The arrows over the wax: quiet until pointed at.
+/// The arrows over the clay: quiet until pointed at.
 private struct StepStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration) }
 
@@ -347,7 +347,7 @@ private struct StepStyle: ButtonStyle {
     }
 }
 
-/// The wax as a button: an edge under the pointer, and it gives a little when pressed.
+/// The clay as a button: an edge under the pointer, and it gives a little when pressed.
 struct WaxPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration) }
 

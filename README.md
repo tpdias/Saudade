@@ -33,9 +33,9 @@ Ask in your own words: "softer drums", "piano like a synth", "rewrite the bass".
 
 ### A mixer you can play
 
-Every instrument is a body of wax that takes the shape of its sound. One press gives the whole band a new one: Late Night, Old Tape, Glass. Or open an instrument and drag its blob to blend the recorded sound into a synth while the song plays.
+Every instrument is a ball of clay that takes the shape of its sound. One press gives the whole band a new one: Late Night, Old Tape, Glass. Or open an instrument and drag its blob to blend the recorded sound into a synth while the song plays.
 
-<img src="docs/screenshots/readme/mixer.png" alt="The Mixer: a channel each for piano, guitar, bass, drums and pads, with a coloured wax blob, a volume fader, a level made of note bars and pan, under the song's own rows, and six sounds for the whole band above them">
+<img src="docs/screenshots/readme/mixer.png" alt="The Mixer: a channel each for piano, guitar, bass, drums and pads, with a coloured clay blob, a volume fader, a level made of note bars and pan, under the song's own rows, and six sounds for the whole band above them">
 
 <table>
 <tr>
@@ -86,8 +86,8 @@ Every instrument is a body of wax that takes the shape of its sound. One press g
 - **Seven tracks.** Piano, guitar, bass and drums always, plus optional Keys & Pads, Lead and Vibes.
 - **Edit sections** of a lane: cut, copy, paste, duplicate, delete, move (`⌘X ⌘C ⌘V ⌘D`, `⌫`).
 - **Piano roll**: select, draw, move, resize, snap to the beat grid, zoom, follow the playhead, and drag loudness stems. Notes sound as you touch them.
-- **Mixer.** It opens under the song's rows, so the notes stay in sight (`⌥⌘X` on the Mac, a page of its own on the iPhone): a channel per instrument with a body of wax that takes the shape of its sound (round for soft waves, spiky for sharp ones) and lives with the music, arrows through its six sounds, volume, level and pan. Mute, solo and lock stay in the rows. Above them, six sounds for the whole band, each one press and one Undo, and a Compare for all of it. Undo there steps through sound changes, one per drag, and never touches the take.
-- **Shape an instrument.** Each one has a page in the Mixer, also reached by the small wave beside its name: six ready-made sounds, and the Character pad, where a blob of wax between them blends a synth wave and the tone in as you drag it. The pad says what lies each way (Recorded to Synth and, where a test finds it true, Soft to Bright) and where you are: "Mostly Felt, a little Glass". The sliders are one press further in. Surprise Me goes somewhere new, Compare brings back how it sounded when you came, Hear Alone leaves out the others until you go. With the song stopped you hear a few notes of the part.
+- **Mixer.** It opens under the song's rows, so the notes stay in sight (`⌥⌘X` on the Mac, a page of its own on the iPhone): a channel per instrument with a ball of clay that takes the shape of its sound (round for soft waves, spiky for sharp ones) and lives with the music, arrows through its six sounds, volume, level and pan. Mute, solo and lock stay in the rows. Above them, six sounds for the whole band, each one press and one Undo, and a Compare for all of it. Undo there steps through sound changes, one per drag, and never touches the take.
+- **Shape an instrument.** Each one has a page in the Mixer, also reached by the small wave beside its name: six ready-made sounds, and the Character pad, where a blob of clay between them blends a synth wave and the tone in as you drag it. The pad says what lies each way (Recorded to Synth and, where a test finds it true, Soft to Bright) and where you are: "Mostly Felt, a little Glass". The sliders are one press further in. Surprise Me goes somewhere new, Compare brings back how it sounded when you came, Hear Alone leaves out the others until you go. With the song stopped you hear a few notes of the part.
 - **Mix and effects.** Mute, solo, volume and instrument per track. Warmth, Grit, Echo, Reverb and Pan per track, and master Warmth, Reverb and Vinyl.
 - **Clean songs.** After the model writes, every part is tidied (chord sizes, repeats, rests, a notes-per-second cap) and the parts are arranged against each other, so they don't all play at once.
 - **Export** WAV, M4A or MIDI, for the whole song or a loop, or a video with the song mixed in.

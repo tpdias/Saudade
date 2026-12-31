@@ -1,6 +1,6 @@
 import simd
 
-/// What a sound looks like as a body of wax: every control of the Mixer gives it something. Round
+/// What a sound looks like as a body of clay: every control of the Mixer gives it something. Round
 /// waves leave it smooth, sharp ones grow spikes, lows make it heavy, highs give it grain.
 struct WaxBody: Equatable {
     /// 0 none, 1 long ones.
@@ -16,7 +16,7 @@ struct WaxBody: Equatable {
     var shimmer: Float = 0
     /// -1 narrow, 1 wide.
     var width: Float = 0
-    /// 0 polished, 1 dull.
+    /// 0 satin, 1 chalky.
     var dullness: Float = 0.35
     var tremble: Float = 0
     /// Hertz.

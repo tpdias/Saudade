@@ -1,6 +1,6 @@
 import Metal
 
-/// How much work the wax may be. A device starts with what its graphics chip is good for, and goes
+/// How much work the clay may be. A device starts with what its graphics chip is good for, and goes
 /// down a step while it is hot, saving power or writing a song, or when its frames take too long.
 enum WaxQuality: Int, CaseIterable, Comparable {
     /// Old devices: it moves only while something plays, and slowly.
@@ -54,7 +54,7 @@ enum WaxQuality: Int, CaseIterable, Comparable {
 }
 
 extension NoteEffectsMode {
-    /// The part of the wax's pixels, along each side, that is drawn.
+    /// The part of the clay's pixels, along each side, that is drawn.
     var resolution: Double {
         switch self { case .full: 1; case .subtle: 0.75; case .off: 2.0 / 3 }
     }
@@ -63,7 +63,7 @@ extension NoteEffectsMode {
 /// Notices frames that take too long: not one slow one, but most of two seconds of them.
 struct WaxPace {
     private var slow = 0, seen = 0
-    /// The time a frame took; true when the wax should become simpler.
+    /// The time a frame took; true when the clay should become simpler.
     mutating func isTooSlow(_ milliseconds: Double, for quality: WaxQuality) -> Bool {
         seen += 1
         if milliseconds > quality.budget { slow += 1 }
