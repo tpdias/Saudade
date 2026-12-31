@@ -8,6 +8,7 @@ extension WaxRenderer {
     struct Body { float4 place, skin, form, life, pull, wax, deep; float4 wave[12]; };
 
     constant bool EVERY_PIXEL [[function_constant(0)]];
+    constant int LOOK [[function_constant(1)]];     // 0 wax, 1 soft clay, 2 clay shaped by hand
     constant float TAU = 6.2831853;
     constant float PHI = 1.6180340;
 
@@ -19,6 +20,20 @@ extension WaxRenderer {
         return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
     }
     static float chance(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+
+    // Smooth noise in space, -1...1.
+    static float corner(int3 c) {
+        uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + uint(c.z) * 2147483647u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return float((h ^ (h >> 16)) & 0xffffu) / 32767.5 - 1.0;
+    }
+    static float noise(float3 p) {
+        int3 i = int3(floor(p)); float3 f = p - floor(p), u = f * f * (3.0 - 2.0 * f);
+        #define C(x, y, z) corner(i + int3(x, y, z))
+        return mix(mix(mix(C(0,0,0), C(1,0,0), u.x), mix(C(0,1,0), C(1,1,0), u.x), u.y),
+                   mix(mix(C(0,0,1), C(1,0,1), u.x), mix(C(0,1,1), C(1,1,1), u.x), u.y), u.z);
+        #undef C
+    }
 
     // The nearest of `n` points spread evenly over the ball: how far, which, and its
     // height along the way the wave runs.
@@ -53,8 +68,19 @@ extension WaxRenderer {
     static float lift(float3 d, constant Body &b) {
         float t = b.place.w, level = b.life.x, shows = b.life.y;
         float3 q = turned(d, b.pull.z, 0.5);
-        // Wax is never still.
-        float h = 0.045 * (sin(2.1 * q.x + 0.9 * t + b.pull.w) + sin(2.7 * q.y - 0.7 * t) + sin(2.4 * q.z + 0.6 * t + 1.7 * q.x));
+        // Wax is never still; clay is heavier, and slow.
+        float idle = LOOK == 0 ? t : 0.4 * t;
+        float h = 0.045 * (sin(2.1 * q.x + 0.9 * idle + b.pull.w) + sin(2.7 * q.y - 0.7 * idle) + sin(2.4 * q.z + 0.6 * idle + 1.7 * q.x));
+        // Where the thumbs were: wide, shallow dents that stay in place on it.
+        if (LOOK > 0) {
+            float hand = noise(q * 2.3 + 7.0);
+            h += (LOOK == 1 ? 0.022 : 0.045) * hand;
+            if (LOOK == 2) {
+                float3 s = nearest(q, 30.0);
+                float press = 1.0 - smoothstep(0.04, 0.38, s.x);
+                h -= 0.050 * press * (0.35 + 0.65 * chance(s.y + 11.0));
+            }
+        }
         // The wave, in rings around it.
         float ring = acos(clamp(dot(q, WAY), -1.0, 1.0)) / 3.14159265;
         h += shows * along(b.wave, ring) * (0.055 + 0.11 * level) * sin(3.14159265 * ring);
@@ -187,11 +213,58 @@ extension WaxRenderer {
         return c;
     }
 
+    // Clay: no reflections. One big soft light from the top left, shadows that keep their colour, and a
+    // fine dry grain.
+    static float3 clay(float3 d, float3 n, float h, constant Body &b) {
+        float3 q = turned(d, b.pull.z, 0.5), wax = b.wax.rgb, deep = b.deep.rgb;
+        float dull = b.form.w, large = smoothstep(24.0, 60.0, b.place.z), hand = LOOK == 2 ? 1.0 : 0.0;
+        // Too fine to see on a small one, where it would only flicker.
+        float grain = 0.0;
+        if (EVERY_PIXEL && large > 0.0) {
+            float f = 46.0, e = 0.35;
+            float3 p = q * f; float g = noise(p);
+            float3 slant = float3(noise(p + float3(e, 0, 0)), noise(p + float3(0, e, 0)), noise(p + float3(0, 0, e))) - g;
+            n = normalize(n - (0.10 + 0.10 * hand) * large * (0.7 + 0.6 * dull) * slant);
+            grain = (0.6 * g + 0.4 * noise(q * 95.0)) * large;
+        }
+        float3 light = normalize(float3(-0.5, 0.68, 0.62));
+        float facing = max(n.z, 0.0);
+        float lit = smoothstep(-0.40, 1.08, dot(n, light));
+        float sky = 0.5 + 0.5 * n.y;
+        // The colour drifts across it, as on the characters,
+        // to its neighbour: blue and pink to rose, yellow to orange, green to sea.
+        float grey = dot(wax, float3(0.33));
+        float drift = smoothstep(-0.5, 1.0, -0.8 * q.y + 0.5 * q.x + 0.4 * noise(q * 1.3 + 3.0));
+        float most = max(wax.r, max(wax.g, wax.b));
+        float3 next = wax.g >= most ? float3(0.45, 1.12, 1.43) : mix(float3(1.62, 0.92, 0.40), float3(1.32, 0.72, 0.96), smoothstep(0.35, 0.75, wax.b / most));
+        wax = mix(wax, next * grey, 0.26 * drift);
+        float3 pale = mix(wax, float3(1.0, 0.97, 0.93), 0.10) * 1.02;
+        float3 shaded = mix(deep, max(mix(float3(grey), wax, 1.3), 0.0) * 0.36, 0.60);
+        float3 col = mix(shaded, pale, lit);
+        // Light from all round fills it from above, and a little comes back from below.
+        col += wax * (0.03 * sky + 0.07 * (1.0 - sky) * (1.0 - lit));
+        // Less gets into the hollows.
+        col *= mix(0.62, 1.0, smoothstep(-0.17, 0.07, h));
+        // Its dry skin catches the light at the edge.
+        col += pale * 0.16 * pow(1.0 - facing, 2.5) * (0.3 + 0.7 * lit);
+        // The highs polish it: from chalk to satin, never a mirror.
+        float3 between = normalize(light + float3(0, 0, 1));
+        col += float3(1.0, 0.98, 0.95) * pow(max(dot(n, between), 0.0), mix(26.0, 6.0, dull)) * mix(0.15, 0.015, smoothstep(0.08, 0.6, dull));
+        // Shimmer: a breath of mother-of-pearl.
+        float3 pearl = 0.5 + 0.5 * cos(TAU * (float3(0.0, 0.33, 0.67) + 0.7 * facing + 0.3 * n.x + 0.02 * b.place.w));
+        col = mix(col, col * (0.80 + 0.45 * pearl), b.form.z * 0.5);
+        return col * (1.0 + (0.035 + 0.025 * hand) * grain);
+    }
+
     fragment float4 waxFragment(Point in [[stage_in]], constant Scene &s [[buffer(0)]], constant Body *bodies [[buffer(2)]]) {
         constant Body &b = bodies[in.i];
         float3 d = normalize(in.d);
         float3 n = EVERY_PIXEL ? slope(d, b, 0.010) : normalize(in.n);
         float h = EVERY_PIXEL ? lift(d, b) : in.h, dull = b.form.w;
+        if (LOOK > 0) {
+            float3 c = mix(s.ground.rgb, clay(d, n, h, b), b.life.z);
+            return float4(c / (1.0 + max(max(c.r, max(c.g, c.b)) - 0.8, 0.0)), 1);
+        }
         float3 wax = b.wax.rgb, deep = b.deep.rgb;
         float3 light = normalize(float3(-0.55, 0.7, 0.55));
         float facing = max(n.z, 0.0);
