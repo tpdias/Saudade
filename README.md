@@ -268,7 +268,7 @@ app/
     ViewModels/      AppSession, ProjectViewModel
     Views/           Mac, Pad/, Phone/, Duo/, Radio/, Components/
     DesignSystem/    Saudade tokens, type, buttons
-  Assets.xcassets/   icon and the clay characters (looping APNGs)
+  Assets.xcassets/   icon, and the clay characters' recordings (looping APNGs; the app draws them live in Metal, Views/Character/)
   Models/            the .aimodel files (git-ignored)
   tools/             cutout.swift (green-screen GIF to APNG), bundle_models.sh
 training/            data, fine-tuning, Core AI export, the reference server
@@ -348,6 +348,6 @@ Music model: Anticipatory Music Transformer by John Thickstun, David Hall, Chris
 
 The iOS app bundles the GeneralUser GS v2.0.3 SoundFont by S. Christian Collins ([license](app/SoundBank/LICENSE-GeneralUser-GS.txt)). The display face is Fraunces (SIL OFL). The background sounds (rain, ocean, forest, vinyl and the rest) are synthesized in code.
 
-**AI use.** The code was written with Claude Opus 5.5 (Anthropic) and reviewed by me. The clay characters and covers were made with Nano Banana (Google Gemini) from prompts written for this project. In the app, Talk to your song and Start from a picture or words use Apple Intelligence on the device, and the music is written by the fine-tuned model above, on the device.
+**AI use.** The code was written with Claude Opus 5.5 (Anthropic) and reviewed by me. The clay characters and covers were made with Nano Banana (Google Gemini) from prompts written for this project; the moving character in the app is drawn live in Metal, modelled after them. In the app, Talk to your song and Start from a picture or words use Apple Intelligence on the device, and the music is written by the fine-tuned model above, on the device.
 
 This repository has no license file yet.

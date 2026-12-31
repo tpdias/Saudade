@@ -72,7 +72,8 @@ struct LibraryContinueBand: View {
                     Group {
                         if playing {
                             // The nodding head: smaller, centred in the band's height.
-                            CharacterView(art: .vibing, glow: Color(red: 1, green: 0.78, blue: 0.42))
+                            CharacterView(art: .vibing, glow: Color(red: 1, green: 0.78, blue: 0.42),
+                                          pulse: { [weak model = session.backgroundModel] in model?.pulse })
                                 .frame(width: 160, height: 160)
                                 .frame(width: Self.characterWidth)
                                 .frame(maxHeight: .infinity)

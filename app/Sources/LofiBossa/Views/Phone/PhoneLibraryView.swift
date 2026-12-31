@@ -158,7 +158,8 @@ struct PhoneLibraryView: View {
                 let playing = session.backgroundModel?.isPlaying == true
                 Group {
                     if playing {
-                        CharacterView(art: .vibing, glow: Color(red: 1, green: 0.78, blue: 0.42))
+                        CharacterView(art: .vibing, glow: Color(red: 1, green: 0.78, blue: 0.42),
+                                      pulse: { [weak model = session.backgroundModel] in model?.pulse })
                             .frame(width: 76, height: 76)
                     } else {
                         CharacterView(art: .dj, glow: Color(red: 1, green: 0.78, blue: 0.42))
