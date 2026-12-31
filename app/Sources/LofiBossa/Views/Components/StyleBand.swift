@@ -16,8 +16,10 @@ struct StyleBand<Actions: View>: View {
     var isCompact = false
     /// Tapping the title renames the song.
     var onRename: (() -> Void)?
-    /// The song's own picture (nil: the style's art).
+    /// The song's picture, its own or its mood's (nil: the style's art).
     var sleeveImage: CGImage? = nil
+    /// Whether that is a picture of its own, which the menu can remove.
+    var hasOwnPicture = false
     /// When set, the sleeve opens a menu to choose or remove the picture, and wears a pencil.
     var onImage: ((SongImageAction) -> Void)? = nil
     @ViewBuilder var actions: Actions
@@ -86,7 +88,7 @@ struct StyleBand<Actions: View>: View {
             .saudadeShadow(.sleeve, cornerRadius: SaudadeRadius.sleeve)
         if let onImage {
             Menu {
-                SongImageMenuItems(hasPicture: sleeveImage != nil, perform: onImage)
+                SongImageMenuItems(hasPicture: hasOwnPicture, perform: onImage)
             } label: {
                 art.editablePictureBadge(sleeveSize: size)
             }

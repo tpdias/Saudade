@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A project in a library grid (components/ProjectCard): its sleeve, a four-lane thumbnail on the
-/// stage of the project's style, then the name and the liner-note line. The card is the sleeve;
+/// A project in a library grid (components/ProjectCard): its sleeve (`ProjectSleeve`), then the name and the liner-note line. The card is the sleeve;
 /// a `surface` frame appears only on hover, focus or selection.
 ///
 ///     LazyVGrid(columns: ProjectCard.columns) {
@@ -211,14 +210,14 @@ private struct ProjectCardButtonStyle: ButtonStyle {
     }
 }
 
-/// A project's sleeve: the four lanes drawn small on the stage of its style, square, with
+/// A project's sleeve: its cover (its own picture, or its mood's), else the four lanes drawn small on the stage of its style, square, with
 /// `radius-sleeve` corners. A project with no take yet shows the empty stage with its lane lines.
 struct ProjectSleeve: View {
     let project: Project
     @Environment(ProjectStore.self) private var store: ProjectStore?
 
     var body: some View {
-        if let image = store?.image(project.pictureFile, of: project.id) {
+        if let image = store?.cover(of: project) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay { Image(decorative: image, scale: 1).resizable().scaledToFill() }

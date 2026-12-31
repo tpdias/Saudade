@@ -112,7 +112,7 @@ final class NowPlaying {
             MPMediaItemPropertyArtist: SaudadeBrand.name,
             MPMediaItemPropertyAlbumTitle: project.style.title,
         ]
-        let look = project.pictureFile ?? project.currentVersionID.map { "\($0)" } ?? ""
+        let look = project.pictureFile ?? project.mood ?? project.currentVersionID.map { "\($0)" } ?? ""
         info[MPMediaItemPropertyArtwork] = artwork("\(project.id)-\(project.style.rawValue)-\(look)") { [store = session?.store] in
             ProjectSleeve(project: project).environment(store)
         }

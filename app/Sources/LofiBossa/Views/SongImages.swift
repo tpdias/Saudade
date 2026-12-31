@@ -85,7 +85,16 @@ struct SongImageMenuItems: View {
     }
 }
 
+extension ProjectStore {
+    /// The song's cover: its own picture, else the picture of the mood it was started from
+    /// (`Project.mood`); nil = neither.
+    @MainActor func cover(of project: Project) -> CGImage? {
+        image(project.pictureFile, of: project.id) ?? project.mood.flatMap { CoverArt.mood($0) }
+    }
+}
+
 extension ProjectViewModel {
+    /// Whether the song has a picture of its own, which can be removed; a mood's doesn't count.
     var hasPicture: Bool { project.pictureFile != nil }
 }
 
