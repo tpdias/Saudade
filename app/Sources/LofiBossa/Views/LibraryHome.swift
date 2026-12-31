@@ -106,7 +106,7 @@ struct LibraryContinueBand: View {
     @ViewBuilder private var sleeve: some View {
         let size: CGFloat = isNarrow ? 112 : 168
         Group {
-            if let image = store.image(project.pictureFile, of: project.id) {
+            if let image = store.cover(of: project) {
                 SongSleeve(style: style, image: image)
             } else {
                 ProjectSleeve(project: project)
@@ -537,12 +537,14 @@ enum LibraryStyleFilter: String, CaseIterable, Identifiable {
 
 // MARK: - Card extras
 
-/// On a library card: the style tag at the top left of the sleeve, and a play disc at its bottom
-/// right that shows on hover (always while the song plays, and always on touch screens). The disc plays the song in the
-/// background, without opening it.
+/// On a library card: the style tag at the top left of the sleeve, and at its bottom right the
+/// button that plays the song in the background, without opening it. On a cover that is the
+/// song's record (`SongRecord`), always there; on a sleeve that shows the notes already, a plain
+/// play disc that shows on hover (always while the song plays, and always on touch screens).
 struct ProjectCardExtras: ViewModifier {
     let project: Project
     @Environment(AppSession.self) private var session
+    @Environment(ProjectStore.self) private var store
     @State private var isHovered = false
 
     /// Touch has no hover: the disc always shows there, at the touch target's size.
@@ -552,6 +554,7 @@ struct ProjectCardExtras: ViewModifier {
 
     func body(content: Content) -> some View {
         let playing = session.isPlayingInBackground(project.id)
+        let hasCover = store.cover(of: project) != nil
         content
             .overlay(alignment: .topLeading) {
                 GeometryReader { geo in
@@ -565,25 +568,34 @@ struct ProjectCardExtras: ViewModifier {
                             .textCase(.uppercase)
                             .foregroundStyle(Color.stageInk)
                             .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(SaudadeStyle(project.style).glow.opacity(0.28),
+                            .background(hasCover ? SaudadeStyle(project.style).stage.opacity(0.72) : SaudadeStyle(project.style).glow.opacity(0.28),
                                         in: RoundedRectangle(cornerRadius: 3, style: .continuous))
                             .padding(SaudadeSpace.s8)
                             .accessibilityHidden(true)
-                        if project.currentSnapshot != nil && (isHovered || playing || Self.isTouch) {
+                        if let snapshot = project.currentSnapshot, hasCover || isHovered || playing || Self.isTouch {
                             Button {
                                 session.togglePlayInBackground(project)
                             } label: {
-                                Image(systemName: playing ? "pause.fill" : "play.fill")
-                                    .font(.system(size: Self.isTouch ? 12 : 14, weight: .semibold))
-                                    .foregroundStyle(SaudadeStyle(project.style).onGlow)
-                                    .frame(width: Self.disc, height: Self.disc)
-                                    .background(Circle().fill(SaudadeStyle(project.style).glow))
-                                    .shadow(color: .black.opacity(0.45), radius: 8, y: 4)
-                                    .frame(width: Self.isTouch ? 44 : nil, height: Self.isTouch ? 44 : nil)
-                                    .contentShape(Circle())
+                                if hasCover {
+                                    let size = SongRecord.size(onSleeve: side)
+                                    SongRecord(snapshot: snapshot, duration: project.lengthSeconds,
+                                               style: SaudadeStyle(project.style), isPlaying: playing,
+                                               position: { session.backgroundModel?.position ?? 0 })
+                                        .frame(width: size, height: size)
+                                        .shadow(color: .black.opacity(0.45), radius: 6, y: 3)
+                                } else {
+                                    Image(systemName: playing ? "pause.fill" : "play.fill")
+                                        .font(.system(size: Self.isTouch ? 12 : 14, weight: .semibold))
+                                        .foregroundStyle(SaudadeStyle(project.style).onGlow)
+                                        .frame(width: Self.disc, height: Self.disc)
+                                        .background(Circle().fill(SaudadeStyle(project.style).glow))
+                                        .shadow(color: .black.opacity(0.45), radius: 8, y: 4)
+                                        .frame(width: Self.isTouch ? 44 : nil, height: Self.isTouch ? 44 : nil)
+                                        .contentShape(Circle())
+                                }
                             }
                             .buttonStyle(.plain)
-                            .padding(Self.isTouch ? SaudadeSpace.s4 : SaudadeSpace.s8)
+                            .padding(Self.isTouch && !hasCover ? SaudadeSpace.s4 : SaudadeSpace.s8)
                             .frame(width: side, height: side, alignment: .bottomTrailing)
                             .transition(.opacity.combined(with: .scale(scale: 0.9)))
                             .help(playing ? "Pause" : "Play")

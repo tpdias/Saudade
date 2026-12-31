@@ -356,7 +356,7 @@ struct PhoneContinueCard: View {
 
     private var sleeve: some View {
         Group {
-            if let image = store.image(project.pictureFile, of: project.id) {
+            if let image = store.cover(of: project) {
                 SongSleeve(style: style, image: image)
             } else {
                 ProjectSleeve(project: project)

@@ -99,7 +99,7 @@ struct ProjectScreen: View {
         VStack(spacing: 0) {
             StyleBand(title: model.project.name, meta: model.bandMeta, compactMeta: model.bandMetaCompact,
                       isCompact: bandCompact, onRename: onRename,
-                      sleeveImage: model.picture,
+                      sleeveImage: model.picture, hasOwnPicture: model.hasPicture,
                       onImage: { model.perform($0, choosing: $choosingImage) }) {
                 BandActions(model: model)
             }

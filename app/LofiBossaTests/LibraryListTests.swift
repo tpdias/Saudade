@@ -120,4 +120,43 @@ final class LibraryListTests: XCTestCase {
         model.setStyle(.bossa)
         XCTAssertNil(store.projects.first?.songMood)
     }
+
+    func testASongStartedFromAMoodHasItsPictureUntilItHasItsOwn() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lfb-cover-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProjectStore(root: folder)
+        for mood in ScenePreset.all {
+            var draft = ProjectDraft()
+            draft.apply(mood)
+            XCTAssertTrue(try XCTUnwrap(store.cover(of: store.create(from: draft))) === CoverArt.mood(mood.name), mood.name)
+        }
+        XCTAssertNil(store.cover(of: store.create(from: ProjectDraft())), "started from Empty: no picture")
+
+        var draft = ProjectDraft()
+        draft.apply(ScenePreset.all[0])
+        let model = ProjectViewModel(project: store.create(from: draft), store: store, generator: FakeGeneratorClient())
+        XCTAssertFalse(model.hasPicture, "the mood's picture is not one to remove")
+        let own = try XCTUnwrap(ProjectStore.downscaledJPEG(Self.onePixelPNG, maxPixels: 8))
+        try model.setPicture(own)
+        XCTAssertTrue(model.hasPicture)
+        XCTAssertFalse(model.picture === CoverArt.mood(ScenePreset.all[0].name))
+        model.removePicture()
+        XCTAssertTrue(model.picture === CoverArt.mood(ScenePreset.all[0].name), "back to the mood's")
+    }
+
+    private static let onePixelPNG = Data(base64Encoded:
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+
+    func testTheSongRecordRunsOnceRoundAndItsRingsStayApart() {
+        XCTAssertEqual(SongRecord.turn(at: 30, of: 60), 0.5)
+        XCTAssertEqual(SongRecord.turn(at: 90, of: 60), 1)
+        XCTAssertEqual(SongRecord.turn(at: 5, of: 0), 0)
+        XCTAssertEqual(SongRecord.angle(0).degrees, -90, "the song starts at the top")
+        for count in 1...TrackID.allCases.count {
+            let rings = (0..<count).map { SongRecord.ring($0, of: count) }
+            XCTAssertLessThanOrEqual(rings[0].outer, 1)
+            XCTAssertGreaterThan(rings[count - 1].inner, 0.38, "clear of the play label")
+            for (outside, inside) in zip(rings, rings.dropFirst()) { XCTAssertEqual(outside.inner, inside.outer, accuracy: 1e-9) }
+        }
+    }
 }

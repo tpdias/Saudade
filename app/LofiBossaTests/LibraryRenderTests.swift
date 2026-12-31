@@ -169,9 +169,13 @@ final class LibraryRenderTests: XCTestCase {
             p.style = style
             p.lengthSeconds = [75, 90, 60, 120, 45][i]
             p.modifiedAt = Date().addingTimeInterval(-Double(i) * 86_400 * 1.5)
+            p.mood = ScenePreset.all.first { name.hasPrefix($0.name) }?.name
             guard i < 4 else { return p }
             var snap = SongSnapshot.empty(style: style, length: p.lengthSeconds)
-            for t in snap.tracks.indices {
+            // Real songs for the first two, made-up notes for the rest.
+            let real = i < 2 ? DemoSongs.tutorialSong(for: style) : nil
+            if let real { snap = real; p.lengthSeconds = real.lengthSeconds }
+            for t in snap.tracks.indices where real == nil {
                 var notes: [Note] = []
                 var start = 0.0
                 while start < p.lengthSeconds {
