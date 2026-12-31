@@ -1,7 +1,7 @@
 import SwiftUI
 
 // What the Mixer is drawn with on every device: thin rails for volume and pan, levels made of note
-// bars, and the wax straight on its ground, so it looks like the rest of the song's screen. They follow the window's appearance, as the stage does; the iPhone's rows force
+// bars, and the clay straight on its ground, so it looks like the rest of the song's screen. They follow the window's appearance, as the stage does; the iPhone's rows force
 // dark, as its track cards do.
 
 // MARK: - Colours
@@ -19,12 +19,12 @@ extension SaudadeRGBA {
     static let white = SaudadeRGBA(hex: "#FFFFFF"), black = SaudadeRGBA(hex: "#000000")
 }
 
-/// The Mixer's grounds and the depth of its wax, in one style and appearance.
+/// The Mixer's grounds and the depth of its clay, in one style and appearance.
 struct MixerPalette: Equatable {
     /// The tray under the song, the same where a channel is selected, the sunk ground of a rail, and
     /// the stage itself, as behind the notes.
     let tray, selected, sunk, stage: SaudadeRGBA
-    /// What a wax colour deepens towards.
+    /// What a clay colour deepens towards.
     let deep: SaudadeRGBA
     let appearance: SaudadeAppearance
 
@@ -42,7 +42,7 @@ struct MixerPalette: Equatable {
         deep = pick("#4A2BC0", "#0E6F62", "#2A1580", "#0A4A42")
     }
 
-    /// The shade of a wax colour in its own hue, as thick wax has.
+    /// The shade of a clay colour in its own hue, as thick clay has.
     func shade(_ wax: SaudadeRGBA) -> SaudadeRGBA {
         let grey = (wax.red + wax.green + wax.blue) / 3
         func richer(_ c: Double) -> Double { min(max(grey + (c - grey) * 2.4, 0), 1) * 0.55 }
@@ -51,7 +51,7 @@ struct MixerPalette: Equatable {
         return c.mixed(with: deep, 0.1)
     }
 
-    /// A track's wax; nil: the song's.
+    /// A track's clay; nil: the song's.
     func wax(_ id: TrackID?, style: SaudadeStyle) -> SaudadeRGBA {
         (id?.sgNoteValue ?? style.stageGlowValue).resolved(in: appearance)
     }
@@ -521,7 +521,7 @@ struct TrackBody: View {
     }
 }
 
-/// The waves that go out from the wax sink into its ground before they reach the edge.
+/// The waves that go out from the clay sink into its ground before they reach the edge.
 struct RingsSink: ViewModifier {
     let ground: Color
     let edge: CGFloat

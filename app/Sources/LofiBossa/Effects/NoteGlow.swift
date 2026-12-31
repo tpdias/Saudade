@@ -4,7 +4,7 @@ import SwiftUI
 
 /// "Visual Effects" in the song settings: Full is the glowing "light saber" notes plus sparks,
 /// Subtle is a static soft glow, Off draws nothing extra. Reduce Motion always behaves as Subtle.
-/// The Mixer's wax follows it too: simpler and drawn with fewer pixels (see `WaxQuality`).
+/// The Mixer's clay follows it too: simpler and drawn with fewer pixels (see `WaxQuality`).
 enum NoteEffectsMode: String, CaseIterable, Identifiable {
     case full, subtle, off
     var id: String { rawValue }

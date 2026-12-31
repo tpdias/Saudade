@@ -1,7 +1,7 @@
 import MetalKit
 import SwiftUI
 
-/// Wax on its ground: one body that lives with the sound of a track and, on the Character pad, the
+/// Clay on its ground: one body that lives with the sound of a track and, on the Character pad, the
 /// ready-made sounds around it as small ones. Only a picture: it takes no touches.
 struct WaxView {
     let track: TrackID
@@ -70,7 +70,7 @@ extension WaxView: UIViewRepresentable {
 }
 #endif
 
-/// Moves the wax from what it was to what it should be, frame by frame, and draws it.
+/// Moves the clay from what it was to what it should be, frame by frame, and draws it.
 @MainActor final class WaxPainter: NSObject, MTKViewDelegate {
     weak var view: MTKView?
     private var wax: WaxView
@@ -106,7 +106,7 @@ extension WaxView: UIViewRepresentable {
 
     @objc nonisolated private func conditionsChanged() { Task { @MainActor in self.wake() } }
 
-    /// Takes the version of the wax that suits the device as it is now.
+    /// Takes the version of the clay that suits the device as it is now.
     private func choose() {
         let info = ProcessInfo.processInfo
         let wanted = WaxQuality.now(best: wax.isSmall ? min(Self.best, .light) : Self.best, effects: effects,

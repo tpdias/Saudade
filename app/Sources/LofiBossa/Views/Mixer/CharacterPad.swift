@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Character pad: one body of wax between the ready-made sounds, which are small ones. Where it
+/// The Character pad: one body of clay between the ready-made sounds, which are small ones. Where it
 /// is, is how the instrument sounds, and how it sounds is what it looks like (see `WaxBody`). A drag
 /// takes it along, a press elsewhere calls it over, and near a ready-made sound it lands on it.
 struct CharacterPad: View {

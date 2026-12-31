@@ -1,14 +1,9 @@
-import Foundation
 import Metal
 import simd
 
-/// Draws bodies of wax: a ball whose surface the sound pushes in and out, lit by a window. The
+/// Draws the bodies: balls of hand-shaped clay whose surface the sound pushes in and out. The
 /// shader is compiled when the first pad opens, as the project has no Metal build step.
 final class WaxRenderer: @unchecked Sendable {
-    /// A try: what the bodies are made of. `-lfb.clay 1` or `2` at launch shows it in the app.
-    enum Look: Int32 { case wax, softClay, handClay }
-    nonisolated(unsafe) static var look = Look(rawValue: Int32(UserDefaults.standard.integer(forKey: "lfb.clay"))) ?? .wax
-
     static let wavePoints = 48
     static let rings = 6
 
@@ -106,8 +101,6 @@ final class WaxRenderer: @unchecked Sendable {
         let constants = MTLFunctionConstantValues()
         var everyPixel = quality.shadesEveryPixel
         constants.setConstantValue(&everyPixel, type: .bool, index: 0)
-        var look = Self.look.rawValue
-        constants.setConstantValue(&look, type: .int, index: 1)
         func pipeline(_ vertex: String, _ fragment: String) throws -> MTLRenderPipelineState {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = try library.makeFunction(name: vertex, constantValues: constants)
@@ -160,9 +153,9 @@ final class WaxRenderer: @unchecked Sendable {
     }
 }
 
-/// What a view draws its wax through: the smoothed picture and the depths behind the one on screen.
+/// What a view draws its clay through: the smoothed picture and the depths behind the one on screen.
 /// They are measured from that one, frame by frame, so they always fit it: also in the frame in
-/// which the view changes its size, its resolution or its version of the wax.
+/// which the view changes its size, its resolution or its version of the clay.
 struct WaxSurface {
     private var smooth: MTLTexture?
     private var depth: MTLTexture?
