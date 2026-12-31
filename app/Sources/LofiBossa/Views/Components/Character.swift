@@ -2,13 +2,21 @@ import ImageIO
 import SwiftUI
 
 /// The little clay character: at the turntables behind the library, and on a song's band either
-/// nodding in headphones or writing in a notebook while the model writes. Each is a looping
-/// animated PNG (keyed out of the artist's green-screen GIFs by `tools/cutout.swift`) kept as a
-/// data set in the asset catalog.
+/// nodding in headphones or writing in a notebook while the model writes. It is drawn live
+/// (`ClayCharacterView`), after three recordings: looping animated PNGs (keyed out of the artist's
+/// green-screen GIFs by `tools/cutout.swift`) in the asset catalog, still shown where it can't be drawn.
 enum CharacterArt: String {
     case dj = "character-dj"
     case vibing = "character-vibing"
     case thinking = "character-thinking"
+
+    /// The same, drawn live.
+    var mood: ClayMood {
+        switch self { case .dj: .djing; case .vibing: .vibing; case .thinking: .writing }
+    }
+    var shot: ClayCharacterRenderer.Shot {
+        switch self { case .dj: .desk; case .vibing: .head; case .thinking: .bust }
+    }
 
     /// Every frame, decoded once and kept for the app's lifetime (a few MB each).
     @MainActor fileprivate var frames: Frames? {
@@ -62,11 +70,18 @@ struct CharacterView: View {
     var isPlaying = true
     /// A soft light behind the character, so it sits in the scene instead of on it.
     var glow: Color?
+    /// The live one only sits there, breathing.
+    var isResting = false
+    /// The song it hears; without one it hears a slow song of its own.
+    var pulse: (@MainActor () -> ClayCharacterView.Pulse?)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if let frames = art.frames {
+        if ClayCharacterView.isOn {
+            ClayCharacterView(mood: isResting ? .resting : art.mood, shot: art.shot, isMoving: isPlaying || isResting, pulse: pulse)
+                .background { light }
+        } else if let frames = art.frames {
             let animate = isPlaying && !reduceMotion
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { context in
                 let image = animate ? frames.frame(at: context.date.timeIntervalSinceReferenceDate) : frames.images[0]
@@ -76,27 +91,29 @@ struct CharacterView: View {
                     .aspectRatio(frames.aspectRatio, contentMode: .fit)
             }
             .aspectRatio(frames.aspectRatio, contentMode: .fit)
-            .background {
-                if let glow {
-                    // Wider than the character, an eased falloff that reaches nothing before its own edge, so
-                    // no square shows.
-                    GeometryReader { geo in
-                        RadialGradient(
-                            stops: [.init(color: glow.opacity(0.55), location: 0),
-                                    .init(color: glow.opacity(0.38), location: 0.25),
-                                    .init(color: glow.opacity(0.18), location: 0.5),
-                                    .init(color: glow.opacity(0.06), location: 0.75),
-                                    .init(color: glow.opacity(0), location: 1)],
-                            center: .center, startRadius: 0,
-                            endRadius: min(geo.size.width, geo.size.height) * 0.75)
-                        .frame(width: geo.size.width * 1.5, height: geo.size.height * 1.5)
-                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
+            .background { light }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var light: some View {
+        if let glow {
+            // Wider than the character, an eased falloff that reaches nothing before its own edge, so
+            // no square shows.
+            GeometryReader { geo in
+                RadialGradient(
+                    stops: [.init(color: glow.opacity(0.55), location: 0),
+                            .init(color: glow.opacity(0.38), location: 0.25),
+                            .init(color: glow.opacity(0.18), location: 0.5),
+                            .init(color: glow.opacity(0.06), location: 0.75),
+                            .init(color: glow.opacity(0), location: 1)],
+                    center: .center, startRadius: 0,
+                    endRadius: min(geo.size.width, geo.size.height) * 0.75)
+                .frame(width: geo.size.width * 1.5, height: geo.size.height * 1.5)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            }
+            .allowsHitTesting(false)
         }
     }
 }
@@ -109,10 +126,19 @@ struct SongCharacter: View {
 
     var body: some View {
         let thinking = model.isGeneratorBusy
-        CharacterView(art: thinking ? .thinking : .vibing, isPlaying: thinking || model.isPlaying, glow: theme.glow)
+        CharacterView(art: thinking ? .thinking : .vibing, isPlaying: thinking || model.isPlaying, glow: theme.glow,
+                      isResting: !thinking && !model.isPlaying, pulse: { [weak model] in model?.pulse })
             .id(thinking)
             .transition(.opacity)
             .animation(.easeInOut(duration: 0.25), value: thinking)
+    }
+}
+
+extension ProjectViewModel {
+    /// Where its song is and how loud, for a character to move to; nil while it doesn't play.
+    var pulse: ClayCharacterView.Pulse? {
+        guard isPlaying, let grid = displayedSnapshot?.beatGrid, grid.beat > 0 else { return nil }
+        return .init(beat: (audio.position - grid.offset) / grid.beat, level: MixerLevels.along(meter: audio.peak(of: nil)))
     }
 }
 
