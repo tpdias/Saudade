@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The splash at launch ("The record", docs: the Saudade splash art canvas): the app icon's
-/// record on the dark stage, its grooves turning under a passing shine, the four note bars in
-/// the label pulsing in the instrument colours, and the wordmark rising in under it.
+/// The splash at launch: the app icon's clay record on the dark stage. It flips up, settles and
+/// keeps turning; the four note bars come up in its label one by one, and the wordmark rises in
+/// under it.
 ///
 /// One layout for every screen: the record is sized from the window (iPhone ≈ 280 pt,
 /// iPad 440–520, Mac ≈ 330) and the type follows it. It sits over the app while the library
@@ -18,9 +18,7 @@ struct SplashView: View {
             let title = min(max(disc * 0.19, 48), 96)
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                SplashRecord(size: disc, animated: !reduceMotion)
-                    .scaleEffect(appeared || reduceMotion ? 1 : 0.82)
-                    .opacity(appeared || reduceMotion ? 1 : 0)
+                ClayRecordView(size: disc, isMoving: !reduceMotion)
                 Text(verbatim: "Saudade")
                     .font(SaudadeTextStyle.displayXL.font(size: title))
                     .tracking(-0.02 * title)
@@ -43,9 +41,11 @@ struct SplashView: View {
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "Saudade"))
-        .onAppear {
+        .task {
             guard !reduceMotion else { return }
-            withAnimation(.spring(response: 0.9, dampingFraction: 0.8)) { appeared = true }
+            // With the record, which can take a moment to be ready the first time.
+            _ = await ClayRecordRenderer.shared()
+            withAnimation(.spring(response: 0.9, dampingFraction: 0.8).delay(0.5)) { appeared = true }
         }
     }
 
@@ -66,72 +66,9 @@ struct SplashView: View {
     /// (loading the library, before the first frame is drawn) doesn't count: one long sleep
     /// would run out unseen behind the launch screen.
     static func waitWhileShown(steps: Int = 25, step: Duration = .milliseconds(100)) async {
+        _ = await ClayRecordRenderer.shared()
         for _ in 0..<steps {
             try? await Task.sleep(for: step)
-        }
-    }
-}
-
-/// The record: grooves, a moving shine, the glowing label ring and four pulsing bars.
-private struct SplashRecord: View {
-    let size: CGFloat
-    let animated: Bool
-
-    private static let bars: [Color] = [.trackPiano, .trackGuitar, .trackBass, .trackDrums]
-
-    var body: some View {
-        TimelineView(.animation(paused: !animated)) { timeline in
-            let t = animated ? timeline.date.timeIntervalSinceReferenceDate : 0
-            let label = size * 0.43
-            ZStack {
-                grooves
-                    .overlay {
-                        AngularGradient(stops: [
-                            .init(color: .white.opacity(0), location: 0),
-                            .init(color: .white.opacity(0.11), location: 0.08),
-                            .init(color: .white.opacity(0), location: 0.17),
-                            .init(color: .white.opacity(0), location: 0.5),
-                            .init(color: .white.opacity(0.08), location: 0.58),
-                            .init(color: .white.opacity(0), location: 0.67),
-                        ], center: .center)
-                        .clipShape(Circle())
-                    }
-                    .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 6) / 6 * 360))
-                Circle()
-                    .fill(Color.lofiBand)
-                    .overlay(Circle().strokeBorder(Color.lofiGlow, lineWidth: max(size * 0.021, 6)))
-                    .frame(width: label, height: label)
-                HStack(spacing: label * 0.058) {
-                    ForEach(Self.bars.indices, id: \.self) { i in
-                        let phase = (t / 1.2 + Double(i) * 0.25) * 2 * .pi
-                        let scale = animated ? 0.675 - 0.325 * cos(phase) : 1
-                        RoundedRectangle(cornerRadius: label * 0.025)
-                            .fill(Self.bars[i])
-                            .frame(width: label * 0.075, height: label * 0.367)
-                            .scaleEffect(x: 1, y: scale)
-                    }
-                }
-            }
-            .frame(width: size, height: size)
-            .shadow(color: Color.lofiGlow.opacity(animated ? 0.12 + 0.13 * (1 - cos(t / 3.2 * 2 * .pi)) : 0.18),
-                    radius: size * 0.2)
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// Dark vinyl with fine concentric grooves.
-    private var grooves: some View {
-        Canvas { context, canvasSize in
-            let rect = CGRect(origin: .zero, size: canvasSize)
-            context.fill(Path(ellipseIn: rect), with: .color(Color(red: 0.043, green: 0.035, blue: 0.086)))
-            let center = CGPoint(x: rect.midX, y: rect.midY)
-            let step = max(canvasSize.width / 112, 2.5)
-            var r = canvasSize.width / 2 - step / 2
-            while r > canvasSize.width * 0.22 {
-                let ring = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
-                context.stroke(ring, with: .color(Color(red: 0.09, green: 0.075, blue: 0.165)), lineWidth: step * 0.6)
-                r -= step
-            }
         }
     }
 }

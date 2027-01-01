@@ -1,104 +1,78 @@
-#!/usr/bin/env swift
-// Builds the app icon from Saudade's layered SVGs.
+// Draws the app icon: the clay record of the opening (`ClayRecordRenderer`), so both always match.
 //
-//   swift app/tools/make_app_icon.swift docs/design/saudade/assets/AppIcon \
-//       app/Assets.xcassets/AppIcon.appiconset docs/design/icon
+//   swiftc -O -parse-as-library -o /tmp/make_app_icon app/tools/make_app_icon.swift \
+//       app/Sources/LofiBossa/Views/Character/ClayRecordRenderer.swift
+//   /tmp/make_app_icon app/Assets.xcassets/AppIcon.appiconset
 //
 // - iOS: full-bleed 1024 PNGs for light, dark and tinted (the system applies the mask).
 // - Mac: the light artwork in the macOS rounded square (824 of 1024, with the standard drop
-//   shadow), at 16 to 512 @1x/@2x.
-// - docs/design/icon: the three SVGs and each of their groups (`background`, `disc`, `label`,
-//   `bars`) as its own SVG, to rebuild the icon in Icon Composer (glass on `label` and `bars`).
+//   shadow), at 16 to 512 @1x/@2x. The smaller, the closer it is seen.
 
 import AppKit
-import Foundation
+import Metal
 
-let args = CommandLine.arguments
-guard args.count == 4 else {
-    print("usage: make_app_icon.swift <AppIcon svg dir> <appiconset dir> <layers out dir>")
-    exit(1)
-}
-let src = URL(fileURLWithPath: args[1])
-let iconset = URL(fileURLWithPath: args[2])
-let docs = URL(fileURLWithPath: args[3])
-let fm = FileManager.default
+@main enum MakeAppIcon {
+    static let light = ClayRecordRenderer.Ground.wall([0.165, 0.122, 0.333])      // #2a1f55
+    static let dark = ClayRecordRenderer.Ground.wall([0.067, 0.055, 0.125])       // #110e20
 
-func svg(_ appearance: String) -> URL { src.appendingPathComponent("AppIcon-\(appearance).svg") }
-
-/// Draws into a square bitmap of `pixels` and writes a PNG.
-func render(pixels: Int, to url: URL, opaque: Bool = false, draw: (CGContext, CGFloat) -> Void) throws {
-    let cg = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                       bitmapInfo: opaque ? CGImageAlphaInfo.noneSkipLast.rawValue
-                                          : CGImageAlphaInfo.premultipliedLast.rawValue)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: false)
-    draw(cg, CGFloat(pixels))
-    NSGraphicsContext.restoreGraphicsState()
-    let rep = NSBitmapImageRep(cgImage: cg.makeImage()!)
-    try rep.representation(using: .png, properties: [:])!.write(to: url)
-}
-
-func image(_ url: URL) -> NSImage {
-    guard let image = NSImage(contentsOf: url) else { fatalError("Could not load \(url.path)") }
-    return image
-}
-
-// MARK: iOS
-
-for (appearance, file, opaque) in [("light", "AppIcon-iOS.png", true),
-                                   ("dark", "AppIcon-iOS-dark.png", true),
-                                   ("tinted", "AppIcon-iOS-tinted.png", false)] {
-    let art = image(svg(appearance))
-    try render(pixels: 1024, to: iconset.appendingPathComponent(file), opaque: opaque) { _, side in
-        art.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
-    }
-}
-
-// MARK: Mac
-
-let macArt = image(svg("light"))
-for points in [16, 32, 128, 256, 512] {
-    for scale in [1, 2] {
-        let pixels = points * scale
-        let name = "icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"
-        try render(pixels: pixels, to: iconset.appendingPathComponent(name)) { cg, side in
-            let k = side / 1024
-            let tile = CGRect(x: 100 * k, y: 100 * k, width: 824 * k, height: 824 * k)
-            let shape = CGPath(roundedRect: tile, cornerWidth: 185.4 * k, cornerHeight: 185.4 * k, transform: nil)
-            // Drop shadow (macOS icon grid: 28 px blur, 12 px down, 50% black at 1024).
-            if pixels >= 32 {
-                cg.saveGState()
-                cg.setShadow(offset: CGSize(width: 0, height: -12 * k), blur: 28 * k,
-                             color: NSColor.black.withAlphaComponent(0.5).cgColor)
-                cg.addPath(shape); cg.setFillColor(NSColor.black.cgColor); cg.fillPath()
-                cg.restoreGState()
-            }
-            cg.saveGState()
-            cg.addPath(shape); cg.clip()
-            macArt.draw(in: tile)
-            cg.restoreGState()
+    static func main() throws {
+        guard CommandLine.arguments.count == 2 else {
+            print("usage: make_app_icon <appiconset dir>")
+            exit(1)
         }
+        let iconset = URL(fileURLWithPath: CommandLine.arguments[1])
+        guard let device = MTLCreateSystemDefaultDevice(), let renderer = try ClayRecordRenderer(device: device) else {
+            fatalError("This Mac can't draw with Metal")
+        }
+        func art(_ ground: ClayRecordRenderer.Ground, room: Float = 2.62) -> CGImage {
+            guard let image = renderer.still(.resting, on: ground, room: room, side: 1024) else { fatalError("Could not draw it") }
+            return image
+        }
+
+        for (ground, file, opaque) in [(light, "AppIcon-iOS.png", true), (dark, "AppIcon-iOS-dark.png", true),
+                                       (.grey, "AppIcon-iOS-tinted.png", false)] {
+            let image = art(ground)
+            try render(pixels: 1024, to: iconset.appendingPathComponent(file), opaque: opaque) { cg, side in
+                cg.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            }
+        }
+
+        let large = art(light), small = art(light, room: 2.3), tiny = art(light, room: 1.9), tiniest = art(light, room: 1.4)
+        for points in [16, 32, 128, 256, 512] {
+            for scale in [1, 2] {
+                let pixels = points * scale
+                let name = "icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"
+                try render(pixels: pixels, to: iconset.appendingPathComponent(name)) { cg, side in
+                    let k = side / 1024
+                    let tile = CGRect(x: 100 * k, y: 100 * k, width: 824 * k, height: 824 * k)
+                    let shape = CGPath(roundedRect: tile, cornerWidth: 185.4 * k, cornerHeight: 185.4 * k, transform: nil)
+                    // Drop shadow (macOS icon grid: 28 px blur, 12 px down, 50% black at 1024).
+                    if pixels >= 32 {
+                        cg.saveGState()
+                        cg.setShadow(offset: CGSize(width: 0, height: -12 * k), blur: 28 * k,
+                                     color: NSColor.black.withAlphaComponent(0.5).cgColor)
+                        cg.addPath(shape); cg.setFillColor(NSColor.black.cgColor); cg.fillPath()
+                        cg.restoreGState()
+                    }
+                    cg.saveGState()
+                    cg.addPath(shape); cg.clip()
+                    cg.draw(pixels <= 16 ? tiniest : pixels <= 32 ? tiny : pixels <= 64 ? small : large, in: tile)
+                    cg.restoreGState()
+                }
+            }
+        }
+        print("Wrote \(iconset.path)")
+    }
+
+    /// Draws into a square bitmap of `pixels` and writes a PNG.
+    static func render(pixels: Int, to url: URL, opaque: Bool = false, draw: (CGContext, CGFloat) -> Void) throws {
+        let cg = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                           space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                           bitmapInfo: opaque ? CGImageAlphaInfo.noneSkipLast.rawValue
+                                              : CGImageAlphaInfo.premultipliedLast.rawValue)!
+        cg.interpolationQuality = .high
+        draw(cg, CGFloat(pixels))
+        let rep = NSBitmapImageRep(cgImage: cg.makeImage()!)
+        try rep.representation(using: .png, properties: [:])!.write(to: url)
     }
 }
-
-// MARK: Icon Composer sources
-
-try? fm.removeItem(at: docs)
-try fm.createDirectory(at: docs.appendingPathComponent("layers"), withIntermediateDirectories: true)
-let groups = ["background", "disc", "label", "bars"]
-for appearance in ["light", "dark", "tinted"] {
-    let text = try String(contentsOf: svg(appearance), encoding: .utf8)
-    try text.write(to: docs.appendingPathComponent("AppIcon-\(appearance).svg"), atomically: true, encoding: .utf8)
-    let header = String(text[..<text.range(of: ">")!.upperBound])
-    let dir = docs.appendingPathComponent("layers/\(appearance)")
-    try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-    for (i, group) in groups.enumerated() {
-        guard let line = text.split(separator: "\n").first(where: { $0.contains("<g id=\"\(group)\"") }) else { continue }
-        // The tinted icon has an empty background: the system draws it.
-        if line.contains("<g id=\"\(group)\"></g>") { continue }
-        try "\(header)\n\(line)\n</svg>\n".write(to: dir.appendingPathComponent("\(i + 1)-\(group).svg"),
-                                                atomically: true, encoding: .utf8)
-    }
-}
-print("Wrote \(iconset.path) and \(docs.path)")
