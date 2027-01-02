@@ -7,12 +7,20 @@ struct ClayRecordView: View {
     let size: CGFloat
     /// Otherwise it lies still, as on the icon.
     var isMoving = true
+    /// When it began to melt; it then runs down and out of the picture.
+    var melts: Date?
+    /// How much there is to see below its middle, for it to run down.
+    var below: CGFloat?
 
     var body: some View {
-        let whole = size * CGFloat(ClayRecordRenderer.room) / 2
+        let whole = size * CGFloat(ClayRecordRenderer.room) / 2, more = max((below ?? 0) - whole / 2, 0)
         Color.clear
             .frame(width: size, height: size)
-            .overlay { ClayRecordPicture(isMoving: isMoving).frame(width: whole, height: whole) }
+            .overlay {
+                ClayRecordPicture(isMoving: isMoving, size: size, melts: melts)
+                    .frame(width: whole, height: whole + more)
+                    .offset(y: more / 2)
+            }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -20,8 +28,10 @@ struct ClayRecordView: View {
 
 private struct ClayRecordPicture {
     let isMoving: Bool
+    let size: CGFloat
+    let melts: Date?
 
-    @MainActor func makeCoordinator() -> ClayRecordPainter { ClayRecordPainter(isMoving: isMoving) }
+    @MainActor func makeCoordinator() -> ClayRecordPainter { ClayRecordPainter() }
 
     @MainActor func make(_ painter: ClayRecordPainter) -> MTKView {
         let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
@@ -40,33 +50,36 @@ private struct ClayRecordPicture {
         (view.layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         view.delegate = painter
         painter.view = view
+        update(painter)
         return view
     }
+
+    @MainActor func update(_ painter: ClayRecordPainter) { painter.show(size, isMoving: isMoving, melts: melts) }
 }
 
 #if os(macOS)
 extension ClayRecordPicture: NSViewRepresentable {
     func makeNSView(context: Context) -> MTKView { make(context.coordinator) }
-    func updateNSView(_ view: MTKView, context: Context) { context.coordinator.show(isMoving: isMoving) }
+    func updateNSView(_ view: MTKView, context: Context) { update(context.coordinator) }
 }
 #else
 extension ClayRecordPicture: UIViewRepresentable {
     func makeUIView(context: Context) -> MTKView { make(context.coordinator) }
-    func updateUIView(_ view: MTKView, context: Context) { context.coordinator.show(isMoving: isMoving) }
+    func updateUIView(_ view: MTKView, context: Context) { update(context.coordinator) }
 }
 #endif
 
 @MainActor private final class ClayRecordPainter: NSObject, MTKViewDelegate {
     weak var view: MTKView?
     private var renderer: ClayRecordRenderer?
-    private var isMoving: Bool
+    private var isMoving = false, size: CGFloat = 1
+    private var melts: Date?
     private var time = 0.0
     private var last: CFTimeInterval?
     /// Pixels per point. It is only there for a moment, so it gives way as soon as a frame takes too long.
     private var sharpness = WaxQuality.forThisDevice == .full ? 2.0 : 1.5
 
-    init(isMoving: Bool) {
-        self.isMoving = isMoving
+    override init() {
         super.init()
         Task { [weak self] in
             let renderer = await ClayRecordRenderer.shared()
@@ -75,8 +88,8 @@ extension ClayRecordPicture: UIViewRepresentable {
         }
     }
 
-    func show(isMoving: Bool) {
-        self.isMoving = isMoving
+    func show(_ size: CGFloat, isMoving: Bool, melts: Date?) {
+        (self.size, self.isMoving, self.melts) = (size, isMoving, melts)
         wake()
     }
 
@@ -105,9 +118,12 @@ extension ClayRecordPicture: UIViewRepresentable {
         guard let drawable = view.currentDrawable, let buffer = renderer.queue.makeCommandBuffer() else { return }
         // A launch is busy: what it holds up is not skipped.
         let now = CACurrentMediaTime()
-        time += min(now - (last ?? now), 0.05)
+        if melts == nil { time += min(now - (last ?? now), 0.05) }
         last = now
-        renderer.draw(isMoving ? .opening(at: time) : .resting, onto: drawable.texture, in: buffer)
+        // The melting keeps to the clock, as what it uncovers does.
+        let pose: ClayRecordRenderer.Pose = !isMoving ? .resting : melts.map { .melting(Date.now.timeIntervalSince($0), from: time) } ?? .opening(at: time)
+        let radius = size / 2
+        renderer.draw(pose, room: Float(view.bounds.height / radius), above: ClayRecordRenderer.room / 2, onto: drawable.texture, in: buffer)
         buffer.present(drawable)
         buffer.addCompletedHandler { [weak self] done in
             let took = (done.gpuEndTime - done.gpuStartTime) * 1000

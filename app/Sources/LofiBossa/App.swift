@@ -89,15 +89,10 @@ struct LoFiBossaApp: App {
                 .environment(session)
                 .overlay {
                     if showsSplash {
-                        SplashView()
+                        SplashView { withAnimation(.easeOut(duration: 0.42)) { showsSplash = false } }
                             .allowsHitTesting(false)
                             .transition(.opacity)
                     }
-                }
-                .task {
-                    guard showsSplash else { return }
-                    await SplashView.waitWhileShown()
-                    withAnimation(.easeOut(duration: 0.42)) { showsSplash = false }
                 }
                 #if os(macOS)
                 .frame(minWidth: LFBSize.minWindow.width, minHeight: LFBSize.minWindow.height)
