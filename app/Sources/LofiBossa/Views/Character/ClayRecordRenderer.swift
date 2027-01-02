@@ -13,6 +13,8 @@ final class ClayRecordRenderer: @unchecked Sendable {
         var back: Float = -0.16, aside: Float = 0.16
         var squash: Float = 0, size: Float = 1
         var bars = SIMD4<Float>(repeating: 1)
+        /// 0: firm, 1: it has run down out of the picture.
+        var melt: Float = 0
 
         /// As on the icon.
         static let resting = Pose(turn: -0.5)
@@ -35,6 +37,20 @@ final class ClayRecordRenderer: @unchecked Sendable {
             return pose
         }
 
+        /// Seconds from firm to gone.
+        static let meltTime = 1.25
+
+        /// Its end, `s` seconds after it began to melt at `t`: it stops turning, sags and runs down.
+        static func melting(_ s: Double, from t: Double) -> Pose {
+            let way = min(max(s / meltTime, 0), 1), soft = min(way / 0.45, 1), firm = Float(1 - soft * soft * (3 - 2 * soft))
+            // It coasts to a stop.
+            var pose = opening(at: t + 0.4 * (1 - exp(-max(s, 0) / 0.4)))
+            pose.back *= firm
+            pose.aside *= firm
+            pose.melt = Float(way)
+            return pose
+        }
+
         /// From 0 to 1, a little past it and back.
         private static func spring(_ t: Double, _ speed: Double, _ damping: Double) -> Double {
             t <= 0 ? 0 : 1 - exp(-damping * speed * t) * (cos(speed * t) + damping * sin(speed * t))
@@ -53,7 +69,7 @@ final class ClayRecordRenderer: @unchecked Sendable {
     static let room: Float = 3.2
 
     /// As the shader reads it: only groups of four, so both sides agree on the layout.
-    private struct Look { var view, pose, bars, wall, more: SIMD4<Float> }
+    private struct Look { var view, pose, bars, wall, more, melt: SIMD4<Float> }
 
     @MainActor static func shared() async -> ClayRecordRenderer? { await making.value }
     @MainActor private static let making = Task.detached(priority: .userInitiated) { () -> ClayRecordRenderer? in
@@ -78,8 +94,9 @@ final class ClayRecordRenderer: @unchecked Sendable {
         pipeline = try device.makeRenderPipelineState(descriptor: d)
     }
 
-    /// The colours come multiplied with how much they cover.
-    func draw(_ pose: Pose, on ground: Ground = .clear, room: Float = ClayRecordRenderer.room, rays: Int = 1,
+    /// The colours come multiplied with how much they cover. `room` is the height seen; `above` how much of that is
+    /// above the record's middle, half of it if not given.
+    func draw(_ pose: Pose, on ground: Ground = .clear, room: Float = ClayRecordRenderer.room, above: Float? = nil, rays: Int = 1,
               onto picture: MTLTexture, in buffer: MTLCommandBuffer) {
         let pass = MTLRenderPassDescriptor(), color = pass.colorAttachments[0]!
         color.texture = picture
@@ -94,7 +111,8 @@ final class ClayRecordRenderer: @unchecked Sendable {
         }
         var look = Look(view: SIMD4(Float(picture.width), Float(picture.height), room, grey),
                         pose: SIMD4(pose.turn, pose.back, pose.aside, pose.squash), bars: pose.bars, wall: wall,
-                        more: SIMD4(pose.size, Float(rays), 0, 0))
+                        more: SIMD4(pose.size, Float(rays), (above ?? room / 2) - room / 2, 0),
+                        melt: SIMD4(pose.melt, room - (above ?? room / 2), 0, 0))
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -132,7 +150,8 @@ final class ClayRecordRenderer: @unchecked Sendable {
         float4 pose;    // turn; tipped back; turned aside; squash
         float4 bars;    // how far each is out, 0...1
         float4 wall;    // the colour of the wall behind it; 0: only the shadow on it
-        float4 more;    // size; rays along each side of a pixel
+        float4 more;    // size; rays along each side of a pixel; how far the picture's middle is below the record's
+        float4 melt;    // how far it has melted, 0...1; how far down the picture ends
     };
     enum Part { VINYL = 0, RING, LABEL, BAR, WALL };
 
@@ -161,8 +180,37 @@ final class ClayRecordRenderer: @unchecked Sendable {
     constant float FACE = 0.13, RIM = 0.50, BACK = -0.42;      // its front, the ring's radius, the wall
 
     static float2 nearer(float2 a, float d, float part) { return d < a.x ? float2(d, part) : a; }
+    // Melting, it sags as one soft piece and then falls. How far that is, and how much longer it has become.
+    static float2 sag(constant Look &f) {
+        float m = f.melt.x;
+        return float2((f.melt.y + 1.3) * pow(m, 2.8), 1.0 + 0.62 * smoothstep(0.0, 0.8, m));
+    }
+    // From where the clay has run to, back to where it was.
+    static float3 firm(float3 p, constant Look &f) {
+        float m = f.melt.x;
+        if (m <= 0.0) return p;
+        float2 s = sag(f); float soft = smoothstep(0.0, 0.7, m), y = 1.0 - (1.0 - s.x - p.y) / s.y;
+        y += 0.05 * soft * sin(3.1 * p.x + 1.0);
+        // Narrower at the top, heavier at the foot.
+        return float3(p.x * (1.0 + 0.20 * soft * clamp(y + 0.15, -1.2, 1.2)) + 0.03 * soft * sin(3.0 * y), y, p.z);
+    }
+    static float careful(constant Look &f) { return 1.0 - 0.28 * smoothstep(0.0, 0.25, f.melt.x); }
+
+    // The drips that grow out of its lower edge, each with a round, heavier end.
+    constant float3 DRIPS[5] = { float3(-0.71, 0.55, 0.115), float3(-0.40, 1.25, 0.135), float3(-0.02, 0.75, 0.125), float3(0.38, 1.55, 0.140), float3(0.70, 0.80, 0.115) };
+    static float drips(float3 p, constant Look &f) {
+        float2 s = sag(f); float r = 1e3, grown = smoothstep(0.10, 0.85, f.melt.x);
+        for (int i = 0; i < 5; i++) {
+            float3 k = DRIPS[i]; float rim = -0.80 * sqrt(1.0 - 0.75 * k.x * k.x), from = 1.0 - (1.0 - rim) * s.y - s.x, l = k.y * grown;
+            float3 d = p - float3(k.x * 1.06, from, 0.02); float h = clamp(-d.y / max(l, 1e-3), 0.0, 1.0); d.y += h * l;
+            r = min(r, length(d) - k.z * mix(0.80, 1.12, h * h) * smoothstep(0.05, 0.25, f.melt.x));
+        }
+        return r;
+    }
+
     // From the world into the record, before it turns.
     static float3 inRecord(float3 p, constant Look &f) {
+        p = firm(p, f);
         float a = f.pose.y, b = f.pose.z; p /= f.more.x;
         p = float3(p.x, p.y * cos(a) - p.z * sin(a), p.y * sin(a) + p.z * cos(a));
         p = float3(p.x * cos(b) + p.z * sin(b), p.y, p.z * cos(b) - p.x * sin(b));
@@ -174,7 +222,8 @@ final class ClayRecordRenderer: @unchecked Sendable {
     static float2 record(float3 w, constant Look &f) {
         float3 p = inRecord(w, f);
         float far = pill(p, 1.06, 0.36, 0.1);
-        if (far > 0.25) return float2(far * f.more.x, VINYL);
+        float hanging = f.melt.x > 0.0 ? drips(w / f.more.x, f) * f.more.x : 1e3;
+        if (far > 0.25) return float2(min(far * f.more.x * careful(f), hanging), VINYL);
         float2 q = turned(p.xy, f.pose.x);
         // Shaped by hand, so never quite round.
         float r = length(p.xy), uneven = 0.007 * noise(float3(q * 1.7, 3.0)), d = pill(p, 1.0 + uneven, FACE, 0.125);
@@ -183,7 +232,7 @@ final class ClayRecordRenderer: @unchecked Sendable {
             float u = (r + uneven - 0.60) / 0.1167, wave = 0.5 + 0.5 * cos(TAU * u);
             d += 0.042 * wave * wave * smoothstep(-0.5, 0.0, u) * (1.0 - smoothstep(2.4, 2.9, u));
         }
-        float2 s = float2(d * 0.9, VINYL);
+        float2 s = float2(melt(d * 0.9, hanging, 0.16), VINYL);
         // A dish with a rolled rim, and the four bars lying in it. They stay upright.
         s = nearer(s, pill(p - float3(0, 0, FACE), RIM, 0.030, 0.028), LABEL);
         s = nearer(s, length(float2(r - RIM, p.z - FACE - 0.025)) - 0.066 - 0.4 * uneven, RING);
@@ -192,7 +241,7 @@ final class ClayRecordRenderer: @unchecked Sendable {
             float3 b = p - float3((float(i) - 1.5) * 0.158, 0.0, FACE + 0.055); b.y -= clamp(b.y, -l, l);
             s = nearer(s, length(b) - 0.060 * smoothstep(0.0, 0.25, f.bars[i]), BAR + 0.2 * float(i));
         }
-        return float2(s.x * f.more.x * 0.95, s.y);
+        return float2(s.x * f.more.x * 0.95 * careful(f), s.y);
     }
     static float2 shape(float3 p, constant Look &f) { return nearer(record(p, f), p.z - BACK, WALL); }
 
@@ -258,7 +307,7 @@ final class ClayRecordRenderer: @unchecked Sendable {
     static float4 behind(float3 p, float3 ray, float2 at, float pixel, constant Look &f) {
         if (f.wall.w > 0.5) return float4(clay(p, ray, WALL, pixel, f), 1.0);
         // Only its shadow, which has run out before the picture ends.
-        float there = 1.0 - smoothstep(1.0, 1.6, length(at));
+        float there = (1.0 - smoothstep(1.0, 1.6, length(float2(at.x, at.y > 0.0 ? at.y : min(at.y + 3.0 * f.melt.x, 0.0))))) * (1.0 - smoothstep(0.1, 0.6, f.melt.x));
         if (there <= 0.0 || f.view.w > 0.5) return float4(0);
         float3 n = float3(0, 0, 1);
         return float4(0, 0, 0, 0.45 * there * (1.0 - seen(p + n * 0.008, f) * mix(0.6, 1.0, hollow(p, n, f))));
@@ -266,7 +315,7 @@ final class ClayRecordRenderer: @unchecked Sendable {
     static float4 one(float2 at, float pixel, constant Look &f) {
         float3 eye = float3(0, 0, 9), ray = normalize(float3(at, 0) - eye);
         float t = 7.6, end = (BACK - eye.z) / ray.z, best = 1e3, where = t; bool hit = false;
-        for (int i = 0; i < 110 && t < end; i++) {
+        for (int i = 0; i < 160 && t < end; i++) {
             float d = record(eye + ray * t, f).x, wide = d / pixel;
             if (wide < best) { best = wide; where = t; }
             if (d < 0.0009) { hit = true; break; }
@@ -281,7 +330,7 @@ final class ClayRecordRenderer: @unchecked Sendable {
         int n = max(int(f.more.y), 1); float pixel = f.view.z / f.view.y; float4 sum = 0;
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
             float2 at = floor(in.position.xy) + (float2(x, y) + 0.5) / float(n) - 0.5 * f.view.xy;
-            sum += one(float2(at.x, -at.y) * pixel, pixel / float(n), f);
+            sum += one(float2(at.x, -at.y) * pixel + float2(0, f.more.z), pixel / float(n), f);
         }
         sum /= float(n * n);
         // The system colours the tinted icon by how bright it is.

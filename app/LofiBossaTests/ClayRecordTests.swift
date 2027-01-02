@@ -38,6 +38,26 @@ final class ClayRecordTests: XCTestCase {
         }
     }
 
+    func testItMeltsFromWhereItWasAndIsGoneAtTheEnd() throws {
+        let start = Pose.melting(0, from: 2.5)
+        XCTAssertEqual(start, Pose.opening(at: 2.5))
+        XCTAssertEqual(Pose.melting(Pose.meltTime, from: 2.5).melt, 1)
+        XCTAssertEqual(Pose.melting(9, from: 2.5).melt, 1)
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), renderer = try XCTUnwrap(ClayRecordRenderer(device: device))
+        let still = try XCTUnwrap(renderer.still(.melting(Pose.meltTime, from: 2.5), on: .clear, side: 64))
+        let data = try XCTUnwrap(still.dataProvider?.data as Data?)
+        XCTAssertTrue(data.allSatisfy { $0 == 0 })
+    }
+
+    /// The stage covers everything until it melts, and nothing once it has.
+    func testTheStageRunsAllTheWayDown() {
+        for x in stride(from: -700.0, through: 700, by: 10) {
+            XCTAssertEqual(MeltingEdge.top(at: x, 0, height: 900), 0)
+            XCTAssertGreaterThanOrEqual(MeltingEdge.top(at: x, 1, height: 900), 900)
+            XCTAssertLessThan(MeltingEdge.top(at: x, 0.4, height: 900), MeltingEdge.top(at: x, 0.6, height: 900))
+        }
+    }
+
     /// The shader is compiled while the app runs, so only drawing shows that it is right.
     func testItIsDrawnInTheMiddleOnAClearGround() throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), renderer = try XCTUnwrap(ClayRecordRenderer(device: device))
