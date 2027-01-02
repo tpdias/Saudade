@@ -37,8 +37,9 @@ struct PhraseRoll: View {
                         context.fill(Path(roundedRect: plan.rect(n), cornerRadius: 3), with: .color(track.stageColor.opacity(0.5)))
                     }
                 }
-                if let note { handle(note, plan) }
                 Playhead(model: model, plan: plan)
+                // In front, so the name on it can always be read.
+                if let note { handle(note, plan) }
                 if let celebration, let note {
                     let at = plan.rect(note)
                     ConfettiBurst(origin: CGPoint(x: at.midX, y: at.midY), colors: ConfettiBurst.colors(model.project.style), isLarge: false)
@@ -60,12 +61,18 @@ struct PhraseRoll: View {
             .fill(track.stageColor)
             .overlay { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.white, lineWidth: 2) }
             .frame(width: rect.width + 6, height: rect.height + 6)
-            .overlay { TutorialNoteMark(model: model, note: note) }
+            .overlay { TutorialNoteMark(model: model, note: note, showsName: false) }
             .scaleEffect(isHeld ? 1.12 : 1)
             // A finger's size to take hold of, and as wide as the note.
             .frame(width: max(rect.width + 24, 64), height: 64)
             .contentShape(Rectangle())
             .saudadeFocusRing(focused, in: RoundedRectangle(cornerRadius: 10), onStage: true)
+            .overlay(alignment: .top) {
+                // After the ring, which it lies across.
+                if model.isInNoteGesture {
+                    TutorialNoteName(pitch: note.pitch).offset(y: SaudadePlatform.current.isTouch ? -42 : -15)
+                }
+            }
             .position(x: rect.midX, y: rect.midY)
             .animation(.spring(duration: 0.18), value: note.pitch)
             .modifier(PadPress { press, at in
